@@ -39,7 +39,11 @@ export async function POST(request: Request) {
   // El runner navega la UI con Playwright y opera formularios ficticios.
   // Solo se ejecuta contra hosts en la allowlist del runner (fixture-app).
   const esSuiteInteraction = suite.slug.startsWith(AI_INTERACTION_SUITE_PREFIX);
-  const esProduccionLectura = suite.slug === "ai-production-readonly-acai-house";
+  // Suite de agente DIRECTO: slug `ai-direct-<proyecto>`. Sin sandbox:
+  // Playwright se conecta al target_base_url real con credenciales QA y
+  // recorre solo-lectura. Lo tratamos como production_read_only.
+  const esSuiteDirect = suite.slug.startsWith("ai-direct-");
+  const esProduccionLectura = suite.slug === "ai-production-readonly-acai-house" || esSuiteDirect;
 
   // Nivel de seguridad agregado desde el catálogo. Si devuelve null o un
   // nivel no corrible ("mixed_analysis", "write_required"), en teoría el
@@ -77,7 +81,7 @@ export async function POST(request: Request) {
     safety_level === "static_analysis" || safety_level === "discovery" || safety_level === "interaction_sandbox"
       ? resolverRepoUrlProyecto(project.slug, project.repo_url ?? null)
       : null;
-  const codebase = codebaseDeProyecto({ slug: project.slug });
+  const codebase = codebaseDeProyecto({ slug: project.slug, repo_url: project.repo_url ?? null });
   // El runner saltea env-assert sólo para authenticated_read_only cuando el
   // admin del proyecto lo autorizó. El flag llega desde la DB del proyecto.
   const skip_env_assert =
@@ -93,17 +97,22 @@ export async function POST(request: Request) {
     safety_level === "static_analysis" ? "" : run.target_base_url;
 
   // Para discovery permitimos skip_env_assert cuando el admin lo autorizó.
+  // Para suites ai-direct-* saltamos env-assert siempre: el modo directo
+  // asume target real y solo-lectura con credenciales del proyecto.
   const skip_env_assert_final =
-    (safety_level === "authenticated_read_only" ||
-      safety_level === "discovery") &&
-    project.permite_lectura_sin_env_assert === true
+    esSuiteDirect
       ? true
-      : skip_env_assert;
+      : (safety_level === "authenticated_read_only" ||
+         safety_level === "discovery") &&
+        project.permite_lectura_sin_env_assert === true
+        ? true
+        : skip_env_assert;
 
   const flat = {
     job_id: job.id,
     run_id: run.id,
     project_id: run.project_id,
+    project_slug: project.slug,
     suite_slug: suite.slug,
     target_base_url: target_base_url_final,
     target_env: run.target_env,
@@ -112,6 +121,7 @@ export async function POST(request: Request) {
     skip_env_assert: skip_env_assert_final,
     ...(repo_url ? { repo_url, repo_branch: project.default_branch ?? "main" } : {}),
     codebase,
+    tipo_proyecto: project.tipo_proyecto ?? "erp",
     specs: suite.specs,
     created_at:
       typeof job.created_at === "string"

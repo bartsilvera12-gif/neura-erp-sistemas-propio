@@ -82,6 +82,15 @@ export async function PATCH(
       patch.target_base_url = raw;
     }
   }
+  if (body.tipo_proyecto !== undefined) {
+    if (body.tipo_proyecto !== "erp" && body.tipo_proyecto !== "web") {
+      return NextResponse.json(
+        { error: "tipo_proyecto debe ser 'erp' o 'web'", code: "validation", field: "tipo_proyecto" },
+        { status: 400 }
+      );
+    }
+    patch.tipo_proyecto = body.tipo_proyecto;
+  }
   if (body.repo_url !== undefined) {
     const raw = typeof body.repo_url === "string" ? body.repo_url.trim() : "";
     if (raw === "") {
@@ -108,4 +117,26 @@ export async function PATCH(
   const updated = await repo.updateProject(id, patch as Parameters<typeof repo.updateProject>[1]);
   if (!updated) return NextResponse.json({ error: "no existe", code: "not_found" }, { status: 404 });
   return NextResponse.json({ data: updated }, { status: 200 });
+}
+
+/**
+ * DELETE /api/qa/projects/[id] — soft-delete: marca archived_at = now().
+ * El proyecto deja de aparecer en el tablero pero los datos quedan en DB.
+ */
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await assertQaCenterAccess(request);
+  if (!auth.ok) return auth.response;
+  const { id } = await context.params;
+  if (!UUID_RE.test(id)) {
+    return NextResponse.json({ error: "id debe ser UUID", code: "validation" }, { status: 400 });
+  }
+  const repo = buildQaRepo();
+  if (!repo) return NextResponse.json({ error: "QA_DB_URL no configurada", code: "internal" }, { status: 500 });
+
+  const archived = await repo.archiveProject(id);
+  if (!archived) return NextResponse.json({ error: "no existe", code: "not_found" }, { status: 404 });
+  return NextResponse.json({ data: { id, archived: true } }, { status: 200 });
 }

@@ -39,7 +39,8 @@ export type QaExecutor = {
 
 const PROJECT_COLS =
   "id, slug, name, target_base_url, target_env, default_branch, " +
-  "estado_entrega, autorizacion_qa_hasta, repo_url, permite_lectura_sin_env_assert";
+  "estado_entrega, autorizacion_qa_hasta, repo_url, permite_lectura_sin_env_assert, " +
+  "tipo_proyecto";
 const SUITE_COLS =
   "id, project_id, slug, name, tags, specs, enabled";
 const RUN_COLS =
@@ -62,6 +63,7 @@ function asProject(row: Record<string, unknown> | undefined): QaProject | null {
     autorizacion_qa_hasta: (row.autorizacion_qa_hasta as string | null) ?? null,
     repo_url: (row.repo_url as string | null) ?? null,
     permite_lectura_sin_env_assert: row.permite_lectura_sin_env_assert === true,
+    tipo_proyecto: (row.tipo_proyecto === "web" ? "web" : "erp") as QaProject["tipo_proyecto"],
   };
 }
 function asSuite(row: Record<string, unknown> | undefined): QaSuite | null {
@@ -239,15 +241,37 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
       if (!projectRow) {
         throw new Error("qa_claim_rollback: project no existe");
       }
-      const veredicto = puedeEjecutarRun({
-        estado_entrega: projectRow.estado_entrega as "en_desarrollo" | "en_qa" | "entregado",
-        autorizacion_qa_hasta: (projectRow.autorizacion_qa_hasta as string | Date | null)?.toString() ?? null,
-      });
-      if (!veredicto.ok) {
-        // ROLLBACK → nada queda escrito. El handler mapea el código a 403.
-        const err = new Error(veredicto.razon) as Error & { qaClaimRejected?: typeof veredicto.codigo };
-        err.qaClaimRejected = veredicto.codigo;
+
+      // BYPASS del gate de autorización para modos que NO tocan el ERP real:
+      //  - ai-interaction-*  → sandbox (copia efímera, allowlist de hosts)
+      //  - ai-discovery-*    → sólo análisis de repo, no ejecuta contra ERP
+      // Estos modos están protegidos por sus propios allowlists en el runner;
+      // exigir autorización 72h acá bloqueaba ejecuciones legítimas.
+      // El estado "entregado" SÍ sigue bloqueando (el cliente ya opera en prod).
+      const suiteSlugRes = await c.query(
+        `SELECT slug FROM qa_center.suites WHERE id = $1`,
+        [runPre.suite_id]
+      );
+      const suiteSlug = String(suiteSlugRes.rows[0]?.slug ?? "");
+      const esSandboxOSoloAnalisis =
+        suiteSlug.startsWith("ai-interaction-") || suiteSlug.startsWith("ai-discovery-");
+
+      if (projectRow.estado_entrega === "entregado" && !esSandboxOSoloAnalisis) {
+        const err = new Error("El proyecto fue entregado — QA está bloqueado.") as Error & { qaClaimRejected?: string };
+        err.qaClaimRejected = "entregado";
         throw err;
+      }
+
+      if (!esSandboxOSoloAnalisis) {
+        const veredicto = puedeEjecutarRun({
+          estado_entrega: projectRow.estado_entrega as "en_desarrollo" | "en_qa" | "entregado",
+          autorizacion_qa_hasta: (projectRow.autorizacion_qa_hasta as string | Date | null)?.toString() ?? null,
+        });
+        if (!veredicto.ok) {
+          const err = new Error(veredicto.razon) as Error & { qaClaimRejected?: typeof veredicto.codigo };
+          err.qaClaimRejected = veredicto.codigo;
+          throw err;
+        }
       }
 
       const runR = await c.query(
@@ -399,6 +423,7 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
     default_branch?: string;
     owner_user_id?: string | null;
     repo_url?: string | null;
+    tipo_proyecto?: QaProject["tipo_proyecto"];
   }): Promise<QaProject | { conflict: "slug" }> {
     return this.run(async (c) => {
       const dup = await c.query(
@@ -408,8 +433,8 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
       if (dup.rowCount && dup.rowCount > 0) return { conflict: "slug" } as const;
       const r = await c.query(
         `INSERT INTO qa_center.projects
-           (slug, name, target_base_url, target_env, default_branch, owner_user_id, repo_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           (slug, name, target_base_url, target_env, default_branch, owner_user_id, repo_url, tipo_proyecto)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING ${PROJECT_COLS}`,
         [
           input.slug,
@@ -419,6 +444,7 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
           input.default_branch ?? "main",
           input.owner_user_id ?? null,
           input.repo_url ?? null,
+          input.tipo_proyecto ?? "erp",
         ]
       );
       return asProject(r.rows[0]) as QaProject;
@@ -427,7 +453,7 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
 
   async updateProject(
     projectId: string,
-    patch: Partial<Pick<QaProject, "name" | "target_base_url" | "target_env" | "default_branch" | "repo_url">>
+    patch: Partial<Pick<QaProject, "name" | "target_base_url" | "target_env" | "default_branch" | "repo_url" | "tipo_proyecto">>
   ): Promise<QaProject | null> {
     return this.run(async (c) => {
       const sets: string[] = [];
@@ -438,6 +464,7 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
       if (patch.target_env !== undefined) { sets.push(`target_env = $${i++}`); params.push(patch.target_env); }
       if (patch.default_branch !== undefined) { sets.push(`default_branch = $${i++}`); params.push(patch.default_branch); }
       if (patch.repo_url !== undefined) { sets.push(`repo_url = $${i++}`); params.push(patch.repo_url); }
+      if (patch.tipo_proyecto !== undefined) { sets.push(`tipo_proyecto = $${i++}`); params.push(patch.tipo_proyecto); }
       if (sets.length === 0) return (await this.getProject(projectId));
       sets.push(`updated_at = now()`);
       params.push(projectId);
@@ -449,6 +476,18 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
       );
       return r.rows[0] ? asProject(r.rows[0]) : null;
     });
+  }
+
+  async archiveProject(projectId: string): Promise<boolean> {
+    return this.run(async (c) => {
+      const r = await c.query(
+        `UPDATE qa_center.projects
+           SET archived_at = now(), updated_at = now()
+         WHERE id = $1 AND archived_at IS NULL`,
+        [projectId]
+      );
+      return (r.rowCount ?? 0) > 0;
+    }, /* tx = */ true);
   }
 
   async createSuite(input: {

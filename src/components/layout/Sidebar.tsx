@@ -326,6 +326,19 @@ const MENU_STRUCTURE: MenuItem[] = [
     icon: Tags,
   },
   {
+    key: "qa_center",
+    slug: "qa_center",
+    label: "QA Center",
+    href: "/dashboard/qa-center",
+    icon: ShieldCheck,
+    children: [
+      { label: "Proyectos", href: "/dashboard/qa-center", exactMatch: true },
+      { label: "Resultados", href: "/dashboard/qa-center/resultados" },
+      { label: "Historial", href: "/dashboard/qa-center/historial" },
+      { label: "Entregados", href: "/dashboard/qa-center/entregados" },
+    ],
+  },
+  {
     // Panel de Control: NO se rige por módulos de empresa. Se muestra sólo a
     // los correos de `acceso-panel-control` — ni siquiera a los otros super
     // admins (ver `esItemVisible` más abajo). El permiso real lo aplican la
@@ -425,6 +438,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     itemKeys: ["marketing", "marketing_ops", "sorteos"],
   },
   { id: "administracion", title: "Administración", icon: Settings, itemKeys: ["configuracion", "panel_control"] },
+  { id: "qa", title: "QA", icon: ShieldCheck, itemKeys: ["qa_center"] },
 ];
 
 /**
@@ -460,6 +474,11 @@ function esItemVisible(
     return esSuperAdmin || puedeEntrarAlPanelControl(email, rol, esTecnico);
   }
   if (item.key === "propuestas") return puedeVerPropuestas(email) || access(MODULO_QUE_HABILITA);
+  // QA Center es herramienta interna de Neura: siempre visible para
+  // super_admins, y además para empresas que tengan el módulo habilitado.
+  // El gate real (sesión, acceso a QA) lo aplica `resolveQaAccess` en las
+  // rutas de QA Center.
+  if (item.key === "qa_center") return esSuperAdmin || access(item.slug);
   return access(item.slug);
 }
 
@@ -656,6 +675,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
     inventario: true,
     sorteos: true,
     compras: true,
+    qa_center: true,
   });
   /** Familias colapsadas (solo visual). Ausente = expandida. */
   const [collapsedFamilies, setCollapsedFamilies] = useState<Record<string, boolean>>({});
@@ -1220,6 +1240,26 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
               </div>
             ) : null}
             {familiasVisibles.map((fam) => {
+              // Familia con un solo ítem CON hijos (ej. QA → QA Center con
+              // subpáginas): no la mostramos como renglón-portada que rebota a
+              // /panel/<id>; renderizamos el NavItem directo con sus hijos.
+              if (fam.items.length === 1 && (fam.items[0].children?.length ?? 0) > 0) {
+                const soloItem = fam.items[0];
+                return (
+                  <NavItem
+                    key={fam.id}
+                    item={soloItem}
+                    itemId={soloItem.key}
+                    isActive={isActive(soloItem.slug, soloItem.href)}
+                    isFavorito={favoritos.includes(soloItem.key)}
+                    onToggleFavorito={handleToggleFavorito}
+                    hasAccess={hasAccess(soloItem.slug)}
+                    collapsed={collapsed}
+                    expanded={expandedItems[soloItem.key] ?? true}
+                    onToggleExpand={() => toggleExpand(soloItem.key)}
+                  />
+                );
+              }
               const Icono = fam.icon;
               const activa = familiaActiva(fam);
               const destino = destinoFamilia(fam);

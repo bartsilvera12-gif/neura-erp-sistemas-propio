@@ -68,6 +68,53 @@ END$init$;`);
     log(`CREATE TYPE ${ident(QA)}.${ident(r.typname)} AS ENUM (${labels});`);
   }
 
+  // FUNCIONES — se emiten ANTES de las tablas porque las tablas pueden
+  // tener CHECK constraints o GENERATED columns que las referencian
+  // (p.ej. CHECK (norm(nombre) IS NOT NULL)). Sin esto falla con
+  // 'function ... does not exist' al crear la tabla.
+  const fxEarly = await client.query(
+    `SELECT pg_get_functiondef(p.oid) AS def
+     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname=$1 ORDER BY p.proname`,
+    [SRC]
+  );
+  for (const r of fxEarly.rows) {
+    log(rewriteSchema(r.def as string) + ";");
+  }
+
+  // Aseguramos que el search_path busque funciones en qa_schema primero.
+  // Si un CHECK constraint usa 'norm(x)' sin schema, con esto Postgres lo
+  // encuentra en el qa_schema (donde acabamos de crearla) en vez de fallar.
+  log(`SET LOCAL search_path TO ${ident(QA)}, public;`);
+
+  // SEQUENCES — tienen que existir ANTES de las tablas porque los DEFAULT
+  // nextval('<qa>.<seq>_id_seq') se evalúan al crear la tabla. Sin esto
+  // falla con 'relation ... does not exist'.
+  const seqs = await client.query(
+    `SELECT c.relname AS seqname,
+            s.seqtypid::regtype::text AS seq_type,
+            s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle
+     FROM pg_class c
+     JOIN pg_namespace n ON n.oid=c.relnamespace
+     JOIN pg_sequence s ON s.seqrelid=c.oid
+     WHERE c.relkind='S' AND n.nspname=$1
+     ORDER BY c.relname`,
+    [SRC]
+  );
+  for (const r of seqs.rows) {
+    const parts = [
+      `CREATE SEQUENCE IF NOT EXISTS ${ident(QA)}.${ident(r.seqname as string)}`,
+      `AS ${r.seq_type as string}`,
+      `INCREMENT BY ${r.seqincrement}`,
+      `MINVALUE ${r.seqmin}`,
+      `MAXVALUE ${r.seqmax}`,
+      `START WITH ${r.seqstart}`,
+      `CACHE ${r.seqcache}`,
+      r.seqcycle ? "CYCLE" : "NO CYCLE",
+    ];
+    log(parts.join(" ") + ";");
+  }
+
   // Tablas (CREATE TABLE expandido)
   const tabs = await client.query(
     `SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename`,
@@ -75,6 +122,24 @@ END$init$;`);
   );
   for (const r of tabs.rows) {
     log(await construirCreateTable(client, SRC, r.tablename, QA));
+  }
+
+  // SEQUENCE OWNED BY (vincula la secuencia a la columna para que DROP
+  // TABLE borre la secuencia). Va después de las tablas porque la columna
+  // tiene que existir.
+  const owned = await client.query(
+    `SELECT s.relname AS seqname, t.relname AS tablename, a.attname AS colname
+     FROM pg_class s
+     JOIN pg_namespace ns ON ns.oid=s.relnamespace
+     JOIN pg_depend d ON d.objid=s.oid AND d.classid='pg_class'::regclass AND d.refclassid='pg_class'::regclass
+     JOIN pg_class t ON t.oid=d.refobjid
+     JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=d.refobjsubid
+     WHERE s.relkind='S' AND ns.nspname=$1
+     ORDER BY s.relname`,
+    [SRC]
+  );
+  for (const r of owned.rows) {
+    log(`ALTER SEQUENCE ${ident(QA)}.${ident(r.seqname as string)} OWNED BY ${ident(QA)}.${ident(r.tablename as string)}.${ident(r.colname as string)};`);
   }
 
   // FKs
@@ -101,16 +166,7 @@ END$init$;`);
     log(`ALTER TABLE ${ident(QA)}.${ident(r.src_table)} ADD CONSTRAINT ${ident(r.conname)} ${def};`);
   }
 
-  // Funciones
-  const fx = await client.query(
-    `SELECT pg_get_functiondef(p.oid) AS def
-     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-     WHERE n.nspname=$1 ORDER BY p.proname`,
-    [SRC]
-  );
-  for (const r of fx.rows) {
-    log(rewriteSchema(r.def as string) + ";");
-  }
+  // (Funciones ya emitidas arriba, antes de las tablas.)
 
   // Triggers
   const trs = await client.query(
@@ -145,7 +201,8 @@ async function construirCreateTable(client: Client, srcSchema: string, tabla: st
             format_type(a.atttypid, a.atttypmod) AS type_full,
             NOT a.attnotnull AS nullable,
             pg_get_expr(ad.adbin, ad.adrelid) AS default_expr,
-            a.attidentity AS identity
+            a.attidentity AS identity,
+            a.attgenerated AS generated
      FROM pg_attribute a
      LEFT JOIN pg_attrdef ad ON ad.adrelid=a.attrelid AND ad.adnum=a.attnum
      WHERE a.attrelid = (($1||'.'||$2)::regclass)
@@ -156,7 +213,16 @@ async function construirCreateTable(client: Client, srcSchema: string, tabla: st
   const rewrite = (s: string) => s.replace(new RegExp("\\b" + srcSchema + "\\.", "g"), qaSchema + ".");
   const colDefs = cols.rows.map((c: Record<string, unknown>) => {
     let def = `  "${c.name as string}" ${rewrite(c.type_full as string)}`;
-    if (c.default_expr) def += ` DEFAULT ${rewrite(c.default_expr as string)}`;
+    // attgenerated = 's' → GENERATED ALWAYS AS (expr) STORED (columna
+    // computada). En pg_attrdef la expresión se almacena igual que un
+    // DEFAULT, pero no es un DEFAULT real: ponerla como "DEFAULT expr"
+    // rompe con "cannot use column reference in DEFAULT expression".
+    // Hay que emitirla con la sintaxis GENERATED ... STORED.
+    if (c.generated === "s" && c.default_expr) {
+      def += ` GENERATED ALWAYS AS (${rewrite(c.default_expr as string)}) STORED`;
+    } else if (c.default_expr) {
+      def += ` DEFAULT ${rewrite(c.default_expr as string)}`;
+    }
     if (c.identity === "a") def += " GENERATED ALWAYS AS IDENTITY";
     else if (c.identity === "d") def += " GENERATED BY DEFAULT AS IDENTITY";
     if (!(c.nullable as boolean)) def += " NOT NULL";

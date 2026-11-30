@@ -62,7 +62,7 @@ import { pickRecorderMimeType, extForAudioType } from "@/lib/chat/audio-recordin
 import { listActiveQuickRepliesForQueue } from "@/lib/chat/quick-replies-actions";
 import {
   X,
-  CheckCircle2, ArrowLeftRight, Headset, Download, FileText, Maximize2, RotateCw, ZoomIn, ZoomOut, Flame, Mic, Paperclip, Smile, Square, Trash2, UserRound, UserPlus, Zap, MessagesSquare, ChevronRight } from "lucide-react";
+  CheckCircle2, ArrowLeftRight, Headset, Download, FileText, Maximize2, RotateCw, ZoomIn, ZoomOut, Flame, Mic, Paperclip, Smile, Square, Trash2, UserRound, UserPlus, Zap, MessagesSquare, ChevronRight, Search, ChevronUp, ChevronDown } from "lucide-react";
 
 /** Emojis del composer (escritorio). Set curado, sin dependencias externas. */
 const EMOJI_GRUPOS: { grupo: string; items: string[] }[] = [
@@ -1221,6 +1221,15 @@ export function ConversacionesClient({
     red: "instagram" | "facebook" | "no_identificado";
   } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  /**
+   * Buscador dentro de la conversación abierta. Busca en los mensajes ya cargados (la pantalla
+   * trae los últimos 1000), sin tildes ni mayúsculas. Se marca el resultado actual y las flechas
+   * pasan al anterior / siguiente, como en WhatsApp.
+   */
+  const [buscarEnChat, setBuscarEnChat] = useState(false);
+  const [textoBuscarChat, setTextoBuscarChat] = useState("");
+  const [idxBuscarChat, setIdxBuscarChat] = useState(0);
+  const inputBuscarChatRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -1297,6 +1306,48 @@ export function ConversacionesClient({
     el.classList.add("ring-2", "ring-[#4FAEB2]", "rounded-lg");
     window.setTimeout(() => el.classList.remove("ring-2", "ring-[#4FAEB2]", "rounded-lg"), 1200);
   }, []);
+
+  const normBuscar = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  /** Ids de los mensajes que contienen lo buscado, del más viejo al más nuevo. */
+  const coincidenciasChat = useMemo(() => {
+    const q = normBuscar(textoBuscarChat.trim());
+    if (!buscarEnChat || q.length < 2) return [] as string[];
+    return messages
+      .filter((m) => m.message_type !== "reaction" && normBuscar(m.content ?? "").includes(q))
+      .map((m) => m.id);
+  }, [buscarEnChat, textoBuscarChat, messages]);
+  const idBuscarActual = coincidenciasChat.length
+    ? coincidenciasChat[Math.min(idxBuscarChat, coincidenciasChat.length - 1)]
+    : null;
+
+  // Al escribir, arranca por el resultado más nuevo (el más cercano a lo último que se ve).
+  useEffect(() => {
+    setIdxBuscarChat(Math.max(0, coincidenciasChat.length - 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia lo buscado
+  }, [textoBuscarChat, buscarEnChat]);
+
+  useEffect(() => {
+    if (!idBuscarActual) return;
+    document.getElementById(`msg-${idBuscarActual}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [idBuscarActual]);
+
+  // Otro chat: el buscador se cierra.
+  useEffect(() => {
+    setBuscarEnChat(false);
+    setTextoBuscarChat("");
+  }, [selectedId]);
+
+  /** -1 = resultado anterior (más viejo), +1 = siguiente (más nuevo). Da la vuelta en los extremos. */
+  const moverBuscarChat = (paso: number) => {
+    const n = coincidenciasChat.length;
+    if (!n) return;
+    setIdxBuscarChat((i) => (Math.min(i, n - 1) + paso + n) % n);
+  };
+  const cerrarBuscarChat = () => {
+    setBuscarEnChat(false);
+    setTextoBuscarChat("");
+  };
 
   /**
    * Reacciones colgadas del mensaje al que apuntan.
@@ -4299,6 +4350,26 @@ export function ConversacionesClient({
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              onClick={() => {
+                                if (buscarEnChat) cerrarBuscarChat();
+                                else {
+                                  setBuscarEnChat(true);
+                                  window.setTimeout(() => inputBuscarChatRef.current?.focus(), 0);
+                                }
+                              }}
+                              title="Buscar en esta conversación"
+                              aria-label="Buscar en esta conversación"
+                              aria-expanded={buscarEnChat}
+                              className={`inline-flex items-center rounded-xl border px-2 py-1.5 shadow-sm transition-colors ${
+                                buscarEnChat
+                                  ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#3F8E91]"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-[#4FAEB2]/60 hover:text-[#3F8E91]"
+                              }`}
+                            >
+                              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setFichaAbierta((v) => !v)}
                               title="Ficha del contacto: cliente, proyectos y recorrido"
                               aria-expanded={fichaAbierta}
@@ -4687,6 +4758,64 @@ export function ConversacionesClient({
                 </div>
               ) : null}
 
+              {buscarEnChat ? (
+                <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+                  <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                  <input
+                    ref={inputBuscarChatRef}
+                    value={textoBuscarChat}
+                    onChange={(e) => setTextoBuscarChat(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        moverBuscarChat(e.shiftKey ? 1 : -1);
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        cerrarBuscarChat();
+                      }
+                    }}
+                    placeholder="Buscar en esta conversación…"
+                    className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                  />
+                  <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                    {textoBuscarChat.trim().length < 2
+                      ? ""
+                      : coincidenciasChat.length
+                        ? `${Math.min(idxBuscarChat, coincidenciasChat.length - 1) + 1} de ${coincidenciasChat.length}`
+                        : "Sin resultados"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => moverBuscarChat(-1)}
+                    disabled={!coincidenciasChat.length}
+                    title="Anterior (Enter)"
+                    aria-label="Resultado anterior"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronUp className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moverBuscarChat(1)}
+                    disabled={!coincidenciasChat.length}
+                    title="Siguiente (Shift+Enter)"
+                    aria-label="Resultado siguiente"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronDown className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cerrarBuscarChat}
+                    title="Cerrar (Esc)"
+                    aria-label="Cerrar búsqueda"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+              ) : null}
+
               <div
                 ref={messagesScrollRef}
                 onScroll={onMessagesScroll}
@@ -4729,6 +4858,12 @@ export function ConversacionesClient({
                       >
                         <div
                           className={`group relative max-w-[92%] sm:max-w-[88%] md:max-w-[78%] lg:max-w-[72%] rounded-2xl px-3 py-2 text-[13px] sm:text-sm leading-relaxed ${
+                            m.id === idBuscarActual
+                              ? "ring-4 ring-amber-400 ring-offset-1 "
+                              : coincidenciasChat.length && coincidenciasChat.includes(m.id)
+                                ? "ring-2 ring-amber-200 "
+                                : ""
+                          }${
                             m.from_me
                               ? "bg-[#4FAEB2] text-white rounded-br-md shadow-md shadow-[#4FAEB2]/25 ring-1 ring-white/15"
                               : "bg-white text-slate-800 rounded-bl-md border border-slate-200 shadow-sm border-l-[3px] border-l-[#4FAEB2]/55"

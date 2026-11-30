@@ -25,21 +25,36 @@ export async function GET(request: Request) {
   const auth = await requireSoporteApi(request);
   if (!auth.ok) return sinPermiso(auth);
   try {
-    // Una fila por vuelta del modelo: son pocas por día y se suman acá. Si algún
-    // día el volumen crece, esto pasa a una vista agregada en la base.
-    const { data, error } = await auth.sb
-      .from("soporte_agente_gastos")
-      .select("fecha, usd")
-      .eq("empresa_id", auth.empresaId)
-      .limit(100_000);
-    if (error) return falla(error.message);
+    // Una fila por vuelta del modelo, y se suman acá.
+    //
+    // Va por lotes de 1000 y no en una sola consulta: PostgREST no devuelve más
+    // de 1000 filas por pedido y recorta el `limit` que le pongamos. Con una
+    // sola consulta —y sin `order`— lo que llegaba eran 1000 filas cualesquiera,
+    // en la práctica las más viejas, así que "hoy" quedaba casi vacío y el total
+    // era la suma de un pedazo arbitrario de la tabla: el chip mostraba US$ 1,21
+    // donde el tablero de Neurita, que sí pagina, mostraba US$ 12,15. El
+    // comentario anterior decía "son pocas por día"; con 60 vueltas diarias la
+    // tabla pasó las mil filas y dejó de ser cierto.
+    const filas: FilaGasto[] = [];
+    for (let desde = 0; desde < 100_000; desde += 1000) {
+      const { data, error } = await auth.sb
+        .from("soporte_agente_gastos")
+        .select("fecha, usd")
+        .eq("empresa_id", auth.empresaId)
+        .order("fecha")
+        .range(desde, desde + 999);
+      if (error) return falla(error.message);
+      const lote = (data ?? []) as FilaGasto[];
+      filas.push(...lote);
+      if (lote.length < 1000) break;
+    }
 
     const hoy = hoyPy();
     const mes = hoy.slice(0, 7);
     let usdHoy = 0;
     let usdMes = 0;
     let usdTotal = 0;
-    for (const f of (data ?? []) as FilaGasto[]) {
+    for (const f of filas) {
       const usd = Number(f.usd ?? 0);
       if (!Number.isFinite(usd)) continue;
       usdTotal += usd;
@@ -47,7 +62,7 @@ export async function GET(request: Request) {
       if (typeof f.fecha === "string" && f.fecha.startsWith(mes)) usdMes += usd;
     }
     const red = (n: number) => Math.round(n * 100) / 100;
-    return ok({ hoy: red(usdHoy), mes: red(usdMes), total: red(usdTotal), vueltas: data?.length ?? 0 });
+    return ok({ hoy: red(usdHoy), mes: red(usdMes), total: red(usdTotal), vueltas: filas.length });
   } catch (e) {
     return errorInesperado(e);
   }

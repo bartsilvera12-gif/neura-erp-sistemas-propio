@@ -1,13 +1,12 @@
 "use client";
 
-/** Pantalla del ERP 2.0 tal cual (src/erp2), con los datos de Neura (/api/v2). */
-import Pagina from "@/erp2/paginas/compras/lista";
-import { ProveedorErp2 } from "@/erp2/lib/sesion/ProveedorErp2";
+/**
+ * Finanzas › Compras — módulo 2-en-1 (Compras + Órdenes de compra) estilo Ferretería/Zentra.
+ * Reemplaza la lista unificada anterior; el flujo directo OC → recepción (stock) → factura
+ * reutiliza el backend del 2.0 (/api/ordenes, /api/recepciones, /api/v2/compras-gastos).
+ */
+import AdquisicionesClient from "./AdquisicionesClient";
 
 export default function Page() {
-  return (
-    <ProveedorErp2>
-      <Pagina />
-    </ProveedorErp2>
-  );
+  return <AdquisicionesClient />;
 }

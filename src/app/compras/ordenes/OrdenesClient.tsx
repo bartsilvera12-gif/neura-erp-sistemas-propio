@@ -39,14 +39,23 @@ const uuid = () =>
   (globalThis.crypto?.randomUUID?.() ??
     "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
 
+// Etiquetas al estilo Ferretería/Zentra: la OC nace "Pendiente" (sin paso de aprobación ni roles).
 const ESTADOS: Record<string, { label: string; cls: string }> = {
-  borrador: { label: "Borrador", cls: "bg-slate-100 text-slate-600" },
-  aprobada: { label: "Aprobada", cls: "bg-blue-50 text-blue-700" },
-  parcialmente_recibida: { label: "Parcialmente recibida", cls: "bg-amber-50 text-amber-700" },
-  recibida: { label: "Recibida", cls: "bg-teal-50 text-teal-700" },
-  cerrada: { label: "Cerrada", cls: "bg-emerald-50 text-emerald-700" },
+  borrador: { label: "Pendiente", cls: "bg-amber-50 text-amber-700" },
+  aprobada: { label: "Pendiente", cls: "bg-amber-50 text-amber-700" },
+  parcialmente_recibida: { label: "Recibida parcial", cls: "bg-blue-50 text-blue-700" },
+  recibida: { label: "Recibida total", cls: "bg-teal-50 text-teal-700" },
+  cerrada: { label: "Completada", cls: "bg-emerald-50 text-emerald-700" },
   cancelada: { label: "Cancelada", cls: "bg-red-50 text-red-700" },
 };
+// Opciones del filtro por estado (sin duplicar "Pendiente").
+const FILTROS_ESTADO: { v: string; label: string }[] = [
+  { v: "aprobada", label: "Pendiente" },
+  { v: "parcialmente_recibida", label: "Recibida parcial" },
+  { v: "recibida", label: "Recibida total" },
+  { v: "cerrada", label: "Completada" },
+  { v: "cancelada", label: "Cancelada" },
+];
 const INPUT = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/40";
 const lineaVacia = (): FormLinea => ({
   producto_id: null, producto_nombre: "", descripcion: "", cantidad: "",
@@ -54,8 +63,12 @@ const lineaVacia = (): FormLinea => ({
 });
 
 /* ── página ────────────────────────────────────────────────────────────── */
-export default function OrdenesClient() {
+export default function OrdenesClient({ abrir }: {
+  /** Abrir una OC desde afuera (pestaña Compras): recepción=true salta directo al formulario de recepción. */
+  abrir?: { id: string; recepcion: boolean; nonce: number };
+} = {}) {
   const [ordenes, setOrdenes] = useState<Orden[]>([]);
+  const [recepcionInicial, setRecepcionInicial] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [desde, setDesde] = useState(primerDiaMes());
@@ -87,6 +100,10 @@ export default function OrdenesClient() {
 
   useEffect(() => { cargar(); }, [cargar]);
   useEffect(() => {
+    if (abrir?.id) { setRecepcionInicial(abrir.recepcion); abrirDetalle(abrir.id); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrir?.nonce]);
+  useEffect(() => {
     getProveedores().then((ps) => setProveedores(ps.map((p) => ({ id: p.id, label: p.nombre, sub: p.ruc ?? null })))).catch(() => {});
     getProductos().then((ps) => setProductos(ps.map((p) => ({ id: p.id, label: p.nombre, sub: p.sku })))).catch(() => {});
     getCuentasContablesOpciones().then(setCuentas).catch(() => {});
@@ -105,6 +122,19 @@ export default function OrdenesClient() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j?.success) { setError(j?.error ?? `Error ${r.status}`); return; }
     setDetalle(j.data);
+  }
+  function recibir(id: string) { setRecepcionInicial(true); abrirDetalle(id); }
+  async function eliminarOrden(o: Orden) {
+    if (n(o.cant_recibida ?? 0) > 0) { setError("La orden ya tiene recepciones; no se puede eliminar. Cerrala manualmente desde «Ver»."); return; }
+    const motivo = window.prompt(`Eliminar la orden ${o.numero}. Motivo:`);
+    if (!motivo?.trim()) return;
+    const r = await apiFetch(`/api/ordenes/${o.id}/estado`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accion: "cancelar", motivo: motivo.trim() }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j?.success) { setError(j?.error ?? `Error ${r.status}`); return; }
+    cargar();
   }
 
   return (
@@ -134,7 +164,7 @@ export default function OrdenesClient() {
         <label className="text-xs font-semibold text-slate-500">Estado
           <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} className={`mt-1 ${INPUT}`}>
             <option value="">Todos</option>
-            {Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            {FILTROS_ESTADO.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}
           </select></label>
         <label className="col-span-2 text-xs font-semibold text-slate-500">Buscar
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="N° de orden o proveedor"
@@ -179,8 +209,14 @@ export default function OrdenesClient() {
                   <td className="px-3 py-2 text-right tabular-nums font-medium text-blue-700">{fmt(o.cant_pend_facturar ?? 0)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmt(o.total_estimado)}</td>
                   <td className="px-3 py-2"><span className={`rounded px-2 py-0.5 text-xs font-medium ${e.cls}`}>{e.label}</span></td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
                     <button onClick={() => abrirDetalle(o.id)} className="text-xs font-semibold text-[#3F8E91] hover:underline">Ver</button>
+                    {!["cerrada", "cancelada"].includes(o.estado) && (o.cant_pendiente ?? 0) > 0 && (
+                      <button onClick={() => recibir(o.id)} className="ml-3 text-xs font-semibold text-slate-700 hover:underline">Recibir</button>
+                    )}
+                    {!["cerrada", "cancelada"].includes(o.estado) && n(o.cant_recibida ?? 0) === 0 && (
+                      <button onClick={() => eliminarOrden(o)} className="ml-3 text-xs font-semibold text-red-600 hover:underline">Eliminar</button>
+                    )}
                   </td>
                 </tr>
               );
@@ -194,7 +230,8 @@ export default function OrdenesClient() {
           onClose={() => setModalAbierto(false)} onSaved={() => { setModalAbierto(false); cargar(); }} />
       )}
       {detalle && (
-        <ModalDetalle data={detalle} onClose={() => setDetalle(null)}
+        <ModalDetalle data={detalle} initialRecepcion={recepcionInicial}
+          onClose={() => { setDetalle(null); setRecepcionInicial(false); }}
           onChanged={() => { cargar(); abrirDetalle(detalle.orden.id); }} />
       )}
     </div>
@@ -246,6 +283,14 @@ function ModalOrden({ proveedores, productos, cuentas, onClose, onSaved }: {
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.success) { setError(j?.error ?? `Error ${r.status}`); return; }
+      // Ferretería/Zentra: la orden nace lista para recibir (sin paso de aprobación ni roles).
+      const nuevaId = j?.data?.orden?.id as string | undefined;
+      if (nuevaId) {
+        await apiFetch(`/api/ordenes/${nuevaId}/estado`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accion: "aprobar", motivo: null }),
+        }).catch(() => {});
+      }
       onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : "Error de red"); }
     finally { setGuardando(false); }
@@ -324,15 +369,16 @@ function ModalOrden({ proveedores, productos, cuentas, onClose, onSaved }: {
 }
 
 /* ── modal: detalle + acciones + recepción ─────────────────────────────── */
-function ModalDetalle({ data, onClose, onChanged }: {
+function ModalDetalle({ data, initialRecepcion, onClose, onChanged }: {
   data: { orden: Orden; items: OrdenItem[]; tiene_recepciones: boolean };
-  onClose: () => void; onChanged: () => void;
+  initialRecepcion?: boolean; onClose: () => void; onChanged: () => void;
 }) {
   const { orden, items } = data;
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [modoRecepcion, setModoRecepcion] = useState(false);
+  const puedeRecibirInit = Boolean(initialRecepcion) && ["aprobada", "parcialmente_recibida", "recibida"].includes(orden.estado);
+  const [modoRecepcion, setModoRecepcion] = useState(puedeRecibirInit);
   const e = ESTADOS[orden.estado] ?? { label: orden.estado, cls: "bg-slate-100 text-slate-600" };
 
   async function accion(tipo: "aprobar" | "cancelar" | "cerrar") {
@@ -422,7 +468,7 @@ function ModalDetalle({ data, onClose, onChanged }: {
                   className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cerrar manualmente</button>
                 {!data.tiene_recepciones && (
                   <button onClick={() => accion("cancelar")} disabled={busy}
-                    className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">Cancelar orden</button>
+                    className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">Eliminar</button>
                 )}
               </>
             )}

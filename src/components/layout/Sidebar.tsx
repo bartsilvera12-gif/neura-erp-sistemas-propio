@@ -195,12 +195,8 @@ const MENU_STRUCTURE: MenuItem[] = [
     href: "/compras",
     icon: WalletCards,
     children: [
+      // 2-en-1 estilo Ferretería/Zentra: Compras y Órdenes de compra son pestañas de /compras.
       { label: "Compras", href: "/compras" },
-      { label: "Mi bandeja", href: "/compras/mi-bandeja" },
-      { label: "Solicitudes de compra", href: "/compras/solicitudes" },
-      { label: "Órdenes por pagar", href: "/compras/por-pagar" },
-      { label: "Órdenes de Compra", href: "/compras/ordenes" },
-      { label: "Recepciones", href: "/compras/recepciones" },
       { label: "Pagos a proveedores", href: "/compras/pagos" },
       { label: "Proveedores", href: "/proveedores" },
     ],

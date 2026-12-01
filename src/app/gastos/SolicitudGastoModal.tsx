@@ -28,7 +28,7 @@ const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFra
 function emptyForm(): SolicitudGastoForm {
   return {
     tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
-    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null,
+    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, hora_aviso: "08:00",
   };
 }
 
@@ -79,6 +79,7 @@ export default function SolicitudGastoModal({
         internacional: Boolean(h.internacional),
         monto_origen: h.monto_origen != null ? Number(h.monto_origen) : Number(h.total) || 0,
         fecha_vencimiento: h.fecha_vencimiento ? String(h.fecha_vencimiento).slice(0, 10) : null,
+        hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
       });
       setLoading(false);
     });
@@ -252,10 +253,15 @@ export default function SolicitudGastoModal({
               {/* Vencimiento (solo mensual) */}
               {form.recurrencia === "mensual" && (
                 <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
-                  <Field label="Fecha de vencimiento *">
-                    <FechaSelect className={INPUT} value={form.fecha_vencimiento ?? ""} onChange={(e) => set("fecha_vencimiento", e.target.value || null)} />
-                  </Field>
-                  <p className="mt-2 text-xs text-amber-700">Dos días antes del vencimiento se avisa a Guillermo y Juliana. El día del vencimiento aparece un recordatorio al iniciar sesión.</p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Fecha de vencimiento *">
+                      <FechaSelect className={INPUT} value={form.fecha_vencimiento ?? ""} onChange={(e) => set("fecha_vencimiento", e.target.value || null)} />
+                    </Field>
+                    <Field label="Hora del aviso">
+                      <input type="time" className={INPUT} value={form.hora_aviso ?? "08:00"} onChange={(e) => set("hora_aviso", e.target.value || "08:00")} />
+                    </Field>
+                  </div>
+                  <p className="mt-2 text-xs text-amber-700">Dos días antes del vencimiento, a la hora que elijas, se avisa a Guillermo y Juliana. El día del vencimiento aparece un recordatorio al iniciar sesión.</p>
                 </section>
               )}
 

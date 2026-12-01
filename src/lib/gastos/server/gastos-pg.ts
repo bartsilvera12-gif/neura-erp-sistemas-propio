@@ -134,6 +134,7 @@ export interface GastoRow {
   internacional: boolean | null;
   monto_origen: string | number | null;
   aprobado_at: string | null;
+  hora_aviso: string | null;
   confirmado_at: string | null;
   anulado_at: string | null;
   motivo_anulacion: string | null;
@@ -149,7 +150,7 @@ const HEADER_COLS = `
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
   g.moneda, g.tipo_cambio, g.subtotal, g.monto_iva, g.total, g.monto, g.fecha,
-  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at,
+  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at, g.hora_aviso,
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
   g.created_at, g.updated_at,
@@ -588,6 +589,7 @@ export interface SolicitudGastoInput {
   internacional: boolean;
   monto_origen: number; // monto en la moneda elegida, ANTES del +10%
   fecha_vencimiento: string | null; // obligatorio si recurrencia = mensual
+  hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
 }
 
 export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
@@ -604,6 +606,7 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     internacional: b.internacional === true || String(b.internacional) === "true",
     monto_origen: Number(b.monto_origen) || 0,
     fecha_vencimiento: txt(b.fecha_vencimiento),
+    hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
   };
 }
 
@@ -637,19 +640,20 @@ export async function crearSolicitudGasto(schemaRaw: string, empresaId: string, 
   const tG = quoteSchemaTable(schema, "gastos");
   const mensual = h.recurrencia === "mensual";
   const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
+  const horaAviso = mensual ? (h.hora_aviso ?? "08:00") : null;
   const { rows } = await pool().query<{ id: string }>(
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
-        fecha_vencimiento, subtotal, monto_iva, total, monto, fecha)
+        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
-             $12::date, $13::numeric, 0, $13::numeric, $13::numeric, $14::date)
+             $12::date, $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date)
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-      h.internacional, h.monto_origen, venc, totalGs, hoyYmd(),
+      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(),
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -663,6 +667,7 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
   const tG = quoteSchemaTable(schema, "gastos");
   const mensual = h.recurrencia === "mensual";
   const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
+  const horaAviso = mensual ? (h.hora_aviso ?? "08:00") : null;
   const client = await pool().connect();
   try {
     await client.query("BEGIN");
@@ -675,12 +680,13 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
     await client.query(
       `UPDATE ${tG} SET tipo=$3, recurrente=$4, frecuencia=$5, categoria=$6, descripcion=$7,
          metodo_pago=$8, moneda=$9, tipo_cambio=$10::numeric, internacional=$11, monto_origen=$12::numeric,
-         fecha_vencimiento=$13::date, subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric
+         fecha_vencimiento=$13::date, subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
+         hora_aviso=$15::time, vencimiento_aviso_at=NULL
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-        h.internacional, h.monto_origen, venc, totalGs,
+        h.internacional, h.monto_origen, venc, totalGs, horaAviso,
       ]
     );
     await client.query("COMMIT");
@@ -730,8 +736,9 @@ export interface GastoVencimientoRow {
   estado: string;
 }
 
-/** "Hoy" en hora Paraguay (los gastos usan fechas de calendario PY). */
+/** "Hoy" / "ahora" en hora Paraguay (los gastos usan fechas de calendario PY). */
 const HOY_PY = `(now() AT TIME ZONE 'America/Asuncion')::date`;
+const AHORA_PY = `(now() AT TIME ZONE 'America/Asuncion')`;
 
 /** Gastos mensuales que vencen hoy (o vencidos en los últimos 30 días) y siguen activos — para el pop-up al login. */
 export async function listGastosVencenHoy(schemaRaw: string, empresaId: string): Promise<GastoVencimientoRow[]> {
@@ -757,12 +764,14 @@ export async function listGastosVencenHoy(schemaRaw: string, empresaId: string):
 export async function marcarYListarVencimientos(schemaRaw: string, empresaId: string, dryRun = false): Promise<GastoVencimientoRow[]> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");
+  // Avisa 2 días antes, a la hora elegida (hora_aviso, default 08:00), hora PY.
+  // Se dispara desde ese momento hasta el día del vencimiento (si el cron se atrasó).
   const filtro = `
     empresa_id = $1::uuid AND estado IN ('aprobado','borrador')
     AND recurrente = true AND fecha_vencimiento IS NOT NULL
     AND vencimiento_aviso_at IS NULL
     AND fecha_vencimiento >= ${HOY_PY}
-    AND fecha_vencimiento <= ${HOY_PY} + 2`;
+    AND ((fecha_vencimiento - 2) + COALESCE(hora_aviso, '08:00'::time)) <= ${AHORA_PY}`;
   if (dryRun) {
     const { rows } = await pool().query<GastoVencimientoRow>(
       `SELECT id, categoria, descripcion, total, fecha_vencimiento, estado FROM ${tG} WHERE ${filtro} ORDER BY fecha_vencimiento ASC`,

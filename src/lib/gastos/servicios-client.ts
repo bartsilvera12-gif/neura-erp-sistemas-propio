@@ -102,6 +102,7 @@ export interface SolicitudGastoForm {
   internacional: boolean;
   monto_origen: number;
   fecha_vencimiento: string | null;
+  hora_aviso: string | null;
 }
 
 /** Crea una solicitud de gasto simple (borrador) y avisa a Guillermo. */

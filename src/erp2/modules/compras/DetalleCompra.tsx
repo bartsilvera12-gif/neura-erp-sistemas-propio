@@ -101,13 +101,13 @@ export function DetalleCompra({ id, onClose, onAnulada }: { id: string; onClose:
           ) : null}
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${TIPO_COMPRA[tipo].c}`}>{TIPO_COMPRA[tipo].t}</span>
-            {!conComprobante ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Sin comprobante fiscal</span> : null}
-            {c.tipo_pago === "credito" ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Crédito</span>
-              : <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Contado</span>}
+            <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${TIPO_COMPRA[tipo].c}`}>{TIPO_COMPRA[tipo].t}</span>
+            {!conComprobante ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">Sin comprobante fiscal</span> : null}
+            {c.tipo_pago === "credito" ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">Crédito</span>
+              : <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Contado</span>}
           </div>
 
-          <dl className="grid grid-cols-2 gap-3 text-sm">
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-2xl border border-slate-200/70 bg-slate-50/50 p-4 text-sm">
             <Dato l="Cargada" v={`${fecha(c.fecha)}${c.usuario_nombre ? ` · ${c.usuario_nombre}` : ""}`} />
             <Dato l={conComprobante ? "Fecha del comprobante" : "Fecha"} v={c.fecha_factura ? fechaDia(c.fecha_factura) : "—"} />
             {conComprobante ? <Dato l="Comprobante" v={`${c.tipo_comprobante ?? "Factura"}${c.numero_factura ? ` ${c.numero_factura}` : ""}`} mono /> : c.numero_factura ? <Dato l="Referencia" v={c.numero_factura} mono /> : null}
@@ -121,8 +121,8 @@ export function DetalleCompra({ id, onClose, onAnulada }: { id: string; onClose:
             {c.moneda === "USD" ? <Dato l="Moneda" v={`Dólares · 1 US$ = ${gs(c.tipo_cambio)}`} /> : null}
             {c.orden_compra_id ? (
               <div>
-                <dt className="text-[11px] text-slate-500">Orden de compra</dt>
-                <dd><Link href={`/compras/ordenes?ver=${c.orden_compra_id}`} className="inline-flex items-center font-mono text-sm font-semibold text-sky-700 hover:underline max-sm:min-h-11">{c.oc?.numero_oc ?? "Ver la orden"}</Link></dd>
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Orden de compra</dt>
+                <dd className="mt-0.5"><Link href={`/compras/ordenes?ver=${c.orden_compra_id}`} className="inline-flex items-center font-mono text-sm font-semibold text-sky-700 hover:underline max-sm:min-h-11">{c.oc?.numero_oc ?? "Ver la orden"}</Link></dd>
               </div>
             ) : null}
           </dl>
@@ -182,7 +182,7 @@ export function DetalleCompra({ id, onClose, onAnulada }: { id: string; onClose:
             </div>
           ) : null}
 
-          <div className="space-y-1 rounded-xl bg-slate-50 p-4 text-sm">
+          <div className="space-y-1.5 overflow-hidden rounded-2xl border border-[#4FAEB2]/25 bg-gradient-to-br from-[#4FAEB2]/[0.07] to-transparent p-4 text-sm">
             {Number(c.total_10) ? <div className="flex justify-between text-slate-600"><span>Gravado 10 % · IVA {gs(c.iva_10)}</span><span className="tabular-nums">{gs(c.total_10)}</span></div> : null}
             {Number(c.total_5) ? <div className="flex justify-between text-slate-600"><span>Gravado 5 % · IVA {gs(c.iva_5)}</span><span className="tabular-nums">{gs(c.total_5)}</span></div> : null}
             {Number(c.exenta) ? <div className="flex justify-between text-slate-600"><span>Exentas</span><span className="tabular-nums">{gs(c.exenta)}</span></div> : null}
@@ -192,8 +192,11 @@ export function DetalleCompra({ id, onClose, onAnulada }: { id: string; onClose:
                 <div className="flex justify-between text-slate-600"><span>IVA contenido</span><span className="tabular-nums">{gs(c.monto_iva)}</span></div>
               </>
             ) : null}
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-slate-900"><span>Total</span><span className="tabular-nums">{gs(c.total)}</span></div>
-            <p className="text-right text-[11px] text-slate-500">
+            <div className="mt-0.5 flex items-center justify-between border-t border-[#4FAEB2]/20 pt-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total</span>
+              <span className="text-lg font-bold tabular-nums text-[#2f6f72]">{gs(c.total)}</span>
+            </div>
+            <p className="text-right text-[11px] text-slate-400">
               {conComprobante ? `Crédito fiscal (IVA deducible): ${gs(c.iva_credito ?? c.monto_iva)}` : "Sin comprobante fiscal: no genera crédito fiscal"}
             </p>
           </div>
@@ -284,8 +287,8 @@ function CuentaPagarBloque({ c, puedePagar, onPagar }: { c: Compra; puedePagar: 
 function Dato({ l, v, mono }: { l: string; v: string; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-slate-500">{l}</dt>
-      <dd className={`text-sm font-medium text-slate-800 [overflow-wrap:anywhere] ${mono ? "font-mono" : ""}`}>{v}</dd>
+      <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</dt>
+      <dd className={`mt-0.5 text-sm font-semibold text-slate-800 [overflow-wrap:anywhere] ${mono ? "font-mono" : ""}`}>{v}</dd>
     </div>
   );
 }

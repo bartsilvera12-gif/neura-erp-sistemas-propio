@@ -117,9 +117,24 @@ export async function listarCompras(pool: Pool, empresaId: string, sp: URLSearch
   const tipoSql = `(CASE WHEN bool_and_merc THEN 'mercaderia' WHEN bool_and_gasto THEN 'gasto' ELSE 'mixta' END)`;
   const q = (sp.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const a = arg(`%${q}%`);
-    where.push(`(c.numero_control ILIKE ${a} OR COALESCE(c.proveedor_nombre, '') ILIKE ${a} OR COALESCE(c.numero_comprobante, '') ILIKE ${a}
-                 OR EXISTS (SELECT 1 FROM neura.compra_items i WHERE i.compra_id = c.id AND (COALESCE(i.producto_nombre, '') ILIKE ${a} OR COALESCE(i.descripcion, '') ILIKE ${a})))`);
+    // Buscador inteligente: sin tildes (unaccent), cada palabra en cualquier orden,
+    // en control/proveedor/comprobante/ítems, con tolerancia a errores de tipeo
+    // (word_similarity de pg_trgm) para palabras de 4+ letras.
+    for (const palabra of q.split(/\s+/).filter(Boolean).slice(0, 8)) {
+      const like = arg(`%${palabra}%`);
+      const tok = arg(palabra);
+      where.push(`(
+        unaccent(lower(c.numero_control)) ILIKE unaccent(lower(${like}))
+        OR unaccent(lower(COALESCE(c.proveedor_nombre, ''))) ILIKE unaccent(lower(${like}))
+        OR unaccent(lower(COALESCE(c.numero_comprobante, ''))) ILIKE unaccent(lower(${like}))
+        OR unaccent(lower(COALESCE(c.tipo_comprobante, ''))) ILIKE unaccent(lower(${like}))
+        OR (length(${tok}::text) >= 4 AND unaccent(lower(${tok}::text)) <% unaccent(lower(COALESCE(c.proveedor_nombre, ''))))
+        OR EXISTS (SELECT 1 FROM neura.compra_items i WHERE i.compra_id = c.id AND (
+             unaccent(lower(COALESCE(i.producto_nombre, ''))) ILIKE unaccent(lower(${like}))
+             OR unaccent(lower(COALESCE(i.descripcion, ''))) ILIKE unaccent(lower(${like}))
+             OR (length(${tok}::text) >= 4 AND unaccent(lower(${tok}::text)) <% unaccent(lower(COALESCE(i.producto_nombre, '') || ' ' || COALESCE(i.descripcion, ''))))))
+      )`);
+    }
   }
   const pagado = conPagos
     ? `COALESCE((SELECT SUM(a.monto) FROM neura.pagos_proveedores_aplicaciones a JOIN neura.pagos_proveedores p ON p.id = a.pago_id
@@ -325,15 +340,15 @@ export async function detalleCompra(pool: Pool, empresaId: string, id: string) {
     estado: c.estado === "anulada" ? "anulada" : "registrada",
     observacion: null,
     usuario_nombre: c.usuario_nombre,
-    anulada_at: null,
-    anulada_por: null,
-    anulada_motivo: null,
     orden_compra_id: c.orden_compra_id,
     oc: c.oc_numero ? { numero_oc: c.oc_numero } : null,
     deposito_id: null,
     deposito: null,
     items,
     cuenta_pagar,
+    anulada_at: c.anulado_at ?? null,
+    anulada_por: c.anulado_por ?? null,
+    anulada_motivo: c.anulado_motivo ?? null,
   };
 }
 
@@ -496,7 +511,13 @@ export async function anularCompra(pool: Pool, q: QuienCompra, id: string, motiv
         createdBy: q.usuarioId,
       });
     }
-    await t.query(`UPDATE neura.compras SET estado = 'anulada', estado_contable = CASE WHEN asiento_contable_id IS NULL THEN estado_contable ELSE 'revertido' END, updated_at = now() WHERE id = $1::uuid`, [id]);
+    await t.query(
+      `UPDATE neura.compras SET estado = 'anulada',
+         estado_contable = CASE WHEN asiento_contable_id IS NULL THEN estado_contable ELSE 'revertido' END,
+         anulado_by = $2::uuid, anulado_por = $3, anulado_at = now(), anulado_motivo = $4, updated_at = now()
+        WHERE id = $1::uuid`,
+      [id, q.usuarioId, q.nombre, motivo.slice(0, 500)]
+    );
     return { id, numero_control: co.numero_control, estado: "anulada" };
   });
 }

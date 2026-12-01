@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
+import { ProveedorErp2 } from "@/erp2/lib/sesion/ProveedorErp2";
+import { DetalleCompra } from "@/erp2/modules/compras/DetalleCompra";
 import { getProveedores } from "@/lib/proveedores/storage";
 import type { Proveedor } from "@/lib/proveedores/types";
 import { FechaSelect } from "@/components/ui/FechaSelect";
@@ -40,6 +42,7 @@ export default function ReporteComprasPage() {
   const [data, setData] = useState<Respuesta | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verId, setVerId] = useState<string | null>(null);
 
   const qs = useMemo(() => {
     const p = new URLSearchParams();
@@ -74,6 +77,7 @@ export default function ReporteComprasPage() {
   const paginas = Math.max(1, Math.ceil(totalDocs / POR_PAGINA));
 
   return (
+    <ProveedorErp2>
     <div className="w-full min-w-0 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -81,7 +85,7 @@ export default function ReporteComprasPage() {
             <Link href="/reportes" className="hover:text-[#4FAEB2]">Reportes</Link> / <span className="font-semibold text-slate-700">Compras</span>
           </nav>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Compras</h1>
-          <p className="mt-1 text-sm text-slate-500">Facturas de proveedor registradas (impactan stock). Filtrá por fecha, proveedor, pago y estado, o buscá por control, proveedor, comprobante o producto.</p>
+          <p className="mt-1 text-sm text-slate-500">Facturas de proveedor registradas (impactan stock). Filtrá o buscá (por control, proveedor, comprobante o producto). Tocá una fila para ver el detalle completo.</p>
         </div>
       </div>
 
@@ -154,7 +158,8 @@ export default function ReporteComprasPage() {
             ) : rows.length === 0 ? (
               <tr><td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-400">No hay compras que coincidan.</td></tr>
             ) : rows.map((c) => (
-              <tr key={c.id} className={`border-b border-slate-50 last:border-0 hover:bg-slate-50/60 ${c.estado === "anulado" ? "opacity-60" : ""}`}>
+              <tr key={c.id} onClick={() => setVerId(c.id)} title="Ver detalle de la compra"
+                className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-[#4FAEB2]/[0.06] ${c.estado === "anulado" ? "opacity-60" : ""}`}>
                 <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{c.numero ?? "—"}</td>
                 <td className="px-3 py-3 font-semibold text-slate-800">{c.proveedor_nombre ?? "—"}</td>
                 <td className="px-3 py-3 text-xs text-slate-500">{[c.tipo_comprobante, c.comprobante].filter(Boolean).join(" ") || "—"}</td>
@@ -187,6 +192,8 @@ export default function ReporteComprasPage() {
         </div>
       )}
     </div>
+    {verId && <DetalleCompra id={verId} onClose={() => setVerId(null)} onAnulada={() => { setVerId(null); load(); }} />}
+    </ProveedorErp2>
   );
 }
 

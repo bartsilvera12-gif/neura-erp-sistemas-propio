@@ -15,8 +15,14 @@ import { Select } from "@/erp2/components/Select";
 import { TZ_PY } from "@/erp2/lib/fecha/paraguay";
 import { ESTADO_OC, type OrdenCompra } from "@/erp2/modules/compras/ordenes";
 import { DetalleOrden } from "./ordenes";
+import { DetalleSolicitud } from "./solicitudes";
 
 type Tab = "compras" | "ordenes";
+/** Fila de la bandeja de solicitudes de compra (estado 'solicitada' = por aprobar). */
+type SolicitudFila = {
+  id: string; numero_oc: string; fecha: string; proveedor_nombre: string | null;
+  estado: string; total: number; moneda?: string | null; cantidad_items: number; usuario_nombre: string | null;
+};
 
 const gs = (v: number | string) => `Gs. ${Math.round(Number(v) || 0).toLocaleString("es-PY")}`;
 const usd = (v: number | string) => `US$ ${(Number(v) || 0).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -193,17 +199,21 @@ function OrdenesTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
 /* ════════════════ Pestaña Compras (worklist) ════════════════ */
 function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: number }) {
   const [ocs, setOcs] = useState<OrdenCompra[]>([]);
+  const [solicitudes, setSolicitudes] = useState<SolicitudFila[]>([]);
+  const [viendoSol, setViendoSol] = useState<string | null>(null);
+  const [recargaSol, setRecargaSol] = useState(0);
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     let cancel = false;
     setCargando(true);
-    apiFetch<{ rows: OrdenCompra[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`)
-      .then((r) => { if (!cancel) setOcs(r.rows); })
-      .catch(() => { if (!cancel) setOcs([]); })
+    Promise.all([
+      apiFetch<{ rows: OrdenCompra[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`).then((r) => r.rows).catch(() => []),
+      apiFetch<{ rows: SolicitudFila[] }>(`/api/v2/compras/solicitudes?estado=solicitada`).then((r) => r.rows).catch(() => []),
+    ]).then(([o, s]) => { if (!cancel) { setOcs(o); setSolicitudes(s); } })
       .finally(() => { if (!cancel) setCargando(false); });
     return () => { cancel = true; };
-  }, [recarga]);
+  }, [recarga, recargaSol]);
 
   const porConfirmar = useMemo(() => ocs.filter((o) => o.estado === "pendiente" || o.estado === "recibida_parcial"), [ocs]);
 
@@ -211,8 +221,53 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold tracking-tight text-slate-900">Compras</h2>
-        <p className="text-xs text-slate-500">Facturas de proveedor registradas (impactan stock).</p>
+        <p className="text-xs text-slate-500">Todo en una pantalla: solicitudes por aprobar y órdenes por recibir.</p>
       </div>
+
+      {/* Solicitudes de compra por APROBAR (el comercial las cargó; Guillermo aprueba/rechaza) */}
+      <section className={CARD}>
+        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-white">{solicitudes.length}</span>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800">Solicitudes de compra por aprobar</h3>
+            <p className="text-xs text-slate-500">Pedidos que cargó el equipo. Revisá cada uno y aprobalo (o rechazalo con motivo). Al aprobar, la orden pasa a estar lista para recibir.</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead className={THEAD}>
+              <tr>
+                <th className={`${TH} pl-5`}>N° OC</th>
+                <th className={TH}>Fecha</th>
+                <th className={TH}>Proveedor</th>
+                <th className={TH}>Solicitó</th>
+                <th className={`${TH} text-center`}>Ítems</th>
+                <th className={`${TH} text-right`}>Total est.</th>
+                <th className={`${TH} pr-5 text-right`} />
+              </tr>
+            </thead>
+            <tbody>
+              {cargando && solicitudes.length === 0 ? (
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
+              ) : solicitudes.length === 0 ? (
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">No hay solicitudes por aprobar.</td></tr>
+              ) : solicitudes.map((s) => (
+                <tr key={s.id} onClick={() => setViendoSol(s.id)} className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
+                  <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{s.numero_oc}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(s.fecha)}</td>
+                  <td className="px-3 py-3 font-semibold text-slate-800">{s.proveedor_nombre ?? "—"}</td>
+                  <td className="px-3 py-3 text-xs text-slate-600">{s.usuario_nombre ?? "—"}</td>
+                  <td className="px-3 py-3 text-center tabular-nums text-slate-600">{s.cantidad_items ?? "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{s.moneda === "USD" ? usd(s.total) : gs(s.total)}</td>
+                  <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
+                    <button onClick={(ev) => { ev.stopPropagation(); setViendoSol(s.id); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>Revisar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Worklist: OC por confirmar */}
       <section className={CARD}>
@@ -271,6 +326,8 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
         </div>
         <span className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ backgroundColor: "var(--brand)" }}>Ver reporte →</span>
       </Link>
+
+      {viendoSol ? <DetalleSolicitud id={viendoSol} onClose={() => setViendoSol(null)} onCambio={() => { setViendoSol(null); setRecargaSol((k) => k + 1); }} /> : null}
     </div>
   );
 }

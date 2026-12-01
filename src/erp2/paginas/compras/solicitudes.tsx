@@ -162,7 +162,7 @@ export default function SolicitudesPage() {
 }
 
 /** Detalle + confirmación (Alan). Edita cantidades/costos, quita líneas, aprueba o rechaza. */
-function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
+export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
   const [o, setO] = useState<Detalle | null>(null);
   const [lineas, setLineas] = useState<ItemDetalle[]>([]);
   const [busy, setBusy] = useState(false);

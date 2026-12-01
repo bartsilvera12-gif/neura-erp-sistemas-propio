@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Ban, Building2, CalendarDays, ChevronRight, ClipboardList, Download, FileText, Loader2, PackageCheck, Pencil, Plus, Search, StickyNote, Truck, Wallet, X } from "lucide-react";
+import { Ban, Building2, CalendarDays, ChevronRight, ClipboardList, Download, FileText, Loader2, PackageCheck, Pencil, Plus, Save, Search, StickyNote, Trash2, Truck, Wallet, X } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { descargarArchivo } from "@/erp2/lib/api/client-blob";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -16,6 +16,11 @@ import { Select } from "@/erp2/components/Select";
 import { Drawer } from "@/erp2/components/Drawer";
 import { AccionesPagina, BarraFiltros, EncabezadoPagina } from "@/erp2/components/EncabezadoPagina";
 import { TablaTarjetas, type ColumnaTabla } from "@/erp2/components/TablaResponsive";
+import { SelectorFecha } from "@/erp2/components/SelectorFecha";
+import MontoInput from "@/erp2/components/ui/MontoInput";
+import { SelectorProveedor } from "@/erp2/modules/proveedores/SelectorProveedor";
+import { BuscadorProductos, INPUT, Segmentado } from "@/erp2/modules/compras/partes";
+import type { ProductoInventario } from "@/erp2/modules/inventario/tipos";
 import { TZ_PY } from "@/erp2/lib/fecha/paraguay";
 import { ESTADO_OC, type OrdenCompra } from "@/erp2/modules/compras/ordenes";
 
@@ -179,6 +184,7 @@ export default function OrdenesPage() {
 export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
   const [o, setO] = useState<OrdenCompra | null>(null);
   const [cancelando, setCancelando] = useState(false);
+  const [editando, setEditando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -225,7 +231,7 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
       titulo={o ? `Orden ${o.numero_oc}` : "Orden de compra"}
       subtitulo={o ? `${o.proveedor_nombre} · ${ESTADO_OC[o.estado].texto}` : undefined}
       onClose={onClose}
-      footer={o ? (
+      footer={o && !editando ? (
         cancelando ? (
           <>
             <button onClick={() => setCancelando(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 max-sm:flex-1">Volver</button>
@@ -250,6 +256,9 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
     >
       {!o ? (
         error ? <p className="text-sm text-rose-600">{error}</p> : <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
+      ) : editando ? (
+        <EditarOrdenInline o={o} onCancel={() => setEditando(false)}
+          onGuardado={() => { setEditando(false); cargar(); onCambio(); }} />
       ) : (
         <div className="space-y-5">
           {o.estado === "cancelada" ? (
@@ -358,9 +367,9 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
           {!cancelando && (editable || abierta) ? (
             <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
               {editable ? (
-                <Link href={`/compras/ordenes/nueva?editar=${o.id}`} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
+                <button onClick={() => setEditando(true)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
                   <Pencil className="h-3.5 w-3.5" /> Editar orden
-                </Link>
+                </button>
               ) : null}
               {abierta ? (
                 <button onClick={() => setCancelando(true)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
@@ -390,6 +399,132 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
         </div>
       )}
     </Drawer>
+  );
+}
+
+/* ── Edición inline de la orden (dentro del mismo drawer de "Revisar/Ver") ── */
+function EditarOrdenInline({ o, onCancel, onGuardado }: { o: OrdenCompra; onCancel: () => void; onGuardado: () => void }) {
+  type L = { key: string; producto_id: string; producto_nombre: string; cantidad: string; costo: number };
+  const [proveedorId, setProveedorId] = useState<string | null>(o.proveedor_id);
+  const [entrega, setEntrega] = useState(o.fecha_entrega ?? "");
+  const [tipoPago, setTipoPago] = useState<"contado" | "credito">(o.tipo_pago);
+  const [plazo, setPlazo] = useState(o.plazo_dias ? String(o.plazo_dias) : "30");
+  const [observacion, setObservacion] = useState(o.observacion ?? "");
+  const [lineas, setLineas] = useState<L[]>(
+    (o.items ?? []).map((i) => ({
+      key: i.id, producto_id: i.producto_id, producto_nombre: i.producto_nombre,
+      cantidad: String(Number(i.cantidad)), costo: Number(i.costo_unitario_original) || Number(i.costo_unitario) || 0,
+    })),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const agregar = (p: ProductoInventario) => setLineas((ls) => {
+    const ex = ls.find((l) => l.producto_id === p.id);
+    if (ex) return ls.map((l) => (l.key === ex.key ? { ...l, cantidad: String((Number(l.cantidad.replace(",", ".")) || 0) + 1) } : l));
+    return [...ls, { key: `${p.id}-${Date.now()}`, producto_id: p.id, producto_nombre: p.nombre, cantidad: "1", costo: Number(p.costo_promedio) || 0 }];
+  });
+  const quitar = (key: string) => setLineas((ls) => ls.filter((l) => l.key !== key));
+  const setCant = (key: string, v: string) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, cantidad: v.replace(/[^\d.,]/g, "") } : l)));
+  const setCosto = (key: string, v: number) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, costo: v } : l)));
+
+  const total = lineas.reduce((t, l) => t + (Number(l.cantidad.replace(",", ".")) || 0) * (Number(l.costo) || 0), 0);
+  const faltan = !proveedorId || lineas.length === 0 || lineas.some((l) => !(Number(l.cantidad.replace(",", ".")) > 0));
+
+  async function guardar() {
+    if (faltan || busy) return;
+    setBusy(true); setError(null);
+    try {
+      await apiFetch(`/api/ordenes-compra/${o.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          proveedor_id: proveedorId,
+          fecha_entrega: entrega || null,
+          tipo_pago: tipoPago,
+          plazo_dias: tipoPago === "credito" ? Number(plazo) || null : null,
+          cuotas: o.cuotas ?? null,
+          moneda: o.moneda,
+          tipo_cambio: o.moneda === "USD" ? o.tipo_cambio : null,
+          observacion: observacion.trim() || null,
+          idempotency_key: null,
+          items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: Number(l.cantidad.replace(",", ".")), costo_unitario: l.costo || 0 })),
+        }),
+      });
+      onGuardado();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const ET = "mb-1 block text-xs font-semibold text-slate-500";
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 rounded-xl border border-[var(--brand)]/20 bg-[var(--brand-50)] px-3 py-2 text-xs font-medium text-[var(--brand)]">
+        <Pencil className="h-3.5 w-3.5" /> Editando la orden {o.numero_oc}
+      </div>
+      {error ? <div className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{error}</div> : null}
+
+      <div>
+        <label className={ET}>Proveedor</label>
+        <SelectorProveedor value={proveedorId} onChange={(id) => setProveedorId(id)} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label className={ET}>Condición</label>
+          <Segmentado valor={tipoPago} onChange={(v) => setTipoPago(v as "contado" | "credito")} opciones={[["contado", "Contado"], ["credito", "Crédito"]]} />
+        </div>
+        {tipoPago === "credito" ? (
+          <div>
+            <label className={ET}>Plazo (días)</label>
+            <input inputMode="numeric" value={plazo} onChange={(e) => setPlazo(e.target.value.replace(/\D/g, "").slice(0, 4))} className={`${INPUT} text-right tabular-nums`} />
+          </div>
+        ) : null}
+        <div className="sm:col-span-2">
+          <SelectorFecha block etiqueta="Entrega esperada" value={entrega} onChange={setEntrega} />
+        </div>
+      </div>
+
+      <div>
+        <label className={ET}>Productos</label>
+        <BuscadorProductos onElegir={agregar} />
+        <ul className="mt-3 space-y-2">
+          {lineas.length === 0 ? <li className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-400">Agregá productos con el buscador.</li> : null}
+          {lineas.map((l) => (
+            <li key={l.key} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{l.producto_nombre}</p>
+                <button onClick={() => quitar(l.key)} aria-label="Quitar" className="shrink-0 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Cantidad</span>
+                  <input inputMode="decimal" value={l.cantidad} onChange={(e) => setCant(l.key, e.target.value)} className={`${INPUT} py-2 text-center tabular-nums`} />
+                </div>
+                <div>
+                  <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Costo unit.</span>
+                  <MontoInput value={l.costo} onChange={(v) => setCosto(l.key, v)} decimals={o.moneda === "USD"} placeholder="0" className={`${INPUT} py-2 text-right tabular-nums`} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <label className={ET}>Observación</label>
+        <textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} maxLength={2000} className={INPUT} />
+      </div>
+
+      <div className="sticky bottom-0 -mx-5 flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-3">
+        <span className="text-sm text-slate-600">Total: <b className="tabular-nums text-slate-900">{gs(total)}</b></span>
+        <div className="flex gap-2">
+          <button onClick={onCancel} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button onClick={guardar} disabled={faltan || busy} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40" style={{ backgroundColor: TEAL }}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar cambios
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

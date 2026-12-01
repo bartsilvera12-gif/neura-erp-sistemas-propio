@@ -245,10 +245,13 @@ export default function SolicitudGastoModal({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Cotización del día (₲ por US$ 1)">
                       <div className="relative">
-                        <MontoInput value={form.tipo_cambio ?? 0} onChange={(n) => set("tipo_cambio", n)} decimals={false} placeholder="0" className={`${INPUT} text-right font-semibold tabular-nums`} />
-                        <button type="button" onClick={() => cargarCotiz(true)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-[#4FAEB2]/10 px-2 py-1 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/20">Mercado</button>
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">₲</span>
+                        <MontoInput value={form.tipo_cambio ?? 0} onChange={(n) => set("tipo_cambio", n)} decimals={false} placeholder="0" className={`${INPUT} pl-7 text-right font-semibold tabular-nums`} />
                       </div>
-                      {cotizInfo && <p className="mt-1 text-[11px] text-slate-400">{cotizInfo.stale ? "Sin conexión al mercado — ajustala a mano." : `Fuente: ${cotizInfo.fuente}. Podés ajustarla.`}</p>}
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <p className="truncate text-[11px] text-slate-400">{cotizInfo ? (cotizInfo.stale ? "Sin conexión — ajustala a mano." : `Fuente: ${cotizInfo.fuente}`) : "Cotización de mercado"}</p>
+                        <button type="button" onClick={() => cargarCotiz(true)} className="shrink-0 rounded-md bg-[#4FAEB2]/10 px-2 py-0.5 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/20">Usar mercado</button>
+                      </div>
                     </Field>
                     <div className="flex items-end">
                       <div className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 ring-1 ring-slate-200">

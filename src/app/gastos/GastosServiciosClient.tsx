@@ -25,17 +25,14 @@ const ESTADO_LBL: Record<string, string> = {
   aprobado: "Aprobado", confirmado: "Registrado", historico: "Histórico", anulado: "Anulado", borrador: "Pendiente",
 };
 
-function firstOfMonth(): string { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; }
-function today(): string { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
-
 export default function GastosServiciosClient() {
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filtroEstado, setFiltroEstado] = useState<string>("");
   const [busqueda, setBusqueda] = useState("");
-  const [desde, setDesde] = useState<string>(firstOfMonth());
-  const [hasta, setHasta] = useState<string>(today());
+  const [desde, setDesde] = useState<string>("");
+  const [hasta, setHasta] = useState<string>("");
   const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -61,16 +58,17 @@ export default function GastosServiciosClient() {
     });
   }, [visibles, filtroEstado, busqueda, desde, hasta]);
 
+  // Los KPIs reflejan SIEMPRE lo filtrado (lo que se ve en la tabla), para que cuadren.
   const resumen = useMemo(() => {
-    const noAnul = visibles.filter((g) => g.estado !== "anulado");
+    const noAnul = filtradas.filter((g) => g.estado !== "anulado");
     const totalGs = noAnul.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
     return {
-      total: visibles.length,
-      aprobados: visibles.filter((g) => g.estado === "aprobado").length,
+      total: filtradas.length,
+      aprobados: filtradas.filter((g) => g.estado === "aprobado").length,
       mensuales: noAnul.filter((g) => g.recurrente).length,
       montoGs: totalGs,
     };
-  }, [visibles]);
+  }, [filtradas]);
 
   const hayFiltros = !!(busqueda || desde || hasta || filtroEstado);
 

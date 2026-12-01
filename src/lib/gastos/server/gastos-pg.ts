@@ -11,7 +11,7 @@ import {
  * GRAVADA (neto, sin IVA); el IVA se calcula y se SUMA. No es IVA incluido.
  */
 
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
 export type IvaTipo = "exenta" | "5" | "10";
 
 function pool() {
@@ -128,6 +128,12 @@ export interface GastoRow {
   total: string | number | null;
   monto: string | number | null;
   fecha: string | null;
+  recurrente: boolean | null;
+  frecuencia: string | null;
+  metodo_pago: string | null;
+  internacional: boolean | null;
+  monto_origen: string | number | null;
+  aprobado_at: string | null;
   confirmado_at: string | null;
   anulado_at: string | null;
   motivo_anulacion: string | null;
@@ -143,6 +149,7 @@ const HEADER_COLS = `
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
   g.moneda, g.tipo_cambio, g.subtotal, g.monto_iva, g.total, g.monto, g.fecha,
+  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at,
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
   g.created_at, g.updated_at,
@@ -560,6 +567,158 @@ export function faltantesFiscales(h: {
   if (!has(h.tipo_pago)) faltan.push("condición");
   if (requiereTimbrado(h.tipo_comprobante) && !has(h.timbrado)) faltan.push("timbrado");
   return faltan;
+}
+
+// ============================================================================
+// Solicitud de gasto SIMPLE (Gastos 2.0): flujo liviano solicitud → aprobación,
+// SIN asiento contable. Formulario propio (tipo de gasto, único/mensual, método
+// de pago, moneda + cotización, compra internacional +10%, vencimiento).
+// ============================================================================
+
+export const METODOS_PAGO = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Cheque"] as const;
+export const INTERES_INTERNACIONAL = 0.10; // 10% sobre compras internacionales
+
+export interface SolicitudGastoInput {
+  tipo_gasto: string | null;
+  descripcion: string | null;
+  recurrencia: "unico" | "mensual";
+  metodo_pago: string | null;
+  moneda: "PYG" | "USD";
+  tipo_cambio: number | null; // cotización USD→Gs (solo si moneda USD)
+  internacional: boolean;
+  monto_origen: number; // monto en la moneda elegida, ANTES del +10%
+  fecha_vencimiento: string | null; // obligatorio si recurrencia = mensual
+}
+
+export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const monedaRaw = String(b.moneda ?? "PYG").toUpperCase();
+  const recRaw = String(b.recurrencia ?? "unico").toLowerCase();
+  return {
+    tipo_gasto: txt(b.tipo_gasto),
+    descripcion: txt(b.descripcion),
+    recurrencia: recRaw === "mensual" ? "mensual" : "unico",
+    metodo_pago: txt(b.metodo_pago),
+    moneda: monedaRaw === "USD" ? "USD" : "PYG",
+    tipo_cambio: b.tipo_cambio != null && String(b.tipo_cambio).trim() !== "" ? Number(b.tipo_cambio) || null : null,
+    internacional: b.internacional === true || String(b.internacional) === "true",
+    monto_origen: Number(b.monto_origen) || 0,
+    fecha_vencimiento: txt(b.fecha_vencimiento),
+  };
+}
+
+/** Totales en Gs: base (×cotización si USD) y total (×1.10 si internacional). Autoritativo (server). */
+function calcSolicitudGs(h: SolicitudGastoInput): { baseGs: number; totalGs: number } {
+  const monto = Number(h.monto_origen) || 0;
+  const baseGs = h.moneda === "USD" ? Math.round(monto * (Number(h.tipo_cambio) || 0)) : Math.round(monto);
+  const totalGs = h.internacional ? Math.round(baseGs * (1 + INTERES_INTERNACIONAL)) : baseGs;
+  return { baseGs, totalGs };
+}
+
+function validarSolicitud(h: SolicitudGastoInput): void {
+  if (!h.tipo_gasto) throw new GastoError("Elegí el tipo de gasto.");
+  if (!h.descripcion) throw new GastoError("Agregá una descripción.");
+  if (!(Number(h.monto_origen) > 0)) throw new GastoError("El monto debe ser mayor que cero.");
+  if (h.moneda === "USD" && !(Number(h.tipo_cambio) > 0)) throw new GastoError("Falta la cotización del dólar.");
+  if (h.recurrencia === "mensual" && !h.fecha_vencimiento) throw new GastoError("Un gasto mensual necesita fecha de vencimiento.");
+}
+
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+function hoyYmd(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Crea una SOLICITUD de gasto simple en estado 'borrador' (pendiente de aprobación). */
+export async function crearSolicitudGasto(schemaRaw: string, empresaId: string, h: SolicitudGastoInput): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  validarSolicitud(h);
+  const { totalGs } = calcSolicitudGs(h);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const mensual = h.recurrencia === "mensual";
+  const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
+  const { rows } = await pool().query<{ id: string }>(
+    `INSERT INTO ${tG}
+       (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
+        metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
+        fecha_vencimiento, subtotal, monto_iva, total, monto, fecha)
+     VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
+             $7, $8, $9::numeric, $10, $11::numeric,
+             $12::date, $13::numeric, 0, $13::numeric, $13::numeric, $14::date)
+     RETURNING id`,
+    [
+      empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
+      h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
+      h.internacional, h.monto_origen, venc, totalGs, hoyYmd(),
+    ]
+  );
+  return (await getGasto(schema, empresaId, rows[0].id))!.header;
+}
+
+/** Edita una solicitud en 'borrador'. */
+export async function updateSolicitudGasto(schemaRaw: string, empresaId: string, id: string, h: SolicitudGastoInput): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  validarSolicitud(h);
+  const { totalGs } = calcSolicitudGs(h);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const mensual = h.recurrencia === "mensual";
+  const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: cur } = await client.query<{ estado: string }>(
+      `SELECT estado FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+      [id, empresaId]
+    );
+    if (!cur[0]) throw new GastoError("Solicitud no encontrada.", 404);
+    if (cur[0].estado !== "borrador") throw new GastoError("Solo se pueden editar solicitudes pendientes.", 409);
+    await client.query(
+      `UPDATE ${tG} SET tipo=$3, recurrente=$4, frecuencia=$5, categoria=$6, descripcion=$7,
+         metodo_pago=$8, moneda=$9, tipo_cambio=$10::numeric, internacional=$11, monto_origen=$12::numeric,
+         fecha_vencimiento=$13::date, subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric
+        WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+      [
+        id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
+        h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
+        h.internacional, h.monto_origen, venc, totalGs,
+      ]
+    );
+    await client.query("COMMIT");
+    return (await getGasto(schema, empresaId, id))!.header;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => null);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Aprueba una solicitud (borrador → aprobado). SIN asiento contable (decisión del dueño). */
+export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string, id: string, userId: string | null): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ estado: string }>(
+      `SELECT estado FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+      [id, empresaId]
+    );
+    if (!rows[0]) throw new GastoError("Solicitud no encontrada.", 404);
+    if (rows[0].estado !== "borrador") throw new GastoError("Solo se pueden aprobar solicitudes pendientes.", 409);
+    await client.query(
+      `UPDATE ${tG} SET estado='aprobado', aprobado_at = now(), aprobado_by = $3::uuid
+        WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+      [id, empresaId, userId]
+    );
+    await client.query("COMMIT");
+    return (await getGasto(schema, empresaId, id))!.header;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => null);
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 export async function anularGasto(schemaRaw: string, empresaId: string, id: string, motivo: string, userId: string | null): Promise<GastoRow> {

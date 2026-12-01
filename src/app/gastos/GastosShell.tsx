@@ -33,7 +33,7 @@ export default function GastosShell() {
         ))}
       </div>
 
-      {tab === "gastos" ? <GastosServiciosClient ocultarBorradores /> : <SolicitudesGastoTab />}
+      {tab === "gastos" ? <GastosServiciosClient /> : <SolicitudesGastoTab />}
     </div>
   );
 }

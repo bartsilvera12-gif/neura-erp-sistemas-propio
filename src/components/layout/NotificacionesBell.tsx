@@ -68,7 +68,9 @@ type TipoNotificacion =
   | "conversacion_asignada"
   | "conversacion_mensaje"
   | "soporte_revision"
-  | "compra_solicitud";
+  | "compra_solicitud"
+  | "gasto_solicitud"
+  | "gasto_vencimiento";
 
 type Notificacion = {
   id: string;
@@ -91,6 +93,9 @@ type Notificacion = {
     /** Compras: la orden/solicitud y a qué bandeja llevar. */
     orden_id?: string;
     bandeja?: string;
+    /** Gastos: la solicitud de gasto y un link directo opcional. */
+    gasto_id?: string;
+    link?: string;
   } | null;
   /**
    * Aviso calculado en vivo por la API, sin fila en la base (compromiso de
@@ -238,6 +243,17 @@ const ESTILO_TIPO: Record<
     icon: PackageCheck,
     wrap: "bg-amber-50 text-amber-600",
     label: "Compras",
+  },
+  gasto_solicitud: {
+    icon: Banknote,
+    wrap: "bg-amber-50 text-amber-600",
+    label: "Gastos",
+  },
+  gasto_vencimiento: {
+    icon: Banknote,
+    // Rojo: vencimiento inminente, requiere atención.
+    wrap: "bg-rose-50 text-rose-600",
+    label: "Vencimiento",
   },
 };
 
@@ -846,6 +862,8 @@ export default function NotificacionesBell() {
                   ? "/cobranzas/conciliacion"
                   : n.tipo === "compra_solicitud"
                   ? `/compras/${n.metadata?.bandeja === "por-pagar" ? "por-pagar" : "solicitudes"}`
+                  : n.tipo === "gasto_solicitud" || n.tipo === "gasto_vencimiento"
+                  ? (n.metadata?.link ?? "/gastos")
                   : n.tipo === "comentario_proyecto" && n.proyecto_id
                   ? // Abre el MODAL del proyecto en el Kanban, directo en la solapa
                     // Comentarios y en la sección del canal (para PM/QA que ven

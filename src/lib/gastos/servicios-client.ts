@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 
 export type IvaTipo = "exenta" | "5" | "10";
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
 
 export interface GastoItemForm {
   descripcion: string;
@@ -89,3 +89,33 @@ export const confirmarExistente = (id: string, h: GastoHeaderForm) =>
 
 export const eliminarBorrador = (id: string) => call<{ deleted: boolean }>(`/api/gastos/${id}`, { method: "DELETE" });
 export const anularGasto = (id: string, motivo: string) => call<GastoResult>(`/api/gastos/${id}/anular`, jsonInit("POST", { motivo }));
+
+// ── Gastos 2.0 — Solicitud de gasto SIMPLE (solicitud → aprobación) ──────────
+
+export interface SolicitudGastoForm {
+  tipo_gasto: string | null;
+  descripcion: string | null;
+  recurrencia: "unico" | "mensual";
+  metodo_pago: string | null;
+  moneda: "PYG" | "USD";
+  tipo_cambio: number | null;
+  internacional: boolean;
+  monto_origen: number;
+  fecha_vencimiento: string | null;
+}
+
+/** Crea una solicitud de gasto simple (borrador) y avisa a Guillermo. */
+export const crearSolicitudGasto = (h: SolicitudGastoForm) =>
+  call<GastoResult>(`/api/gastos/solicitud`, jsonInit("POST", h));
+
+/** Edita una solicitud de gasto en borrador. */
+export const actualizarSolicitudGasto = (id: string, h: SolicitudGastoForm) =>
+  call<GastoResult>(`/api/gastos/solicitud/${id}`, jsonInit("PATCH", h));
+
+/** Aprueba una solicitud de gasto (borrador → aprobado, sin asiento). */
+export const aprobarSolicitudGasto = (id: string) =>
+  call<GastoResult>(`/api/gastos/solicitud/${id}/aprobar`, jsonInit("POST", {}));
+
+export interface CotizacionMercado { venta: number; fuente: string; fecha: string; stale?: boolean }
+/** Cotización USD→Gs de mercado (≈ Google). */
+export const getCotizacionMercado = () => call<CotizacionMercado>(`/api/cotizacion-mercado`);

@@ -1,0 +1,335 @@
+"use client";
+
+/**
+ * Gastos 2.0 — formulario simple de Solicitud de gasto (reemplaza el formulario fiscal).
+ * Campos: tipo de gasto, único/mensual, descripción, método de pago, moneda
+ * (con conversión a Gs tipo Google), checkbox "compra internacional" (+10%) y,
+ * si es mensual, fecha de vencimiento. Crea una solicitud (borrador) que avisa a
+ * Guillermo; al Revisar se abre en modo edición con Aprobar / Rechazar.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import MontoInput from "@/components/ui/MontoInput";
+import { FechaSelect } from "@/components/ui/FechaSelect";
+import {
+  crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, getGastoDetalle, getCotizacionMercado,
+  type SolicitudGastoForm,
+} from "@/lib/gastos/servicios-client";
+
+export const TIPOS_GASTO = [
+  "Servicios (luz, agua, internet)", "Alquiler", "Sueldos y honorarios", "Impuestos",
+  "Software y suscripciones", "Marketing", "Equipos e insumos", "Mantenimiento", "Viáticos", "Otros",
+];
+export const METODOS_PAGO = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Cheque"];
+const INTERES = 0.10;
+
+const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
+const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function emptyForm(): SolicitudGastoForm {
+  return {
+    tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
+    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null,
+  };
+}
+
+export default function SolicitudGastoModal({
+  mode, gastoId, onClose, onSaved, onRechazar,
+}: {
+  /** "nuevo" = crear solicitud · "revisar" = editar + Aprobar/Rechazar. */
+  mode: "nuevo" | "revisar";
+  gastoId: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onRechazar?: () => void;
+}) {
+  const [form, setForm] = useState<SolicitudGastoForm>(emptyForm());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(mode !== "nuevo");
+  const [done, setDone] = useState(false);
+  const [cotizInfo, setCotizInfo] = useState<{ fuente: string; stale?: boolean } | null>(null);
+  const cotizCargada = useRef(false);
+
+  function set<K extends keyof SolicitudGastoForm>(k: K, v: SolicitudGastoForm[K]) { setForm((f) => ({ ...f, [k]: v })); }
+
+  // Cargar cotización de mercado (una vez) para prellenar al pasar a USD.
+  const cargarCotiz = async (force = false) => {
+    if (cotizCargada.current && !force) return;
+    cotizCargada.current = true;
+    const r = await getCotizacionMercado();
+    if (r.ok) {
+      setCotizInfo({ fuente: r.data.fuente, stale: r.data.stale });
+      setForm((f) => (f.tipo_cambio ? f : { ...f, tipo_cambio: r.data.venta }));
+    }
+  };
+
+  // Detalle al revisar.
+  useEffect(() => {
+    if (mode === "nuevo" || !gastoId) return;
+    getGastoDetalle(gastoId).then((r) => {
+      if (!r.ok) { setError(r.error); setLoading(false); return; }
+      const h = r.data.header as Record<string, unknown>;
+      setForm({
+        tipo_gasto: (h.categoria as string | null) ?? null,
+        descripcion: (h.descripcion as string | null) ?? null,
+        recurrencia: h.recurrente ? "mensual" : "unico",
+        metodo_pago: (h.metodo_pago as string | null) ?? null,
+        moneda: (h.moneda as string) === "USD" ? "USD" : "PYG",
+        tipo_cambio: h.tipo_cambio != null ? Number(h.tipo_cambio) : null,
+        internacional: Boolean(h.internacional),
+        monto_origen: h.monto_origen != null ? Number(h.monto_origen) : Number(h.total) || 0,
+        fecha_vencimiento: h.fecha_vencimiento ? String(h.fecha_vencimiento).slice(0, 10) : null,
+      });
+      setLoading(false);
+    });
+  }, [mode, gastoId]);
+
+  // Al elegir USD por primera vez, traer la cotización.
+  useEffect(() => { if (form.moneda === "USD") cargarCotiz(); }, [form.moneda]);
+
+  const esUSD = form.moneda === "USD";
+  const { baseGs, totalGs, interes } = useMemo(() => {
+    const monto = Number(form.monto_origen) || 0;
+    const base = esUSD ? Math.round(monto * (Number(form.tipo_cambio) || 0)) : Math.round(monto);
+    const total = form.internacional ? Math.round(base * (1 + INTERES)) : base;
+    return { baseGs: base, totalGs: total, interes: total - base };
+  }, [form.monto_origen, form.tipo_cambio, form.internacional, esUSD]);
+
+  const canSubmit = useMemo(() => {
+    if (!form.tipo_gasto) return false;
+    if (!form.descripcion || !form.descripcion.trim()) return false;
+    if (!(Number(form.monto_origen) > 0)) return false;
+    if (esUSD && !(Number(form.tipo_cambio) > 0)) return false;
+    if (form.recurrencia === "mensual" && !form.fecha_vencimiento) return false;
+    return true;
+  }, [form, esUSD]);
+
+  async function crear() {
+    if (busy || !canSubmit) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await crearSolicitudGasto(form);
+      if (!r.ok) { setError(r.error); return; }
+      setDone(true);
+    } finally { setBusy(false); }
+  }
+  async function guardar(): Promise<boolean> {
+    if (!gastoId) return false;
+    const r = await actualizarSolicitudGasto(gastoId, form);
+    if (!r.ok) { setError(r.error); return false; }
+    return true;
+  }
+  async function aprobar() {
+    if (busy || !canSubmit || !gastoId) return;
+    setBusy(true); setError(null);
+    try {
+      if (!(await guardar())) return; // persiste ediciones antes de aprobar
+      const r = await aprobarSolicitudGasto(gastoId);
+      if (!r.ok) { setError(r.error); return; }
+      onSaved();
+    } finally { setBusy(false); }
+  }
+  async function guardarSolo() {
+    if (busy || !canSubmit) return;
+    setBusy(true); setError(null);
+    try { if (await guardar()) onSaved(); } finally { setBusy(false); }
+  }
+
+  const titulo = mode === "nuevo" ? "Nueva solicitud de gasto" : "Revisar solicitud de gasto";
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-start justify-center bg-slate-900/60 px-0 pt-0 backdrop-blur-sm sm:px-4 sm:pt-10" onClick={onClose}>
+      <div className="flex h-[100dvh] max-h-[100dvh] w-full max-w-2xl flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl ring-1 ring-black/5 sm:h-auto sm:max-h-[90dvh] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        {/* Cabecera */}
+        <div className="relative flex items-center justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-[#4FAEB2]/12 via-white to-white px-5 py-4">
+          <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#4FAEB2] to-[#3F8E91]" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4FAEB2]/15 text-[#3F8E91]">
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M8 13h8M8 17h5" /></svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">{titulo}</h2>
+              <p className="text-xs text-slate-500">Al crearla, Guillermo recibe el aviso para aprobar.</p>
+            </div>
+          </div>
+          <button onClick={onClose} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/50 p-5">
+          {done ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50">
+                <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+              </div>
+              <p className="text-lg font-semibold text-slate-800">Solicitud de gasto creada</p>
+              <p className="text-sm text-slate-500">Queda pendiente de aprobación. Se le avisó a Guillermo.</p>
+            </div>
+          ) : loading ? (
+            <p className="text-sm text-slate-400">Cargando…</p>
+          ) : (
+            <>
+              {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+
+              {/* Tipo + recurrencia */}
+              <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+                <Field label="Tipo de gasto *">
+                  <Select value={form.tipo_gasto ?? ""} onChange={(e) => set("tipo_gasto", e.target.value || null)}>
+                    <option value="">(Elegir tipo)</option>
+                    {TIPOS_GASTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </Select>
+                </Field>
+                <Field label="¿Cada cuánto?">
+                  <Segmented
+                    value={form.recurrencia}
+                    onChange={(v) => set("recurrencia", v as "unico" | "mensual")}
+                    options={[{ v: "unico", l: "Único" }, { v: "mensual", l: "Mensual" }]}
+                  />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Descripción *">
+                    <input className={INPUT} placeholder="¿Qué gasto es? (ej. Netflix, alquiler oficina, pago de luz)"
+                      value={form.descripcion ?? ""} onChange={(e) => set("descripcion", e.target.value || null)} />
+                  </Field>
+                </div>
+              </section>
+
+              {/* Monto + moneda */}
+              <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Moneda">
+                    <Segmented
+                      value={form.moneda}
+                      onChange={(v) => set("moneda", v as "PYG" | "USD")}
+                      options={[{ v: "PYG", l: "Guaraníes ₲" }, { v: "USD", l: "Dólares US$" }]}
+                    />
+                  </Field>
+                  <Field label={`Monto ${esUSD ? "(US$)" : "(₲)"} *`}>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">{esUSD ? "US$" : "₲"}</span>
+                      <MontoInput value={form.monto_origen} onChange={(n) => set("monto_origen", n)} decimals={esUSD} placeholder="0" className={`${INPUT} ${esUSD ? "pl-11" : "pl-7"} text-right font-semibold tabular-nums`} />
+                    </div>
+                  </Field>
+                </div>
+
+                {esUSD && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Cotización del día (₲ por US$ 1)">
+                      <div className="relative">
+                        <MontoInput value={form.tipo_cambio ?? 0} onChange={(n) => set("tipo_cambio", n)} decimals={false} placeholder="0" className={`${INPUT} text-right font-semibold tabular-nums`} />
+                        <button type="button" onClick={() => cargarCotiz(true)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-[#4FAEB2]/10 px-2 py-1 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/20">Mercado</button>
+                      </div>
+                      {cotizInfo && <p className="mt-1 text-[11px] text-slate-400">{cotizInfo.stale ? "Sin conexión al mercado — ajustala a mano." : `Fuente: ${cotizInfo.fuente}. Podés ajustarla.`}</p>}
+                    </Field>
+                    <div className="flex items-end">
+                      <div className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 ring-1 ring-slate-200">
+                        {usd(Number(form.monto_origen) || 0)} × {gs(Number(form.tipo_cambio) || 0).replace("₲ ", "")} = <b className="text-slate-800 tabular-nums">{gs(baseGs)}</b>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Compra internacional */}
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 transition hover:border-[#4FAEB2]/40">
+                  <input type="checkbox" checked={form.internacional} onChange={(e) => set("internacional", e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#3F8E91] focus:ring-[#4FAEB2]" />
+                  <span className="text-sm">
+                    <span className="font-semibold text-slate-700">Compra internacional</span>
+                    <span className="block text-xs text-slate-500">Suma 10% de interés al total (compras del exterior).</span>
+                  </span>
+                </label>
+
+                {/* Método de pago */}
+                <Field label="Método de pago">
+                  <Select value={form.metodo_pago ?? ""} onChange={(e) => set("metodo_pago", e.target.value || null)}>
+                    <option value="">(Elegir método)</option>
+                    {METODOS_PAGO.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </Select>
+                </Field>
+              </section>
+
+              {/* Vencimiento (solo mensual) */}
+              {form.recurrencia === "mensual" && (
+                <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+                  <Field label="Fecha de vencimiento *">
+                    <FechaSelect className={INPUT} value={form.fecha_vencimiento ?? ""} onChange={(e) => set("fecha_vencimiento", e.target.value || null)} />
+                  </Field>
+                  <p className="mt-2 text-xs text-amber-700">Dos días antes del vencimiento se avisa a Guillermo y Juliana. El día del vencimiento aparece un recordatorio al iniciar sesión.</p>
+                </section>
+              )}
+
+              {/* Total */}
+              <div className="overflow-hidden rounded-2xl border border-[#4FAEB2]/30 bg-gradient-to-r from-[#4FAEB2]/10 to-[#4FAEB2]/[0.04]">
+                <div className="flex flex-wrap items-center justify-end gap-x-8 gap-y-1 px-4 py-3 text-sm">
+                  {form.internacional && <span className="text-slate-500">Base: <b className="text-slate-800 tabular-nums">{gs(baseGs)}</b></span>}
+                  {form.internacional && <span className="text-slate-500">Interés 10%: <b className="text-slate-800 tabular-nums">{gs(interes)}</b></span>}
+                  <span className="text-slate-600">Total: <b className="text-lg text-[#2f6f72] tabular-nums">{gs(totalGs)}</b></span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-white p-4">
+          {done ? (
+            <button onClick={onSaved} className="rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105">Cerrar</button>
+          ) : mode === "nuevo" ? (
+            <>
+              <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
+              <button onClick={crear} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                {busy ? "Creando…" : "Crear solicitud"}
+              </button>
+            </>
+          ) : (
+            <>
+              {onRechazar && (
+                <button onClick={onRechazar} disabled={busy} className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-40">Rechazar</button>
+              )}
+              <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
+              <button onClick={guardarSolo} disabled={busy || loading || !canSubmit} className="rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-40">Guardar</button>
+              <button onClick={aprobar} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                {busy ? "Aprobando…" : "Aprobar"}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const INPUT = "w-full rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25";
+
+function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const { className, children, ...rest } = props;
+  return (
+    <div className="relative">
+      <select {...rest} className={`${INPUT} cursor-pointer appearance-none pr-9 ${className ?? ""}`}>{children}</select>
+      <svg className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F8E91]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function Segmented({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { v: string; l: string }[] }) {
+  return (
+    <div className="flex gap-1 rounded-xl border border-[#4FAEB2]/25 bg-white p-1 shadow-sm">
+      {options.map((o) => (
+        <button key={o.v} type="button" onClick={() => onChange(o.v)}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${value === o.v ? "bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"}`}>
+          {o.l}
+        </button>
+      ))}
+    </div>
+  );
+}

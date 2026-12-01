@@ -2,7 +2,7 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
 import { ymdInicioFinMesLocal } from "@/lib/fechas/calendario";
 import { getBrowserSupabaseForEmpresaData } from "@/lib/supabase/browser-data-client";
 
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
 
 /** Cabecera de Gastos y Servicios (compatibilidad con consumidores previos + campos nuevos). */
 export type Gasto = {
@@ -32,6 +32,14 @@ export type Gasto = {
   total?: number | null;
   estado_contable?: string | null;
   asiento_contable_id?: string | null;
+  // Gastos 2.0 (solicitud simple):
+  moneda?: string | null;
+  tipo_cambio?: number | null;
+  metodo_pago?: string | null;
+  internacional?: boolean | null;
+  monto_origen?: number | null;
+  fecha_vencimiento?: string | null;
+  aprobado_at?: string | null;
 };
 
 function n(v: unknown): number {
@@ -66,6 +74,13 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     total: r.total != null ? n(r.total) : null,
     estado_contable: (r.estado_contable as string | null) ?? null,
     asiento_contable_id: (r.asiento_contable_id as string | null) ?? null,
+    moneda: (r.moneda as string | null) ?? null,
+    tipo_cambio: r.tipo_cambio != null ? n(r.tipo_cambio) : null,
+    metodo_pago: (r.metodo_pago as string | null) ?? null,
+    internacional: r.internacional != null ? Boolean(r.internacional) : null,
+    monto_origen: r.monto_origen != null ? n(r.monto_origen) : null,
+    fecha_vencimiento: (r.fecha_vencimiento as string | null) ?? null,
+    aprobado_at: (r.aprobado_at as string | null) ?? null,
   };
 }
 

@@ -17,10 +17,14 @@ import {
 
 export const TIPOS_GASTO = [
   "Servicios (luz, agua, internet)", "Alquiler", "Sueldos y honorarios", "Impuestos",
-  "Software y suscripciones", "Marketing", "Equipos e insumos", "Mantenimiento", "Viáticos", "Otros",
+  "Software y suscripciones", "Dominio", "Marketing", "Equipos e insumos", "Mantenimiento", "Viáticos", "Otros",
 ];
 export const METODOS_PAGO = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Cheque"];
 const INTERES = 0.10;
+// Dominio: tope US$ 15 (internacional) o ₲ 150.000 si es .com.py (se distingue por la moneda).
+const DOMINIO = "Dominio";
+const MAX_DOM_USD = 15;
+const MAX_DOM_PYG = 150000;
 
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -89,6 +93,9 @@ export default function SolicitudGastoModal({
   useEffect(() => { if (form.moneda === "USD") cargarCotiz(); }, [form.moneda]);
 
   const esUSD = form.moneda === "USD";
+  const esDominio = form.tipo_gasto === DOMINIO;
+  const esComPy = esDominio && form.moneda === "PYG";
+  const capDominio = esDominio ? (esComPy ? MAX_DOM_PYG : MAX_DOM_USD) : null;
   const { baseGs, totalGs, interes } = useMemo(() => {
     const monto = Number(form.monto_origen) || 0;
     const base = esUSD ? Math.round(monto * (Number(form.tipo_cambio) || 0)) : Math.round(monto);
@@ -100,10 +107,11 @@ export default function SolicitudGastoModal({
     if (!form.tipo_gasto) return false;
     if (!form.descripcion || !form.descripcion.trim()) return false;
     if (!(Number(form.monto_origen) > 0)) return false;
+    if (capDominio != null && Number(form.monto_origen) > capDominio) return false;
     if (esUSD && !(Number(form.tipo_cambio) > 0)) return false;
     if (form.recurrencia === "mensual" && !form.fecha_vencimiento) return false;
     return true;
-  }, [form, esUSD]);
+  }, [form, esUSD, capDominio]);
 
   async function crear() {
     if (busy || !canSubmit) return;
@@ -176,7 +184,11 @@ export default function SolicitudGastoModal({
               {/* Tipo + recurrencia */}
               <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
                 <Field label="Tipo de gasto *">
-                  <Select value={form.tipo_gasto ?? ""} onChange={(e) => set("tipo_gasto", e.target.value || null)}>
+                  <Select value={form.tipo_gasto ?? ""} onChange={(e) => {
+                    const t = e.target.value || null;
+                    if (t === DOMINIO) setForm((f) => ({ ...f, tipo_gasto: t, moneda: "USD", monto_origen: MAX_DOM_USD }));
+                    else set("tipo_gasto", t);
+                  }}>
                     <option value="">(Elegir tipo)</option>
                     {TIPOS_GASTO.map((t) => <option key={t} value={t}>{t}</option>)}
                   </Select>
@@ -199,18 +211,33 @@ export default function SolicitudGastoModal({
               {/* Monto + moneda */}
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label="Moneda">
-                    <Segmented
-                      value={form.moneda}
-                      onChange={(v) => set("moneda", v as "PYG" | "USD")}
-                      options={[{ v: "PYG", l: "Guaraníes ₲" }, { v: "USD", l: "Dólares US$" }]}
-                    />
-                  </Field>
+                  {esDominio ? (
+                    <Field label="Tipo de dominio">
+                      <label className="flex h-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2.5 shadow-sm transition hover:border-[#4FAEB2]/50">
+                        <input type="checkbox" checked={esComPy}
+                          onChange={(e) => { const py = e.target.checked; setForm((f) => ({ ...f, moneda: py ? "PYG" : "USD", monto_origen: py ? MAX_DOM_PYG : MAX_DOM_USD })); }}
+                          className="h-4 w-4 rounded border-slate-300 text-[#3F8E91] focus:ring-[#4FAEB2]" />
+                        <span className="text-sm">
+                          <span className="font-semibold text-slate-700">Es dominio .com.py</span>
+                          <span className="block text-[11px] text-slate-500">Nacional, en guaraníes (tope ₲ 150.000).</span>
+                        </span>
+                      </label>
+                    </Field>
+                  ) : (
+                    <Field label="Moneda">
+                      <Segmented
+                        value={form.moneda}
+                        onChange={(v) => set("moneda", v as "PYG" | "USD")}
+                        options={[{ v: "PYG", l: "Guaraníes ₲" }, { v: "USD", l: "Dólares US$" }]}
+                      />
+                    </Field>
+                  )}
                   <Field label={`Monto ${esUSD ? "(US$)" : "(₲)"} *`}>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">{esUSD ? "US$" : "₲"}</span>
-                      <MontoInput value={form.monto_origen} onChange={(n) => set("monto_origen", n)} decimals={esUSD} placeholder="0" className={`${INPUT} ${esUSD ? "pl-11" : "pl-7"} text-right font-semibold tabular-nums`} />
+                      <MontoInput value={form.monto_origen} onChange={(n) => set("monto_origen", capDominio != null ? Math.min(n, capDominio) : n)} decimals={esUSD} placeholder="0" className={`${INPUT} ${esUSD ? "pl-11" : "pl-7"} text-right font-semibold tabular-nums`} />
                     </div>
+                    {esDominio && <p className="mt-1 text-[11px] font-medium text-[#3F8E91]">Tope: {esComPy ? "₲ 150.000" : "US$ 15"} para dominios{esComPy ? " .com.py" : ""}.</p>}
                   </Field>
                 </div>
 

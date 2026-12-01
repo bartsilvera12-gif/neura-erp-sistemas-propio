@@ -624,6 +624,11 @@ function validarSolicitud(h: SolicitudGastoInput): void {
   if (!(Number(h.monto_origen) > 0)) throw new GastoError("El monto debe ser mayor que cero.");
   if (h.moneda === "USD" && !(Number(h.tipo_cambio) > 0)) throw new GastoError("Falta la cotización del dólar.");
   if (h.recurrencia === "mensual" && !h.fecha_vencimiento) throw new GastoError("Un gasto mensual necesita fecha de vencimiento.");
+  // Dominio: tope US$ 15 (internacional) o ₲ 150.000 si es .com.py (moneda PYG).
+  if (h.tipo_gasto === "Dominio") {
+    if (h.moneda === "USD" && Number(h.monto_origen) > 15) throw new GastoError("Un dominio no puede superar US$ 15.");
+    if (h.moneda === "PYG" && Number(h.monto_origen) > 150000) throw new GastoError("Un dominio .com.py no puede superar ₲ 150.000.");
+  }
 }
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;

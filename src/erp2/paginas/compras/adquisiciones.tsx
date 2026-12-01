@@ -190,25 +190,17 @@ function OrdenesTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
   );
 }
 
-/* ════════════════ Pestaña Compras (worklist + facturas) ════════════════ */
-type CompraFila = {
-  id: string; numero: string | null; proveedor_nombre: string | null; fecha: string;
-  comprobante: string | null; tipo_comprobante: string | null; oc_numero: string | null;
-  total: number; estado: string; tipo_pago: "contado" | "credito" | null; productos: number;
-};
-
+/* ════════════════ Pestaña Compras (worklist) ════════════════ */
 function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: number }) {
   const [ocs, setOcs] = useState<OrdenCompra[]>([]);
-  const [compras, setCompras] = useState<CompraFila[]>([]);
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     let cancel = false;
     setCargando(true);
-    Promise.all([
-      apiFetch<{ rows: OrdenCompra[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`).then((r) => r.rows).catch(() => []),
-      apiFetch<{ rows: CompraFila[] }>(`/api/compras-gastos?por_pagina=25`).then((r) => r.rows).catch(() => []),
-    ]).then(([o, c]) => { if (!cancel) { setOcs(o); setCompras(c); } })
+    apiFetch<{ rows: OrdenCompra[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`)
+      .then((r) => { if (!cancel) setOcs(r.rows); })
+      .catch(() => { if (!cancel) setOcs([]); })
       .finally(() => { if (!cancel) setCargando(false); });
     return () => { cancel = true; };
   }, [recarga]);
@@ -271,51 +263,14 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
         </div>
       </section>
 
-      {/* Facturas registradas */}
-      <section className={CARD}>
-        <div className="border-b border-slate-100 px-4 py-3">
+      {/* Facturas registradas → ahora viven en el reporte de Compras */}
+      <Link href="/reportes/compras" className={`${CARD} flex items-center justify-between gap-3 px-4 py-4 transition hover:border-[var(--brand)]/50`}>
+        <div>
           <h3 className="text-sm font-semibold text-slate-800">Facturas de proveedor registradas</h3>
-          <p className="text-xs text-slate-500">Compras que impactan stock (últimas 25).</p>
+          <p className="text-xs text-slate-500">Se movieron al reporte de Compras: lista completa con filtros por fecha/proveedor/pago/estado y buscador.</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] text-left text-sm">
-            <thead className={THEAD}>
-              <tr>
-                <th className={`${TH} pl-5`}>Control</th>
-                <th className={TH}>Proveedor</th>
-                <th className={`${TH} text-center`}>Ítems</th>
-                <th className={`${TH} text-right`}>Total</th>
-                <th className={TH}>Pago</th>
-                <th className={TH}>OC</th>
-                <th className={TH}>Fecha</th>
-                <th className={`${TH} pr-5`}>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cargando && compras.length === 0 ? (
-                <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
-              ) : compras.length === 0 ? (
-                <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">Todavía no hay compras registradas.</td></tr>
-              ) : compras.map((c) => (
-                <tr key={c.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                  <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{c.numero ?? "—"}</td>
-                  <td className="px-3 py-3 font-semibold text-slate-800">{c.proveedor_nombre ?? "—"}</td>
-                  <td className="px-3 py-3 text-center tabular-nums text-slate-600">{c.productos ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{gs(c.total)}</td>
-                  <td className="px-3 py-3 text-xs text-slate-600">{c.tipo_pago === "credito" ? "Crédito" : "Contado"}</td>
-                  <td className="px-3 py-3 font-mono text-xs text-slate-500">{c.oc_numero ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(c.fecha)}</td>
-                  <td className="py-3 pr-5">
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${c.estado === "anulado" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700"}`}>
-                      {c.estado === "anulado" ? "Anulada" : "Registrada"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <span className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ backgroundColor: "var(--brand)" }}>Ver reporte →</span>
+      </Link>
     </div>
   );
 }

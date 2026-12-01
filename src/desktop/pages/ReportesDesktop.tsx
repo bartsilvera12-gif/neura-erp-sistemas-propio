@@ -1,6 +1,6 @@
 "use client";
 
-import { Wallet, ShoppingCart, Scale, Megaphone, BookText, BookOpen, Layers, HandCoins, BookMarked, Tags, ShieldCheck } from "lucide-react";
+import { Wallet, ShoppingCart, Scale, Megaphone, BookText, BookOpen, Layers, HandCoins, BookMarked, Tags, ShieldCheck, Truck } from "lucide-react";
 import { GRILLA_PORTADA, TarjetaPortada } from "@/components/ui/TarjetaPortada";
 
 type ReporteCard = {
@@ -51,6 +51,14 @@ const REPORTES: ReporteCard[] = [
       "Deuda con proveedores originada en compras a crédito: vencimiento, plazo, cuotas, monto por cuota y total adeudado, con vencidas y por vencer.",
     icon: HandCoins,
     href: "/reportes/cuentas-por-pagar",
+  },
+  {
+    title: "Compras",
+    subtitle: "Finanzas",
+    description:
+      "Facturas de proveedor registradas (impactan stock): control, proveedor, comprobante, ítems, total, pago, OC, fecha y estado. Con filtros por fecha/proveedor/pago/estado y buscador.",
+    icon: Truck,
+    href: "/reportes/compras",
   },
   {
     title: "Estado de cuenta empresa",
@@ -124,6 +132,7 @@ const FOTOS: Record<string, { imagen: string; color: string }> = {
   "/reportes/libro-diario": { imagen: "/portadas/finanzas/credito-libro-cuentas.webp", color: "214 40% 24%" },
   "/reportes/libro-mayor": { imagen: "/portadas/finanzas/conciliacion-planilla-laptop.webp", color: "258 28% 30%" },
   "/reportes/cuentas-por-pagar": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "352 38% 27%" },
+  "/reportes/compras": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "26 50% 24%" },
   "/reportes/estado-cuenta": { imagen: "/portadas/reportes/estado-cuenta-informes-dueno.webp", color: "214 40% 24%" },
   "/reportes/ventas": { imagen: "/portadas/reportes/ventas-periodo-dashboard-dueno.webp", color: "182 39% 28%" },
   "/cobranzas/conciliacion": { imagen: "/portadas/reportes/cuentas-cobrar-deudas-laptop-dueno.webp", color: "152 34% 22%" },

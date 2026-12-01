@@ -811,6 +811,35 @@ export default function TipificacionPage() {
 
           {/* ── Resumen fijo ────────────────────────────────────────────── */}
           <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+            {/* El botón va arriba: con el proyecto y el resumen, al final quedaba fuera de la pantalla. */}
+            <div className={`space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 ${sombra}`}>
+              <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
+                {listado ? <Avatar nombre={listado.usuario_actual.nombre} tam={30} /> : <UserRound className="h-5 w-5 text-slate-400" />}
+                <div className="min-w-0 text-[12.5px]">
+                  <p className="text-slate-500">Se registrará como</p>
+                  <p className="truncate font-semibold text-slate-800">{listado?.usuario_actual.nombre ?? "…"}</p>
+                </div>
+              </div>
+
+              <AnimatePresence>
+                {error ? (
+                  <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-700">
+                    {error}
+                  </motion.p>
+                ) : null}
+                {exito ? (
+                  <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] font-semibold text-emerald-700">
+                    <CircleCheckBig className="h-4 w-4" aria-hidden /> {exito}
+                  </motion.p>
+                ) : null}
+              </AnimatePresence>
+
+              <Boton type="submit" cargando={guardando} disabled={!puedeEnviar} className="w-full py-3 text-[15px]">
+                {esError ? <Headset className="h-4 w-4" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+                {guardando ? (esError ? "Creando ticket…" : "Guardando…") : esError ? "Crear ticket de soporte" : "Guardar tipificación"}
+              </Boton>
+            </div>
+
             {esError && cat && proyectos != null ? (
               <div className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white ${sombra}`}>
                 <div className="border-b border-slate-100 px-5 py-3.5">
@@ -896,33 +925,6 @@ export default function TipificacionPage() {
                 </div>
               ) : null}
 
-              <div className="space-y-3 p-5">
-                <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
-                  {listado ? <Avatar nombre={listado.usuario_actual.nombre} tam={30} /> : <UserRound className="h-5 w-5 text-slate-400" />}
-                  <div className="min-w-0 text-[12.5px]">
-                    <p className="text-slate-500">Se registrará como</p>
-                    <p className="truncate font-semibold text-slate-800">{listado?.usuario_actual.nombre ?? "…"}</p>
-                  </div>
-                </div>
-
-                <AnimatePresence>
-                  {error ? (
-                    <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-700">
-                      {error}
-                    </motion.p>
-                  ) : null}
-                  {exito ? (
-                    <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] font-semibold text-emerald-700">
-                      <CircleCheckBig className="h-4 w-4" aria-hidden /> {exito}
-                    </motion.p>
-                  ) : null}
-                </AnimatePresence>
-
-                <Boton type="submit" cargando={guardando} disabled={!puedeEnviar} className="w-full py-3 text-[15px]">
-                  {esError ? <Headset className="h-4 w-4" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-                  {guardando ? (esError ? "Creando ticket…" : "Guardando…") : esError ? "Crear ticket de soporte" : "Guardar tipificación"}
-                </Boton>
-              </div>
             </div>
           </aside>
         </form>

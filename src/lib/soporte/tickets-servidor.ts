@@ -95,7 +95,13 @@ export async function enriquecerTickets(
     return {
       ...t,
       cliente_nombre: t.cliente_id ? (clientes.get(t.cliente_id) ?? null) : null,
-      proyectos_cliente: t.cliente_id ? (proyectos.get(t.cliente_id) ?? []) : [],
+      // El proyecto del ticket va primero: si el cliente tiene varios, la lista mostraba el primero que
+      // encontraba (el #789 es de "Mevo" y se veía "MEVO ERP VENDEDORES +1").
+      proyectos_cliente: t.cliente_id
+        ? [...(proyectos.get(t.cliente_id) ?? [])].sort(
+            (x, y) => Number(y.id === t.proyecto_id) - Number(x.id === t.proyecto_id)
+          )
+        : [],
       responsable: t.responsable_id ? (personas.get(t.responsable_id) ?? null) : null,
       creador: t.created_by ? (personas.get(t.created_by) ?? null) : null,
       tipo_etiqueta: etiquetaTipo(cat, t.tipo_codigo, t.clasificacion_codigo),

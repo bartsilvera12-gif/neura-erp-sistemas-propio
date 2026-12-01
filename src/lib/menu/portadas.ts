@@ -46,7 +46,7 @@ const PORTADAS: Record<string, Portada> = {
   "/inventario/depositos": { imagen: "/portadas/inventario/depositos-racks.webp", color: V },
   "/inventario/ajustes": { imagen: "/portadas/inventario/ajustes-cajas-danadas.webp", color: R },
   "/inventario/traslados": { imagen: "/portadas/inventario/traslados-autoelevador.webp", color: P },
-  "/dashboard/produccion": { imagen: "/portadas/inventario/traslados-autoelevador.webp", color: P },
+  "/dashboard/produccion": { imagen: "/portadas/finanzas/ordenes-compra-caja-pedido.webp", color: M },
   // Omnicanal
   "/dashboard/conversaciones": { imagen: "/portadas/omnicanal/conversaciones-chat-dueno.webp", color: T },
   "/dashboard/conversaciones-finalizadas": { imagen: "/portadas/omnicanal/finalizadas-checklist-dueno.webp", color: V },

@@ -169,6 +169,8 @@ export default function TotalesClient() {
         const Icon = cfg.icon;
         if (filtro?.tipo && filtro.tipo !== t.tipo_id) return null;
         const filas = filtrados.filter((p) => p.tipo_id === t.tipo_id);
+        // Con un filtro de estado, las listas que quedan vacías no aportan: se ocultan.
+        if ((filtro?.grupo || filtro?.estado) && !filtro.tipo && filas.length === 0) return null;
         return (
           <section key={t.tipo_id} id={`lista-${t.tipo_id}`} className="scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-3">

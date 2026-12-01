@@ -27,6 +27,9 @@ import { ESTADO_OC, type OrdenCompra } from "@/erp2/modules/compras/ordenes";
 const TEAL = clienteConfig.color;
 const POR_PAGINA = 25;
 const gs = (v: number) => `Gs. ${Math.round(Number(v) || 0).toLocaleString("es-PY")}`;
+const usd = (v: number) => `US$ ${(Number(v) || 0).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Monto en la moneda de la OC (US$ si es USD, si no Gs). */
+const monMoneda = (v: number, moneda?: string) => (moneda === "USD" ? usd(v) : gs(v));
 const num = (v: number) => Number(v || 0).toLocaleString("es-PY", { maximumFractionDigits: 3 });
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-PY", { timeZone: TZ_PY, day: "2-digit", month: "short", year: "numeric" });
 const fechaDia = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-PY", { day: "2-digit", month: "short", year: "numeric" });
@@ -110,7 +113,7 @@ export default function OrdenesPage() {
     {
       key: "total", titulo: "Total estimado", movil: "valor", claseTh: "pr-5 text-right",
       claseTd: "whitespace-nowrap pr-5 text-right font-bold tabular-nums text-slate-900",
-      celda: (o) => (Number(o.total) ? gs(o.total) : "—"),
+      celda: (o) => (Number(o.total) ? monMoneda(o.total, o.moneda) : "—"),
     },
   ];
 
@@ -293,7 +296,7 @@ export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: str
               </div>
               <div className="sm:text-right">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Total estimado</p>
-                <p className="text-xl font-bold tabular-nums tracking-tight text-slate-900">{Number(o.total) ? gs(o.total) : "—"}</p>
+                <p className="text-xl font-bold tabular-nums tracking-tight text-slate-900">{Number(o.total) ? monMoneda(o.total, o.moneda) : "—"}</p>
               </div>
             </div>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/70">
@@ -324,7 +327,7 @@ export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: str
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-slate-800 max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate">{i.producto_nombre}</p>
                         <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                          {Number(i.costo_unitario) ? `${gs(i.costo_unitario)} c/u · subtotal ${gs(pedido * Number(i.costo_unitario))}` : "Sin costo cargado"}
+                          {Number(i.costo_unitario) ? `${monMoneda(i.costo_unitario, o.moneda)} c/u · subtotal ${monMoneda(pedido * Number(i.costo_unitario), o.moneda)}` : "Sin costo cargado"}
                         </p>
                       </div>
                       {falta > 0 && o.estado !== "cancelada" ? (

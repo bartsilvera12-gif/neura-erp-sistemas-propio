@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { HelpCircle, Menu } from "lucide-react";
 import NotificacionesBell from "@/components/layout/NotificacionesBell";
+import GastoVencimientoPopup from "@/components/gastos/GastoVencimientoPopup";
 import { useUsuarioActual } from "@/shared/hooks/useUsuarioActual";
 
 /**
@@ -45,6 +46,7 @@ export default function MobileHeader({ onOpenMenu }: { onOpenMenu: () => void })
         <div className="flex h-11 w-11 items-center justify-center">
           <NotificacionesBell />
         </div>
+        <GastoVencimientoPopup />
         <div
           aria-label={usuario?.nombre ?? "Usuario"}
           className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--zentra-sidebar)] text-[13px] font-bold text-white ring-1 ring-sky-400/35"

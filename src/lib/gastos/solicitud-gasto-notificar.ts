@@ -101,3 +101,28 @@ export async function notificarSolicitudGasto(
     console.warn("[notificarSolicitudGasto]", e instanceof Error ? e.message : e);
   }
 }
+
+/** Aviso de vencimiento (2 días antes) de un gasto mensual → Guillermo y Juliana. */
+export async function notificarVencimientoGasto(
+  empresaId: string,
+  g: { gastoId: string; tipoGasto: string | null; descripcion: string | null; totalGs: number; fechaVencimiento: string | null }
+): Promise<void> {
+  try {
+    const dest = await destinatariosVencimientoGasto(empresaId);
+    if (!dest.length) return;
+    const partes = [g.tipoGasto, g.descripcion, gs(g.totalGs)].filter(Boolean);
+    const cuando = g.fechaVencimiento ? `vence ${g.fechaVencimiento}` : "por vencer";
+    const rows = dest.map((uid) => ({
+      empresa_id: empresaId,
+      usuario_id: uid,
+      tipo: "gasto_vencimiento",
+      titulo: "Gasto mensual por vencer",
+      cuerpo: `${partes.join(" · ")} — ${cuando}.`,
+      metadata: { gasto_id: g.gastoId, bandeja: "gastos", link: "/gastos" },
+    }));
+    const sb = await getChatServiceClientForEmpresa(empresaId);
+    await sb.from("usuario_notificaciones").insert(rows);
+  } catch (e) {
+    console.warn("[notificarVencimientoGasto]", e instanceof Error ? e.message : e);
+  }
+}

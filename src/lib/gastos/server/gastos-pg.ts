@@ -721,6 +721,67 @@ export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string
   }
 }
 
+export interface GastoVencimientoRow {
+  id: string;
+  categoria: string | null;
+  descripcion: string | null;
+  total: string | number | null;
+  fecha_vencimiento: string | null;
+  estado: string;
+}
+
+/** "Hoy" en hora Paraguay (los gastos usan fechas de calendario PY). */
+const HOY_PY = `(now() AT TIME ZONE 'America/Asuncion')::date`;
+
+/** Gastos mensuales que vencen hoy (o vencidos en los últimos 30 días) y siguen activos — para el pop-up al login. */
+export async function listGastosVencenHoy(schemaRaw: string, empresaId: string): Promise<GastoVencimientoRow[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const { rows } = await pool().query<GastoVencimientoRow>(
+    `SELECT id, categoria, descripcion, total, fecha_vencimiento, estado
+       FROM ${tG}
+      WHERE empresa_id = $1::uuid AND estado IN ('aprobado','borrador')
+        AND recurrente = true AND fecha_vencimiento IS NOT NULL
+        AND fecha_vencimiento <= ${HOY_PY}
+        AND fecha_vencimiento >= ${HOY_PY} - 30
+      ORDER BY fecha_vencimiento ASC`,
+    [empresaId]
+  );
+  return rows;
+}
+
+/**
+ * Gastos mensuales que vencen dentro de 2 días y aún no se avisaron — para el cron.
+ * Los marca (vencimiento_aviso_at) y los devuelve para notificar. `dryRun` solo lista.
+ */
+export async function marcarYListarVencimientos(schemaRaw: string, empresaId: string, dryRun = false): Promise<GastoVencimientoRow[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const filtro = `
+    empresa_id = $1::uuid AND estado IN ('aprobado','borrador')
+    AND recurrente = true AND fecha_vencimiento IS NOT NULL
+    AND vencimiento_aviso_at IS NULL
+    AND fecha_vencimiento >= ${HOY_PY}
+    AND fecha_vencimiento <= ${HOY_PY} + 2`;
+  if (dryRun) {
+    const { rows } = await pool().query<GastoVencimientoRow>(
+      `SELECT id, categoria, descripcion, total, fecha_vencimiento, estado FROM ${tG} WHERE ${filtro} ORDER BY fecha_vencimiento ASC`,
+      [empresaId]
+    );
+    return rows;
+  }
+  const { rows } = await pool().query<GastoVencimientoRow>(
+    `WITH cand AS (
+        SELECT id FROM ${tG} WHERE ${filtro} FOR UPDATE SKIP LOCKED
+     )
+     UPDATE ${tG} g SET vencimiento_aviso_at = now()
+       FROM cand WHERE g.id = cand.id
+     RETURNING g.id, g.categoria, g.descripcion, g.total, g.fecha_vencimiento, g.estado`,
+    [empresaId]
+  );
+  return rows;
+}
+
 export async function anularGasto(schemaRaw: string, empresaId: string, id: string, motivo: string, userId: string | null): Promise<GastoRow> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   if (!motivo || motivo.trim().length < 3) throw new GastoError("El motivo de anulación es obligatorio (mín. 3 caracteres).");

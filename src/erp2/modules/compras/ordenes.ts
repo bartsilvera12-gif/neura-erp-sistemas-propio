@@ -49,10 +49,11 @@ export const COLS_OC =
 export const COLS_OC_ITEM =
   "id, producto_id, producto_nombre, producto_sku, cantidad, cantidad_recibida, costo_unitario_original, costo_unitario, tipo_iva, total";
 
+// Etiquetas y colores al estilo Ferretería/Zentra.
 export const ESTADO_OC: Record<EstadoOC, { texto: string; clase: string }> = {
-  pendiente: { texto: "Pendiente", clase: "bg-sky-50 text-sky-700" },
-  recibida_parcial: { texto: "Recibida en parte", clase: "bg-amber-50 text-amber-700" },
-  recibida_total: { texto: "Recibida", clase: "bg-emerald-50 text-emerald-700" },
+  pendiente: { texto: "Pendiente", clase: "bg-amber-50 text-amber-700" },
+  recibida_parcial: { texto: "Recibida parcial", clase: "bg-sky-50 text-sky-700" },
+  recibida_total: { texto: "Recibida total", clase: "bg-emerald-50 text-emerald-700" },
   cancelada: { texto: "Cancelada", clase: "bg-slate-100 text-slate-500" },
 };
 

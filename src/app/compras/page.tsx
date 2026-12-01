@@ -1,12 +1,16 @@
 "use client";
 
 /**
- * Finanzas › Compras — módulo 2-en-1 (Compras + Órdenes de compra) estilo Ferretería/Zentra.
- * Reemplaza la lista unificada anterior; el flujo directo OC → recepción (stock) → factura
- * reutiliza el backend del 2.0 (/api/ordenes, /api/recepciones, /api/v2/compras-gastos).
+ * Finanzas › Compras — módulo 2-en-1 (Compras + Órdenes de compra) estilo Ferretería/Zentra,
+ * sobre el stack erp2 (/api/v2). "Recibir" = compra desde la orden (recepción + factura + stock).
  */
-import AdquisicionesClient from "./AdquisicionesClient";
+import AdquisicionesShell from "@/erp2/paginas/compras/adquisiciones";
+import { ProveedorErp2 } from "@/erp2/lib/sesion/ProveedorErp2";
 
 export default function Page() {
-  return <AdquisicionesClient />;
+  return (
+    <ProveedorErp2>
+      <AdquisicionesShell tabInicial="compras" />
+    </ProveedorErp2>
+  );
 }

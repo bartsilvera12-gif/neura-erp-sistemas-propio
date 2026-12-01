@@ -176,7 +176,7 @@ export default function OrdenesPage() {
   );
 }
 
-function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
+export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
   const [o, setO] = useState<OrdenCompra | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [motivo, setMotivo] = useState("");

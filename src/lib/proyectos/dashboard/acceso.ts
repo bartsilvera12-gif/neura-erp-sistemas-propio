@@ -19,6 +19,8 @@ export type PerfilDashboard = {
   esAdmin: boolean;
   esPm: boolean;
   esQa: boolean;
+  /** Tiene el módulo restringido Tableros (se da a mano, persona por persona). */
+  tieneTableros: boolean;
   usuarioId: string;
 };
 
@@ -31,17 +33,24 @@ export async function resolverPerfilDashboard(auth: ProyectosApiAuthOk): Promise
     .eq("id", auth.usuarioCatalogId)
     .maybeSingle();
   const u = (data ?? {}) as { es_project_manager?: boolean | null; es_qa?: boolean | null };
+  // Dos consultas simples (sin embebido de PostgREST): el id del módulo y si la persona lo tiene.
+  const { data: modTableros } = await catalogo.from("modulos").select("id").eq("slug", "tableros").limit(1);
+  const modId = (modTableros?.[0] as { id?: string } | undefined)?.id;
+  const { data: mods } = modId
+    ? await catalogo.from("usuario_modulos").select("id").eq("usuario_id", auth.usuarioCatalogId).eq("modulo_id", modId).limit(1)
+    : { data: [] };
   return {
     esAdmin,
     esPm: u.es_project_manager === true,
     esQa: u.es_qa === true,
+    tieneTableros: Array.isArray(mods) && mods.length > 0,
     usuarioId: auth.usuarioCatalogId,
   };
 }
 
 /** El Ejecutivo es lectura de Directorio: administración y project managers. */
 export function puedeVerEjecutivo(p: PerfilDashboard): boolean {
-  return p.esAdmin || p.esPm;
+  return p.esAdmin || p.esPm || p.tieneTableros;
 }
 
 /** El PM es la pantalla de trabajo del PM; el admin entra para supervisar. */

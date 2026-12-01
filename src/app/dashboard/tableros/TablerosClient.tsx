@@ -16,20 +16,19 @@
  */
 
 import { useEffect, useState } from "react";
-import { Activity, BarChart3, ClipboardCheck, LineChart, Lock } from "lucide-react";
+import { Activity, Layers, LineChart, Lock } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
-import PanelProyectosPanel from "@/components/proyectos/PanelProyectosPanel";
 import DashboardEjecutivoClient from "@/app/dashboard/proyectos/ejecutivo/DashboardEjecutivoClient";
-import DashboardPmClient from "@/app/dashboard/proyectos/pm/DashboardPmClient";
+import TotalesClient from "./TotalesClient";
 import SlaProyectosClient from "@/app/dashboard/proyectos/sla/SlaProyectosClient";
 
-type Tab = "ejecutivo" | "pm" | "proyectos" | "sla";
+/** PM y Proyectos se ocultaron (pedido de Ivan, 01/12): sus pantallas siguen en el repo. */
+type Tab = "ejecutivo" | "totales" | "sla";
 
 /** Orden de lectura: del resumen a lo operativo. */
 const TABS: { id: Tab; label: string; Icon: typeof LineChart }[] = [
   { id: "ejecutivo", label: "Ejecutivo", Icon: LineChart },
-  { id: "pm", label: "PM", Icon: ClipboardCheck },
-  { id: "proyectos", label: "Proyectos", Icon: BarChart3 },
+  { id: "totales", label: "Totales", Icon: Layers },
   { id: "sla", label: "SLA", Icon: Activity },
 ];
 
@@ -101,8 +100,7 @@ export default function TablerosClient() {
       </div>
 
       {tab === "ejecutivo" ? <DashboardEjecutivoClient /> : null}
-      {tab === "pm" ? <DashboardPmClient /> : null}
-      {tab === "proyectos" ? <PanelProyectosPanel /> : null}
+      {tab === "totales" ? <TotalesClient /> : null}
       {tab === "sla" ? <SlaProyectosClient /> : null}
     </div>
   );

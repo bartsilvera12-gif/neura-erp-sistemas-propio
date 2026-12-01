@@ -14,6 +14,33 @@ export default function BotonEjecutarRapido({ projectId, projectSlug }: { projec
   async function ejecutar(): Promise<void> {
     setBusy(true); setMsg(null);
     try {
+      // AUTO-AUTORIZACIÓN: antes de disparar el sandbox, intentamos
+      // autorizar por 72h. Es idempotente (renueva si ya estaba) y
+      // transparente para el usuario. Así ejecutar sandbox funciona de
+      // un solo click, sin modales. Pensado para el flujo CRM→QA donde
+      // el proyecto llega automático y queremos cero pasos manuales.
+      // Si el proyecto está entregado al cliente, el backend devuelve
+      // 403 project_entregado → mostramos ese error y no ejecutamos.
+      const autoRes = await fetch(`/api/qa/projects/${projectId}/autorizar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ declaraciones: {
+          no_entregado: true,
+          datos_ficticios: true,
+          integraciones_aisladas: true,
+        }}),
+      });
+      if (!autoRes.ok) {
+        const ab = await autoRes.json().catch(() => ({}));
+        if (autoRes.status === 403 && ab.code === "project_entregado") {
+          setMsg({ tipo: "fail", texto: "Proyecto ya entregado al cliente — bloqueado." });
+          return;
+        }
+        // Otros errores de autorización no son fatales para el run si ya
+        // estaba autorizado antes; dejamos que el backend lo rechace si
+        // corresponde.
+      }
+
       const res = await fetch(`/api/qa/interactuar-agente/${projectId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -6,15 +6,16 @@
  * en la card abre el modal de detalle con "Ejecutar sandbox".
  */
 
-import { useMemo, useState, type ReactElement, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useState, type ReactElement, type MouseEvent as ReactMouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { QaProjectRow } from "@/lib/qa/db";
 import BotonEjecutarRapido from "./BotonEjecutarRapido";
 
 type Estado = "en_desarrollo" | "en_qa" | "entregado";
+type ColumnaId = Estado | "ejecutando" | "error";
 
 type Theme = {
-  id: Estado;
+  id: ColumnaId;
   label: string;
   headerBg: string;
   headerText: string;
@@ -57,6 +58,36 @@ const COLUMNAS: Theme[] = [
     ),
   },
   {
+    id: "ejecutando",
+    label: "Ejecutando",
+    headerBg: "bg-gradient-to-r from-violet-600 via-fuchsia-500 to-purple-500 animate-pulse",
+    headerText: "text-white",
+    columnBg: "bg-gradient-to-b from-violet-50 to-white",
+    dot: "bg-white",
+    cardAccent: "before:bg-violet-500",
+    countPill: "bg-white/25 text-white",
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="6 3 20 12 6 21 6 3" fill="currentColor" fillOpacity="0.25"/>
+      </svg>
+    ),
+  },
+  {
+    id: "error",
+    label: "Error",
+    headerBg: "bg-gradient-to-r from-rose-600 via-red-500 to-rose-500",
+    headerText: "text-white",
+    columnBg: "bg-gradient-to-b from-rose-50 to-white",
+    dot: "bg-white",
+    cardAccent: "before:bg-rose-500",
+    countPill: "bg-white/25 text-white",
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+    ),
+  },
+  {
     id: "entregado",
     label: "Entregado",
     headerBg: "bg-gradient-to-r from-emerald-600 to-teal-500",
@@ -75,13 +106,25 @@ const COLUMNAS: Theme[] = [
 
 type Props = {
   projects: QaProjectRow[];
+  activeByProjectId?: Record<string, { runId: string; status: string }>;
+  erroredByProjectId?: Record<string, { runId: string; failed: number }>;
   onOpen: (projectId: string) => void;
   onAutorizar: (projectId: string) => void;
   onEntregar: (projectId: string) => void;
   onArchived?: () => void;
+  onPoll?: () => void;
 };
 
-export default function QaKanbanBoard({ projects, onOpen, onAutorizar, onEntregar, onArchived }: Props) {
+export default function QaKanbanBoard({ projects, activeByProjectId = {}, erroredByProjectId = {}, onOpen, onAutorizar, onEntregar, onArchived, onPoll }: Props) {
+  // Auto-refresh cada 5s mientras haya al menos 1 run activo en el tablero.
+  // Así "EJECUTANDO" desaparece y las cards se actualizan solas cuando el
+  // agente termina, sin que el user tenga que apretar F5.
+  const hayActivos = Object.keys(activeByProjectId).length > 0;
+  useEffect(() => {
+    if (!hayActivos || !onPoll) return;
+    const t = setInterval(() => onPoll(), 5000);
+    return () => clearInterval(t);
+  }, [hayActivos, onPoll]);
   const [busqueda, setBusqueda] = useState("");
 
   const filtrados = useMemo(() => {
@@ -95,18 +138,23 @@ export default function QaKanbanBoard({ projects, onOpen, onAutorizar, onEntrega
     );
   }, [projects, busqueda]);
 
-  const porColumna: Record<Estado, QaProjectRow[]> = useMemo(() => {
-    const g: Record<Estado, QaProjectRow[]> = { en_desarrollo: [], en_qa: [], entregado: [] };
+  const porColumna: Record<ColumnaId, QaProjectRow[]> = useMemo(() => {
+    const g: Record<ColumnaId, QaProjectRow[]> = {
+      en_desarrollo: [], en_qa: [], ejecutando: [], error: [], entregado: [],
+    };
     for (const p of filtrados) {
+      // Prioridad: Ejecutando > Error > estado_entrega. Al terminar un run
+      // exitoso, el proyecto vuelve a su columna de estado.
+      if (activeByProjectId[p.id]) { g.ejecutando.push(p); continue; }
+      if (erroredByProjectId[p.id]) { g.error.push(p); continue; }
       const e = (p.estado_entrega ?? "en_desarrollo") as Estado;
       (g[e] ?? g.en_desarrollo).push(p);
     }
-    // Orden por nombre dentro de cada columna
-    for (const k of Object.keys(g) as Estado[]) {
+    for (const k of Object.keys(g) as ColumnaId[]) {
       g[k].sort((a, b) => a.name.localeCompare(b.name, "es"));
     }
     return g;
-  }, [filtrados]);
+  }, [filtrados, activeByProjectId, erroredByProjectId]);
 
   return (
     <section className="mb-8">
@@ -139,13 +187,18 @@ export default function QaKanbanBoard({ projects, onOpen, onAutorizar, onEntrega
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3" data-testid="kanban-columnas">
+      {/* Scroll horizontal cuando no entran las 5 columnas. Cada columna
+          tiene min-width fijo para que no se comprima; el -mx negativo da
+          aire al borde y el pr al final permite que la última columna se
+          vea completa al scrollear. */}
+      <div className="-mx-6 overflow-x-auto px-6 pb-2 [scrollbar-width:thin]" data-testid="kanban-columnas">
+        <div className="flex gap-4 pr-6" style={{ minWidth: "min-content" }}>
         {COLUMNAS.map((col) => {
           const items = porColumna[col.id] ?? [];
           return (
             <div
               key={col.id}
-              className={`flex min-h-[260px] flex-col overflow-hidden rounded-xl border border-slate-200 shadow-sm ${col.columnBg}`}
+              className={`flex min-h-[320px] w-[280px] shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 shadow-sm ${col.columnBg}`}
             >
               <header className={`flex items-center justify-between ${col.headerBg} px-3 py-2 shadow-inner ${col.headerText}`}>
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
@@ -169,6 +222,7 @@ export default function QaKanbanBoard({ projects, onOpen, onAutorizar, onEntrega
                       project={p}
                       accent={col.cardAccent}
                       index={idx}
+                      activeRun={activeByProjectId[p.id] ?? null}
                       onOpen={() => onOpen(p.id)}
                       onAutorizar={() => onAutorizar(p.id)}
                       onEntregar={() => onEntregar(p.id)}
@@ -180,6 +234,7 @@ export default function QaKanbanBoard({ projects, onOpen, onAutorizar, onEntrega
             </div>
           );
         })}
+        </div>
       </div>
     </section>
   );
@@ -189,6 +244,7 @@ function KanbanCard({
   project: p,
   accent,
   index,
+  activeRun,
   onOpen,
   onAutorizar,
   onEntregar,
@@ -197,6 +253,7 @@ function KanbanCard({
   project: QaProjectRow;
   accent: string;
   index: number;
+  activeRun: { runId: string; status: string } | null;
   onOpen: () => void;
   onAutorizar: () => void;
   onEntregar: () => void;
@@ -305,22 +362,12 @@ function KanbanCard({
         </p>
       )}
 
-      {/* Acciones — no propagan el click a la card */}
+      {/* Acciones — no propagan el click a la card.
+          Sacamos "Autorizar/Renovar": ahora el sandbox auto-autoriza al
+          ejecutar (ver BotonEjecutarRapido). Solo queda "Entregar" para
+          cerrar el ciclo cuando se entrega al cliente final. */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
         <BotonEjecutarRapido projectId={p.id} projectSlug={p.slug} />
-        {!esEntregado && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onAutorizar(); }}
-            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
-            data-testid={`kanban-autorizar-${p.slug}`}
-            title={esEnQa ? "Renovar autorización" : "Autorizar para QA"}
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="10" />
-            </svg>
-            {esEnQa ? "Renovar" : "Autorizar"}
-          </button>
-        )}
         {esEnQa && (
           <button
             onClick={(e) => { e.stopPropagation(); onEntregar(); }}

@@ -406,7 +406,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     id: "comercial",
     title: "Comercial",
     icon: Briefcase,
-    itemKeys: ["clientes", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "tableros"],
+    itemKeys: ["clientes", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
   },
   {
     id: "finanzas",
@@ -438,7 +438,6 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     itemKeys: ["marketing", "marketing_ops", "sorteos"],
   },
   { id: "administracion", title: "Administración", icon: Settings, itemKeys: ["configuracion", "panel_control"] },
-  { id: "qa", title: "QA", icon: ShieldCheck, itemKeys: ["qa_center"] },
 ];
 
 /**
@@ -447,6 +446,11 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
  */
 function pantallasDeItem(item: MenuItem, ocultos: Set<string>): { label: string; href: string; fav: string }[] {
   if (!item.children?.length) return [{ label: item.label, href: item.href, fav: item.key }];
+  // QA Center se muestra como UNA sola tarjeta en la portada aunque tenga
+  // sub-pantallas (Resultados, Historial, Entregados). La navegación entre
+  // ellas vive en el nav horizontal del propio QA Center, no en la portada
+  // de Comercial. Así evitamos tener 4 tarjetas iguales para QA.
+  if (item.key === "qa_center") return [{ label: item.label, href: item.href, fav: item.key }];
   const hijos = item.children
     .filter((c) => !ocultos.has(c.href))
     .map((c) => ({ label: c.label, href: c.href, fav: favDeRuta(c.href) }));
@@ -474,11 +478,12 @@ function esItemVisible(
     return esSuperAdmin || puedeEntrarAlPanelControl(email, rol, esTecnico);
   }
   if (item.key === "propuestas") return puedeVerPropuestas(email) || access(MODULO_QUE_HABILITA);
-  // QA Center es herramienta interna de Neura: siempre visible para
-  // super_admins, y además para empresas que tengan el módulo habilitado.
-  // El gate real (sesión, acceso a QA) lo aplica `resolveQaAccess` en las
-  // rutas de QA Center.
-  if (item.key === "qa_center") return esSuperAdmin || access(item.slug);
+  // QA Center es herramienta interna de Neura: siempre visible en el
+  // sidebar (sin gate por módulo ni rol). El acceso real lo aplica el
+  // server con `resolveQaAccess` en `/dashboard/qa-center/*` y devuelve
+  // 404 si no corresponde. Así el creador del QA puede programarlo sin
+  // depender de qué rol/módulo tenga cargado en la empresa.
+  if (item.key === "qa_center") return true;
   return access(item.slug);
 }
 

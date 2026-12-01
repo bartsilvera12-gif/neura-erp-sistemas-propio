@@ -26,6 +26,7 @@ import { nombreClienteDisplay } from "@/lib/clientes/display-name";
 import { FechaSelect } from "@/components/ui/FechaSelect";
 import ProyectoDetalleModal from "./components/ProyectoDetalleModal";
 import ProyectoNuevoModal from "./components/ProyectoNuevoModal";
+import AbrirEnQaCenterLink from "./components/AbrirEnQaCenterLink";
 import { FancySelect } from "./components/FancySelect";
 import { TZ_PY } from "@/lib/format/hora-py";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ArrowUpDown } from "lucide-react";
@@ -777,6 +778,9 @@ export default function ProyectosKanbanClient({ dataSchema }: { dataSchema: stri
   const [pausaKanban, setPausaKanban] = useState<{ proyectoId: string; estadoId: string } | null>(null);
   const [pausaMotivoK, setPausaMotivoK] = useState("");
   const [pausaGuardandoK, setPausaGuardandoK] = useState(false);
+  // Modal que se dispara al mover una tarjeta a QA sin tener cargados los
+  // datos en "Preparación QA Center" (URL + repo + credenciales + tipo).
+  const [bloqueoQa, setBloqueoQa] = useState<{ proyectoId: string; proyectoNombre: string } | null>(null);
   const [pausaErrorK, setPausaErrorK] = useState<string | null>(null);
   const [activeDragProjectId, setActiveDragProjectId] = useState<string | null>(null);
 
@@ -1146,6 +1150,23 @@ export default function ProyectosKanbanClient({ dataSchema }: { dataSchema: stri
       setPausaErrorK(null);
       setPausaKanban({ proyectoId, estadoId });
       return false;
+    }
+
+    // Mover a QA exige que el proyecto tenga datos cargados en "Preparación
+    // QA Center" (URL + repo + credenciales + tipo). Si falta cualquiera,
+    // se bloquea con un modal que lleva a la pestaña QA del proyecto.
+    if (destino?.codigo === "qa") {
+      try {
+        const chk = await fetchWithSupabaseSession(`/api/qa/projects/from-crm?source_project_id=${proyectoId}`, { cache: "no-store" });
+        const chkJ = (await chk.json().catch(() => ({}))) as { data?: unknown; error?: string };
+        if (!chk.ok || !chkJ.data) {
+          setBloqueoQa({ proyectoId, proyectoNombre: currentProject.titulo ?? currentProject.cliente_nombre ?? "este proyecto" });
+          return false;
+        }
+      } catch {
+        setBloqueoQa({ proyectoId, proyectoNombre: currentProject.titulo ?? currentProject.cliente_nombre ?? "este proyecto" });
+        return false;
+      }
     }
 
     setErr(null);
@@ -1738,6 +1759,63 @@ export default function ProyectosKanbanClient({ dataSchema }: { dataSchema: stri
         }}
       />
 
+      {bloqueoQa ? (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Cerrar"
+            className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm"
+            onClick={() => setBloqueoQa(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-2xl"
+            data-testid="bloqueo-qa-modal"
+          >
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 via-rose-400 to-rose-300" />
+            <div className="flex items-start gap-3 border-b border-slate-100 px-5 pb-4 pt-5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-slate-900">Faltan datos para pasar a QA</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Antes de mover <strong>{bloqueoQa.proyectoNombre}</strong> a la columna QA, el equipo
+                  debe cargar en la pestaña <strong>QA</strong> del proyecto los datos que el bot necesita.
+                </p>
+              </div>
+            </div>
+            <div className="px-5 py-4 text-sm text-slate-700">
+              <p className="mb-2 font-medium">Se requiere:</p>
+              <ul className="space-y-1 text-xs text-slate-600">
+                <li className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-rose-400" /> URL del deploy (staging/dev)</li>
+                <li className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-rose-400" /> Repositorio GitHub</li>
+                <li className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-rose-400" /> Credenciales QA (email + password)</li>
+                <li className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-rose-400" /> Tipo: ERP o Web</li>
+              </ul>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+              <button
+                onClick={() => setBloqueoQa(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Cerrar
+              </button>
+              <a
+                href={`/dashboard/proyectos/${bloqueoQa.proyectoId}?tab=qa`}
+                onClick={() => setBloqueoQa(null)}
+                className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
+              >
+                Ir a cargar datos
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {pausaKanban ? (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
           <button
@@ -1948,6 +2026,9 @@ function ProjectCardViewBase({
             </span>
           ) : null}
           <QANovedadesBadge cantidad={p.qa_novedades_no_leidas} />
+          {p.proyecto_estado?.codigo === "qa" ? (
+            <AbrirEnQaCenterLink proyectoCrmId={p.id} />
+          ) : null}
           {moving ? (
             <span className={`${baseBadgeClass} border-sky-200 bg-sky-50 text-sky-800`}>
               Guardando...

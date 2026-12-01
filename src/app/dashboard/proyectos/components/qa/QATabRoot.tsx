@@ -4,10 +4,11 @@ import ObservacionesBoard from "./ObservacionesBoard";
 import type { QATabProps } from "./types";
 
 /**
- * La pestaña QA tenía un segundo módulo acá arriba: el checklist jerárquico
- * original, con su propio toggle "Observaciones / Checklist". Se ocultó a
- * pedido — no se usaba —, pero el componente (`ChecklistView.tsx`) y sus rutas
- * de API (grupos/etapas/items) siguen intactos por si hace falta reactivarlo.
+ * Pestaña QA del detalle del proyecto CRM. Muestra el tablero manual de
+ * observaciones del equipo. La preparación QA Center (URL, repo,
+ * credenciales, tipo) vive en la pestaña CREDENCIALES para que esté
+ * disponible desde cualquier estado del proyecto, no solo cuando ya
+ * está en QA.
  */
 export default function QATabRoot({ projectId, dataSchema, usuarios, projectTitle }: QATabProps) {
   return (

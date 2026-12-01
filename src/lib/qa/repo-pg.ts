@@ -40,7 +40,7 @@ export type QaExecutor = {
 const PROJECT_COLS =
   "id, slug, name, target_base_url, target_env, default_branch, " +
   "estado_entrega, autorizacion_qa_hasta, repo_url, permite_lectura_sin_env_assert, " +
-  "tipo_proyecto";
+  "tipo_proyecto, source_project_id";
 const SUITE_COLS =
   "id, project_id, slug, name, tags, specs, enabled";
 const RUN_COLS =
@@ -64,6 +64,7 @@ function asProject(row: Record<string, unknown> | undefined): QaProject | null {
     repo_url: (row.repo_url as string | null) ?? null,
     permite_lectura_sin_env_assert: row.permite_lectura_sin_env_assert === true,
     tipo_proyecto: (row.tipo_proyecto === "web" ? "web" : "erp") as QaProject["tipo_proyecto"],
+    source_project_id: (row.source_project_id as string | null) ?? null,
   };
 }
 function asSuite(row: Record<string, unknown> | undefined): QaSuite | null {

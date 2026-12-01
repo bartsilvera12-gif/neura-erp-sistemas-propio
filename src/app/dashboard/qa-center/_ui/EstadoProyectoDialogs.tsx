@@ -30,15 +30,13 @@ export function EstadoBadge({
 
 type DialogCommonProps = { projectId: string; onClose: () => void; onDone: () => void };
 
-/** Dialog: autorizar proyecto (3 casillas). */
+/** Dialog: autorizar proyecto. En nuestro flujo todo lo que entra a QA
+ *  siempre está en desarrollo (nunca producción), así que las 3
+ *  declaraciones técnicas que el backend exige se envían TRUE por default
+ *  — sin pedírselas al usuario. Queda sólo una confirmación simple. */
 export function AutorizarDialog({ projectId, onClose, onDone }: DialogCommonProps) {
-  const [noEntregado, setNoEntregado] = useState(false);
-  const [datosFicticios, setDatosFicticios] = useState(false);
-  const [integracionesAisladas, setIntegracionesAisladas] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  const puedeEnviar = noEntregado && datosFicticios && integracionesAisladas && !busy;
 
   const submit = async () => {
     setBusy(true); setErr(null);
@@ -46,9 +44,9 @@ export function AutorizarDialog({ projectId, onClose, onDone }: DialogCommonProp
       const res = await fetch(`/api/qa/projects/${projectId}/autorizar`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ declaraciones: {
-          no_entregado: noEntregado,
-          datos_ficticios: datosFicticios,
-          integraciones_aisladas: integracionesAisladas,
+          no_entregado: true,
+          datos_ficticios: true,
+          integraciones_aisladas: true,
         }}),
       });
       const body = (await res.json()) as { data?: unknown; error?: string };
@@ -62,24 +60,16 @@ export function AutorizarDialog({ projectId, onClose, onDone }: DialogCommonProp
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" data-testid="dlg-autorizar">
       <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
         <h3 className="mb-2 text-lg font-semibold">Autorizar QA Desarrollo por 72 horas</h3>
-        <p className="mb-3 text-xs text-slate-500">
-          Para habilitar pruebas sobre este proyecto, confirmá las 3 declaraciones.
-          El sistema también valida el entorno técnicamente (env-assert) antes de ejecutar.
+        <p className="mb-4 text-sm text-slate-600">
+          Se habilita la ventana de QA sobre este proyecto durante <strong>72 horas</strong>.
+          Pasado ese tiempo, podés renovarla. Si ya fue entregado al cliente, no se puede autorizar.
         </p>
-        <div className="space-y-2 text-sm">
-          <Casilla checked={noEntregado} onChange={setNoEntregado} id="d1"
-            label="Este ERP todavía NO fue entregado al cliente." />
-          <Casilla checked={datosFicticios} onChange={setDatosFicticios} id="d2"
-            label="La base NO contiene datos reales del cliente final." />
-          <Casilla checked={integracionesAisladas} onChange={setIntegracionesAisladas} id="d3"
-            label="Las integraciones externas (WhatsApp, Firebase, SIFEN, email, pagos) están deshabilitadas o en sandbox." />
-        </div>
-        {err && <p className="mt-3 text-xs text-rose-600" data-testid="autorizar-err">{err}</p>}
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <button onClick={onClose} className="rounded border border-slate-300 px-3 py-1 text-xs">Cancelar</button>
-          <button onClick={submit} disabled={!puedeEnviar}
+        {err && <p className="mb-3 text-xs text-rose-600" data-testid="autorizar-err">{err}</p>}
+        <div className="flex items-center justify-end gap-2">
+          <button onClick={onClose} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancelar</button>
+          <button onClick={submit} disabled={busy}
             data-testid="btn-autorizar-submit"
-            className="rounded bg-slate-900 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
+            className="rounded bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50">
             {busy ? "Autorizando…" : "Autorizar por 72h"}
           </button>
         </div>

@@ -56,6 +56,8 @@ type Props = {
   projects: QaListResult<QaProjectRow>;
   runs: QaListResult<QaRunRow>;
   aiEstado?: Record<string, AiEstadoProyecto>;
+  activeByProjectId?: Record<string, { runId: string; status: string }>;
+  erroredByProjectId?: Record<string, { runId: string; failed: number }>;
   anthropicConfigured?: boolean | null;
   credencialesRoRunnerConfigured?: boolean | null;
 };
@@ -64,6 +66,8 @@ export default function QaCenterPanel({
   projects,
   runs,
   aiEstado = {},
+  activeByProjectId = {},
+  erroredByProjectId = {},
   anthropicConfigured = null,
   credencialesRoRunnerConfigured = null,
 }: Props) {
@@ -135,7 +139,7 @@ export default function QaCenterPanel({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-6">
+      <main className="mx-auto w-full max-w-screen-2xl px-6 py-6">
         {migrationPending && <MigrationPendingBanner projects={projects} runs={runs} />}
 
         {projects.data.length === 0 ? (
@@ -145,10 +149,13 @@ export default function QaCenterPanel({
         ) : (
           <QaKanbanBoard
             projects={projects.data}
+            activeByProjectId={activeByProjectId}
+            erroredByProjectId={erroredByProjectId}
             onOpen={(id) => setDetalleId(id)}
             onAutorizar={(id) => setAutorizandoId(id)}
             onEntregar={(id) => setEntregandoId(id)}
             onArchived={reload}
+            onPoll={reload}
           />
         )}
 

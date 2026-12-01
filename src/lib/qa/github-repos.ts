@@ -133,7 +133,11 @@ async function fetchTodosLosRepos(token: string): Promise<GithubRepoLite[]> {
 export type ListarReposInput = { q?: string; page?: number; per_page?: number };
 
 export async function listarReposDeGithub(input: ListarReposInput): Promise<ListarReposOut> {
-  const token = process.env.GITHUB_TOKEN ?? "";
+  // Aceptamos GITHUB_TOKEN (nombre histórico del QA Center) o
+  // GITHUB_REPOS_TOKEN (el que usa el CRM de Proyectos). Así una sola
+  // variable sirve para ambos módulos cuando Coolify tiene cargada
+  // cualquiera de las dos.
+  const token = (process.env.GITHUB_TOKEN ?? process.env.GITHUB_REPOS_TOKEN ?? "").trim();
   if (!token) {
     return {
       ok: false,
@@ -208,7 +212,11 @@ export async function listarReposDeGithub(input: ListarReposInput): Promise<List
  * whitelist estática.
  */
 export async function verificarRepoAutorizado(repoUrl: string): Promise<GithubRepoLite | null> {
-  const token = process.env.GITHUB_TOKEN ?? "";
+  // Aceptamos GITHUB_TOKEN (nombre histórico del QA Center) o
+  // GITHUB_REPOS_TOKEN (el que usa el CRM de Proyectos). Así una sola
+  // variable sirve para ambos módulos cuando Coolify tiene cargada
+  // cualquiera de las dos.
+  const token = (process.env.GITHUB_TOKEN ?? process.env.GITHUB_REPOS_TOKEN ?? "").trim();
   if (!token) return null;
   const match = repoUrl.match(/^https:\/\/github\.com\/([^/]+)\/([^/.]+?)(?:\.git)?\/?$/i);
   if (!match) return null;

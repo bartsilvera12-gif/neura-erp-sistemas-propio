@@ -43,6 +43,13 @@ export type QaProject = {
    * como "erp".
    */
   tipo_proyecto?: QaTipoProyecto;
+  /**
+   * UUID del proyecto en el CRM (`proyectos.id` del schema principal) que
+   * generó esta entrada. Null si fue creado manualmente desde QA Center.
+   * Usado para link bidireccional entre el tablero de Proyectos y el QA
+   * Center (botón "Volver al CRM" / "Abrir en QA Center").
+   */
+  source_project_id?: string | null;
 };
 
 export type QaSuite = {

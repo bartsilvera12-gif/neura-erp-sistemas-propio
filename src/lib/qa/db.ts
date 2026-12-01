@@ -41,6 +41,7 @@ export type QaProjectRow = {
   autorizacion_qa_hasta: string | null;
   permite_lectura_sin_env_assert?: boolean;
   tipo_proyecto: "erp" | "web";
+  source_project_id: string | null;
 };
 
 export type QaRunRow = {
@@ -97,6 +98,7 @@ function projectToRow(p: QaProject): QaProjectRow {
     autorizacion_qa_hasta: p.autorizacion_qa_hasta,
     permite_lectura_sin_env_assert: p.permite_lectura_sin_env_assert === true,
     tipo_proyecto: p.tipo_proyecto ?? "erp",
+    source_project_id: p.source_project_id ?? null,
   };
 }
 

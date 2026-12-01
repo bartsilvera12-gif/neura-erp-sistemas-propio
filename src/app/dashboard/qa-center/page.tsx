@@ -101,11 +101,45 @@ export default async function QaCenterPage() {
     // ignore
   }
 
+  // Mapa project_id → run activo (queued|running). La UI del kanban lo usa
+  // para mandar la card a la columna "Ejecutando" mientras corre el agente.
+  const activeByProjectId: Record<string, { runId: string; status: string }> = {};
+  // Mapa project_id → último run que termino con fallas. La UI lo manda a
+  // la columna "Error" hasta que corra un nuevo sandbox que resulte limpio.
+  const erroredByProjectId: Record<string, { runId: string; failed: number }> = {};
+  // Recorremos runs ya ordenados desc por created_at (así tomamos el mas reciente).
+  for (const r of runs.data ?? []) {
+    if (r.status === "queued" || r.status === "running") {
+      if (!activeByProjectId[r.project_id]) {
+        activeByProjectId[r.project_id] = { runId: r.id, status: r.status };
+      }
+      continue;
+    }
+    // Para los no-activos: solo nos importa el mas reciente de cada proyecto.
+    if (erroredByProjectId[r.project_id] !== undefined) continue;
+    if (activeByProjectId[r.project_id] !== undefined) continue;
+    const fallas = Number((r.totals as { failed?: number } | null)?.failed ?? 0);
+    const esFalla = r.status === "failed" || r.status === "error" || r.status === "aborted" || fallas > 0;
+    if (esFalla) {
+      erroredByProjectId[r.project_id] = { runId: r.id, failed: fallas };
+    } else {
+      // Primer run no-activo es exitoso → marcamos para que no se considere
+      // como error (dejamos una entrada "sentinel" fuera del mapa real).
+      erroredByProjectId[r.project_id] = undefined as unknown as { runId: string; failed: number };
+    }
+  }
+  // Limpiar sentinels (proyectos cuyo último run fue exitoso).
+  for (const k of Object.keys(erroredByProjectId)) {
+    if (!erroredByProjectId[k]) delete erroredByProjectId[k];
+  }
+
   return (
     <QaCenterPanel
       projects={projects}
       runs={runs}
       aiEstado={aiEstado}
+      activeByProjectId={activeByProjectId}
+      erroredByProjectId={erroredByProjectId}
       anthropicConfigured={null}
       credencialesRoRunnerConfigured={null}
     />

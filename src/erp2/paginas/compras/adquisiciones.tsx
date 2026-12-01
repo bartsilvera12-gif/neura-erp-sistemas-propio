@@ -19,6 +19,9 @@ import { DetalleOrden } from "./ordenes";
 type Tab = "compras" | "ordenes";
 
 const gs = (v: number | string) => `Gs. ${Math.round(Number(v) || 0).toLocaleString("es-PY")}`;
+const usd = (v: number | string) => `US$ ${(Number(v) || 0).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Total en la moneda de la OC (US$ si es USD, si no Gs). */
+const montoOC = (o: { total: number | string; moneda?: string }) => (o.moneda === "USD" ? usd(o.total) : gs(o.total));
 const num = (v: number | string | null | undefined) => Number(v || 0).toLocaleString("es-PY", { maximumFractionDigits: 3 });
 const fechaCorta = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("es-PY", { timeZone: TZ_PY, day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
@@ -166,7 +169,7 @@ function OrdenesTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
                   </td>
                   <td className="px-3 py-3 font-semibold text-slate-800">{o.proveedor_nombre}</td>
                   <td className="px-3 py-3 text-center tabular-nums text-slate-600">{o.cantidad_items ?? o.items?.length ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? gs(o.total) : "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? montoOC(o) : "—"}</td>
                   <td className="px-3 py-3"><Pill e={o.estado} /></td>
                   <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
                     <button onClick={() => onVer(o.id)} className="text-[var(--brand)] hover:underline">Ver</button>
@@ -252,7 +255,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(o.fecha)}</td>
                   <td className="px-3 py-3 font-semibold text-slate-800">{o.proveedor_nombre}</td>
                   <td className="px-3 py-3 text-center tabular-nums text-slate-600">{o.cantidad_items ?? o.items?.length ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? gs(o.total) : "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? montoOC(o) : "—"}</td>
                   <td className="px-3 py-3"><Pill e={o.estado} /></td>
                   <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
                     <button onClick={() => onVer(o.id)} className="text-[var(--brand)] hover:underline">Revisar</button>

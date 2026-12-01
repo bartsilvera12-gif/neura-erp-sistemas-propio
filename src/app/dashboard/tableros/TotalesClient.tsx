@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Blocks, Globe, Layers, Search, Server } from "lucide-react";
+import { Blocks, Filter, Globe, Layers, Search, Server, X } from "lucide-react";
 import type { ComponentType } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -24,6 +24,12 @@ const TIPO: Record<string, { icon: ComponentType<{ className?: string }>; label:
 };
 
 const fmt = (n: number) => n.toLocaleString("es-PY");
+type Grupo = "entregados" | "en_curso" | "pausados";
+const GRUPO_LABEL: Record<Grupo, string> = { entregados: "Entregados", en_curso: "En curso", pausados: "Pausados" };
+/** Misma regla que los números de las tarjetas: entregado = "publicado", pausado = "pausado", el resto en curso. */
+const grupoDe = (codigo: string | null): Grupo => (codigo === "publicado" ? "entregados" : codigo === "pausado" ? "pausados" : "en_curso");
+/** Filtro elegido tocando un número de una tarjeta o un estado de la lista. */
+type FiltroSel = { tipo: string | null; grupo?: Grupo; estado?: { codigo: string | null; nombre: string } };
 const fecha = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -31,12 +37,26 @@ export default function TotalesClient() {
   const [d, setD] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<FiltroSel | null>(null);
   const filtrados = useMemo(() => {
     const q = sinTildes(busca.trim());
     if (!d) return [];
-    if (!q) return d.proyectos;
-    return d.proyectos.filter((p) => sinTildes([p.titulo, p.cliente, p.tecnico, p.estado].filter(Boolean).join(" ")).includes(q));
-  }, [d, busca]);
+    return d.proyectos.filter((p) => {
+      if (filtro?.grupo && grupoDe(p.estado_codigo) !== filtro.grupo) return false;
+      if (filtro?.estado && p.estado_codigo !== filtro.estado.codigo) return false;
+      if (q && !sinTildes([p.titulo, p.cliente, p.tecnico, p.estado].filter(Boolean).join(" ")).includes(q)) return false;
+      return true;
+    });
+  }, [d, busca, filtro]);
+
+  /** Elige el filtro y baja a la lista (la del tipo, o la primera si es para todos). */
+  function elegir(f: FiltroSel) {
+    setFiltro(f);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(f.tipo ? `lista-${f.tipo}` : "listas-totales");
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   useEffect(() => {
     let vivo = true;
@@ -64,7 +84,16 @@ export default function TotalesClient() {
           const cfg = (t.codigo && TIPO[t.codigo]) || { icon: Layers, label: t.nombre, fondo: "bg-slate-100", texto: "text-slate-600" };
           const Icon = cfg.icon;
           return (
-            <a key={t.tipo_id} href={`#lista-${t.tipo_id}`} className="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <div
+              key={t.tipo_id}
+              role="button"
+              tabIndex={0}
+              onClick={() => elegir({ tipo: t.tipo_id })}
+              onKeyDown={(e) => { if (e.key === "Enter") elegir({ tipo: t.tipo_id }); }}
+              className={`block cursor-pointer rounded-2xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                filtro?.tipo === t.tipo_id ? "border-[#4FAEB2] ring-2 ring-[#4FAEB2]/20" : "border-slate-200"
+              }`}
+            >
               <div className="flex items-center gap-2.5">
                 <span className={`flex h-9 w-9 items-center justify-center rounded-full ${cfg.fondo} ${cfg.texto}`}>
                   <Icon className="h-4 w-4" />
@@ -73,17 +102,29 @@ export default function TotalesClient() {
               </div>
               <p className="mt-3 text-4xl font-bold tabular-nums text-slate-900">{fmt(t.total)}</p>
               <p className="mt-1 text-[12px] text-slate-500">
-                <span className="text-emerald-600">{fmt(t.entregados)} entregados</span>
-                <span className="mx-1.5 text-slate-300">·</span>
-                <span className="text-sky-600">{fmt(t.en_curso)} en curso</span>
-                {t.pausados ? (
-                  <>
-                    <span className="mx-1.5 text-slate-300">·</span>
-                    <span className="text-amber-600">{fmt(t.pausados)} pausados</span>
-                  </>
-                ) : null}
+                {(
+                  [
+                    ["entregados", t.entregados, "text-emerald-600"],
+                    ["en_curso", t.en_curso, "text-sky-600"],
+                    ["pausados", t.pausados, "text-amber-600"],
+                  ] as [Grupo, number, string][]
+                )
+                  .filter(([g, n]) => g !== "pausados" || n > 0)
+                  .map(([g, n, color], i) => (
+                    <span key={g}>
+                      {i > 0 ? <span className="mx-1.5 text-slate-300">·</span> : null}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); elegir({ tipo: t.tipo_id, grupo: g }); }}
+                        className={`rounded ${color} hover:underline ${filtro?.tipo === t.tipo_id && filtro.grupo === g ? "font-semibold underline" : ""}`}
+                        title={`Ver ${GRUPO_LABEL[g].toLowerCase()} de ${cfg.label}`}
+                      >
+                        {fmt(n)} {GRUPO_LABEL[g].toLowerCase()}
+                      </button>
+                    </span>
+                  ))}
               </p>
-            </a>
+            </div>
           );
         })}
         <div className="rounded-2xl border border-[#4FAEB2]/30 bg-[#4FAEB2]/5 p-5 shadow-sm">
@@ -99,7 +140,8 @@ export default function TotalesClient() {
       </div>
 
       {/* Las tres listas: cada proyecto con su cliente, estado, técnico y fechas. */}
-      <div className="relative max-w-md">
+      <div id="listas-totales" className="flex scroll-mt-4 flex-wrap items-center gap-2">
+      <div className="relative w-full max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           value={busca}
@@ -108,9 +150,24 @@ export default function TotalesClient() {
           className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/20"
         />
       </div>
+      {filtro && (filtro.grupo || filtro.estado || filtro.tipo) ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#4FAEB2]/40 bg-[#4FAEB2]/10 py-1 pl-3 pr-1.5 text-[12px] font-medium text-[#2F6E71]">
+          <Filter className="h-3.5 w-3.5" />
+          {[
+            filtro.tipo ? (() => { const t = d.tipos.find((x) => x.tipo_id === filtro.tipo); return t ? ((t.codigo && TIPO[t.codigo]?.label) || t.nombre) : null; })() : null,
+            filtro.grupo ? GRUPO_LABEL[filtro.grupo] : null,
+            filtro.estado ? filtro.estado.nombre : null,
+          ].filter(Boolean).join(" · ")}
+          <button type="button" onClick={() => setFiltro(null)} aria-label="Quitar filtro" className="rounded-full p-0.5 hover:bg-[#4FAEB2]/20">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      ) : null}
+      </div>
       {d.tipos.map((t) => {
         const cfg = (t.codigo && TIPO[t.codigo]) || { icon: Layers, label: t.nombre, fondo: "bg-slate-100", texto: "text-slate-600" };
         const Icon = cfg.icon;
+        if (filtro?.tipo && filtro.tipo !== t.tipo_id) return null;
         const filas = filtrados.filter((p) => p.tipo_id === t.tipo_id);
         return (
           <section key={t.tipo_id} id={`lista-${t.tipo_id}`} className="scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -147,12 +204,17 @@ export default function TotalesClient() {
                         <td className="px-3 py-2 text-slate-600">{p.cliente ?? "—"}</td>
                         <td className="px-3 py-2">
                           {p.estado ? (
-                            <span
-                              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11.5px] text-slate-700"
+                            <button
+                              type="button"
+                              onClick={() => elegir({ tipo: filtro?.tipo ?? null, estado: { codigo: p.estado_codigo, nombre: p.estado ?? "" } })}
+                              title={`Ver solo "${p.estado}"`}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] text-slate-700 transition hover:border-slate-400 ${
+                                filtro?.estado?.codigo === p.estado_codigo ? "border-[#4FAEB2] bg-[#4FAEB2]/10" : "border-slate-200 bg-white"
+                              }`}
                             >
                               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.estado_color || "#94a3b8" }} />
                               {p.estado}
-                            </span>
+                            </button>
                           ) : "—"}
                         </td>
                         <td className="px-3 py-2 text-slate-600">{p.tecnico ?? "—"}</td>

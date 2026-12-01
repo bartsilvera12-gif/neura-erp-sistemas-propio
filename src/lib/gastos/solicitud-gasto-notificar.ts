@@ -93,7 +93,7 @@ export async function notificarSolicitudGasto(
       titulo: "Nueva solicitud de gasto",
       cuerpo: `${partes.join(" · ")}${recordatorio} — por aprobar.`,
       actor_id: actorId,
-      metadata: { gasto_id: g.gastoId, bandeja: "solicitudes", link: "/gastos" },
+      metadata: { gasto_id: g.gastoId, bandeja: "solicitudes", link: "/gastos?tab=solicitudes" },
     }));
     const sb = await getChatServiceClientForEmpresa(empresaId);
     await sb.from("usuario_notificaciones").insert(rows);

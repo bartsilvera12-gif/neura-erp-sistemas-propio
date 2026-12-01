@@ -14,7 +14,7 @@ const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (s?: string | null) => (s ?? "").slice(0, 10) || "—";
 
-export default function SolicitudesGastoTab() {
+export default function SolicitudesGastoTab({ onCountChange }: { onCountChange?: (n: number) => void } = {}) {
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,10 +23,14 @@ export default function SolicitudesGastoTab() {
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
-    try { setGastos(await getGastos()); }
+    try {
+      const all = await getGastos();
+      setGastos(all);
+      onCountChange?.(all.filter((g) => g.estado === "borrador").length);
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Error de red"); }
     finally { setLoading(false); }
-  }, []);
+  }, [onCountChange]);
 
   useEffect(() => { load(); }, [load]);
 

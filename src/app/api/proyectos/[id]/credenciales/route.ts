@@ -3,6 +3,7 @@ import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-cli
 import { errorResponse, successResponse } from "@/lib/api/response";
 import { requireProyectosApiAccess } from "@/lib/proyectos/proyectos-auth";
 import { textoOpcional, type ProyectoCredencialBody } from "@/lib/proyectos/credenciales-shared";
+import { syncQaSiEsPrimera } from "@/lib/qa/sync-desde-credenciales";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireProyectosApiAccess(request);
@@ -86,6 +87,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .eq("id", pid);
 
     const row = Array.isArray(data) ? data[0] : data;
+
+    // Side-effect: si esta credencial resultó ser la primera (la del admin),
+    // auto-vincular / actualizar QA Center. Fail-safe.
+    try {
+      const credId = (row as { id?: string } | null)?.id;
+      const sync = await syncQaSiEsPrimera({
+        empresaId: auth.empresaId,
+        proyectoId: pid,
+        usuarioId: auth.usuarioCatalogId,
+        sb,
+        credencialIdTocada: credId ?? null,
+      });
+      if (!sync.ok) {
+        console.warn("[credenciales POST] sync QA falló:", sync.error);
+      }
+    } catch (err) {
+      console.warn("[credenciales POST] sync QA excepción:", err);
+    }
+
     return NextResponse.json(successResponse(row));
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Error";

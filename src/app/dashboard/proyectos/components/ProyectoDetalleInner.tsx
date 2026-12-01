@@ -24,7 +24,6 @@ import { FechaHoraSelect } from "@/app/dashboard/proyectos/components/FechaHoraS
 import { HistorialLinea } from "@/app/dashboard/proyectos/components/HistorialLinea";
 import ProyectoQATab from "@/app/dashboard/proyectos/components/ProyectoQATab";
 import ProyectoCredencialesTab from "@/app/dashboard/proyectos/components/ProyectoCredencialesTab";
-import PreparacionQaCenter from "@/app/dashboard/proyectos/components/qa/PreparacionQaCenter";
 import AccesoSistemaPanel from "@/components/proyectos/AccesoSistemaControl";
 import { RubroWebSelect } from "@/app/dashboard/proyectos/components/RubroWebSelect";
 import {
@@ -4605,10 +4604,7 @@ export default function ProyectoDetalleInner({
         })() : null}
 
         {tab === "credenciales" ? (
-          <div className="space-y-4">
-            <PreparacionQaCenter projectId={projectId} projectName={String(data?.proyecto?.titulo ?? "Proyecto")} />
-            <ProyectoCredencialesTab projectId={projectId} />
-          </div>
+          <ProyectoCredencialesTab projectId={projectId} />
         ) : null}
         {tab === "acceso" ? <AccesoSistemaPanel proyectoId={projectId} /> : null}
 

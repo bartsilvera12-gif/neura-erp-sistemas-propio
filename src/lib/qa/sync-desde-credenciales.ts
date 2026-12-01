@@ -1,0 +1,142 @@
+/**
+ * NEURA QA CENTER — auto-vinculación desde las credenciales del proyecto CRM.
+ *
+ * Reemplaza al form "Preparación QA Center" por un comportamiento automático:
+ * la PRIMERA credencial del proyecto (la del administrador, por sort_order /
+ * created_at) es la fuente de verdad. Al guardarla/editarla, QA Center queda
+ * vinculado/actualizado solo, sin pedir datos extra.
+ *
+ * Reglas:
+ *  - Sólo dispara cuando la credencial recién tocada ES la primera.
+ *  - Requiere: url, usuario (email), password, repositorio. Si falta alguno,
+ *    no hace nada (no es error).
+ *  - Infiere tipo (erp/web) a partir del código del tipo del proyecto CRM.
+ *  - Fail-safe: cualquier error se loguea pero NO revierte el guardado.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { vincularQaDesdeCrm } from "./vincular-desde-crm";
+
+type Sb = SupabaseClient;
+
+export type SyncDesdeCredencialesInput = {
+  empresaId: string;
+  proyectoId: string;
+  usuarioId: string;
+  sb: Sb;
+};
+
+export type SyncDesdeCredencialesResult =
+  | { ok: true; vinculado: true; created: boolean; qaProjectId: string }
+  | { ok: true; vinculado: false; reason: string }
+  | { ok: false; error: string };
+
+function inferirTipoProyecto(codigo: string | null | undefined, nombre: string | null | undefined): "erp" | "web" {
+  const s = `${codigo ?? ""} ${nombre ?? ""}`.toLowerCase();
+  // Palabras que apuntan a Web (SPA/landing/admin panel de marketing).
+  if (/\b(web|landing|site|sitio|wp|wordpress|spa)\b/.test(s)) return "web";
+  // ERP/SaaS/sistema → erp (incluye el valor típico "SaaS / ERP").
+  if (/\b(erp|saas|sistema|backoffice|crm)\b/.test(s)) return "erp";
+  // Default conservador: erp (el QA de ERP es el modo más común en Neura).
+  return "erp";
+}
+
+/**
+ * Chequea si existe la primera credencial del proyecto y, si tiene los 4
+ * datos (url, usuario, password, repositorio), dispara la vinculación a QA
+ * Center. No lanza.
+ */
+export async function syncQaDesdePrimeraCredencial(
+  input: SyncDesdeCredencialesInput
+): Promise<SyncDesdeCredencialesResult> {
+  try {
+    const { sb, empresaId, proyectoId, usuarioId } = input;
+
+    // 1) Primera credencial del proyecto.
+    const { data: credRows, error: credErr } = await sb
+      .from("proyecto_credenciales")
+      .select("id, url, usuario, password, repositorio")
+      .eq("empresa_id", empresaId)
+      .eq("proyecto_id", proyectoId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (credErr) return { ok: false, error: `credenciales: ${credErr.message}` };
+    const primera = (credRows ?? [])[0] as
+      | { id: string; url: string | null; usuario: string | null; password: string | null; repositorio: string | null }
+      | undefined;
+    if (!primera) return { ok: true, vinculado: false, reason: "sin_credenciales" };
+
+    const url = (primera.url ?? "").trim();
+    const usuario = (primera.usuario ?? "").trim();
+    const password = primera.password ?? "";
+    const repositorio = (primera.repositorio ?? "").trim();
+    if (!url || !usuario || !password || !repositorio) {
+      return { ok: true, vinculado: false, reason: "datos_incompletos" };
+    }
+
+    // 2) Proyecto CRM: título + tipo (para name y tipo_proyecto).
+    const { data: pr, error: prErr } = await sb
+      .from("proyectos")
+      .select("id, titulo, tipo_id, proyecto_tipo:tipo_id (codigo, nombre)")
+      .eq("empresa_id", empresaId)
+      .eq("id", proyectoId)
+      .maybeSingle();
+    if (prErr) return { ok: false, error: `proyecto: ${prErr.message}` };
+    if (!pr) return { ok: true, vinculado: false, reason: "proyecto_no_encontrado" };
+
+    const proyecto = pr as {
+      titulo: string | null;
+      proyecto_tipo?: { codigo?: string | null; nombre?: string | null } | null;
+    };
+    const name = (proyecto.titulo ?? "").trim() || "Proyecto desde CRM";
+    const tipo = inferirTipoProyecto(proyecto.proyecto_tipo?.codigo, proyecto.proyecto_tipo?.nombre);
+
+    // 3) Vincular (idempotente).
+    const r = await vincularQaDesdeCrm({
+      source_project_id: proyectoId,
+      name,
+      repo_url: repositorio,
+      target_base_url: url,
+      tipo_proyecto: tipo,
+      credenciales: { email: usuario, password },
+      usuario_id: usuarioId,
+    });
+    if (!r.ok) return { ok: false, error: `${r.code}:${r.field ?? ""}:${r.error}` };
+
+    return { ok: true, vinculado: true, created: r.created, qaProjectId: r.project.id };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Variante que primero comprueba si `credencialIdTocada` es la primera.
+ * Útil para los endpoints de credenciales: sólo re-sincroniza si el cambio
+ * afectó a la credencial del administrador.
+ */
+export async function syncQaSiEsPrimera(
+  input: SyncDesdeCredencialesInput & { credencialIdTocada?: string | null }
+): Promise<SyncDesdeCredencialesResult> {
+  try {
+    const { sb, empresaId, proyectoId, credencialIdTocada } = input;
+    if (credencialIdTocada) {
+      const { data: top } = await sb
+        .from("proyecto_credenciales")
+        .select("id")
+        .eq("empresa_id", empresaId)
+        .eq("proyecto_id", proyectoId)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      const topId = (top as { id?: string } | null)?.id;
+      if (topId && topId !== credencialIdTocada) {
+        return { ok: true, vinculado: false, reason: "no_es_primera" };
+      }
+    }
+    return await syncQaDesdePrimeraCredencial(input);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}

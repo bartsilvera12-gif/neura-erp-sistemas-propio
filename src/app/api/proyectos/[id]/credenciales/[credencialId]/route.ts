@@ -3,6 +3,7 @@ import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-cli
 import { errorResponse, successResponse } from "@/lib/api/response";
 import { requireProyectosApiAccess } from "@/lib/proyectos/proyectos-auth";
 import { textoOpcional, type ProyectoCredencialBody } from "@/lib/proyectos/credenciales-shared";
+import { syncQaSiEsPrimera } from "@/lib/qa/sync-desde-credenciales";
 
 export async function PATCH(
   request: Request,
@@ -60,6 +61,23 @@ export async function PATCH(
       .update({ last_activity_at: new Date().toISOString(), updated_by: auth.usuarioCatalogId })
       .eq("empresa_id", auth.empresaId)
       .eq("id", pid);
+
+    // Side-effect: si la credencial editada es la primera, re-sincroniza
+    // QA Center con los datos actualizados. Fail-safe.
+    try {
+      const sync = await syncQaSiEsPrimera({
+        empresaId: auth.empresaId,
+        proyectoId: pid,
+        usuarioId: auth.usuarioCatalogId,
+        sb,
+        credencialIdTocada: cid,
+      });
+      if (!sync.ok) {
+        console.warn("[credenciales PATCH] sync QA falló:", sync.error);
+      }
+    } catch (err) {
+      console.warn("[credenciales PATCH] sync QA excepción:", err);
+    }
 
     return NextResponse.json(successResponse(row));
   } catch (e) {

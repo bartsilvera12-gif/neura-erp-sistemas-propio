@@ -27,9 +27,11 @@ const TH = "whitespace-nowrap px-3 py-3 text-left text-[11px] font-bold uppercas
 const THEAD = "border-b-2 border-[var(--brand)]/15 bg-[var(--brand)]/5";
 const CARD = "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm";
 const BTN_TEAL = "inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white transition hover:brightness-95";
-const Pill = ({ e }: { e: OrdenCompra["estado"] }) => (
-  <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${ESTADO_OC[e].clase}`}>{ESTADO_OC[e].texto}</span>
-);
+const estadoInfo = (e: string) => ESTADO_OC[e as OrdenCompra["estado"]] ?? { texto: e || "—", clase: "bg-slate-100 text-slate-500" };
+const Pill = ({ e }: { e: string }) => {
+  const info = estadoInfo(e);
+  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${info.clase}`}>{info.texto}</span>;
+};
 
 /* ════════════════ Shell (pestañas) ════════════════ */
 export default function AdquisicionesShell({ tabInicial = "compras" }: { tabInicial?: Tab }) {

@@ -32,6 +32,8 @@ const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-PY", { timeZ
 const fechaDia = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-PY", { day: "2-digit", month: "short", year: "numeric" });
 const TH = "whitespace-nowrap px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[var(--brand)]";
 const hoy = () => new Date().toLocaleDateString("sv-SE", { timeZone: TZ_PY });
+// Fallback para OC con un estado fuera del set erp2 (p. ej. heredado del otro stack): no romper.
+const estadoInfo = (e: string) => ESTADO_OC[e as keyof typeof ESTADO_OC] ?? { texto: e || "—", clase: "bg-slate-100 text-slate-500" };
 
 export default function OrdenesPage() {
   const [rows, setRows] = useState<OrdenCompra[]>([]);
@@ -104,7 +106,7 @@ export default function OrdenesPage() {
         return <span className={atrasada ? "font-semibold text-rose-600" : "text-slate-600"}>{o.fecha_entrega ? fechaDia(o.fecha_entrega) : "—"}{atrasada ? " · atrasada" : ""}</span>;
       },
     },
-    { key: "estado", titulo: "Estado", movil: "chip", celda: (o) => <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${ESTADO_OC[o.estado].clase}`}>{ESTADO_OC[o.estado].texto}</span> },
+    { key: "estado", titulo: "Estado", movil: "chip", celda: (o) => <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${estadoInfo(o.estado).clase}`}>{estadoInfo(o.estado).texto}</span> },
     {
       key: "total", titulo: "Total estimado", movil: "valor", claseTh: "pr-5 text-right",
       claseTd: "whitespace-nowrap pr-5 text-right font-bold tabular-nums text-slate-900",
@@ -239,7 +241,7 @@ export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: str
   return (
     <Drawer
       titulo={o ? `Orden ${o.numero_oc}` : "Orden de compra"}
-      subtitulo={o ? `${o.proveedor_nombre} · ${ESTADO_OC[o.estado].texto}` : undefined}
+      subtitulo={o ? `${o.proveedor_nombre} · ${estadoInfo(o.estado).texto}` : undefined}
       onClose={onClose}
       footer={o && !editando ? (
         cancelando ? (
@@ -284,7 +286,7 @@ export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: str
           <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${ESTADO_OC[o.estado].clase}`}>{ESTADO_OC[o.estado].texto}</span>
+                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoInfo(o.estado).clase}`}>{estadoInfo(o.estado).texto}</span>
                 <p className="mt-2 text-sm text-slate-600">
                   Llegaron <b className="font-semibold text-slate-900 tabular-nums">{num(avance.recibido)}</b> de <b className="font-semibold text-slate-900 tabular-nums">{num(avance.pedido)}</b> unidades
                 </p>

@@ -416,6 +416,9 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
   const [entrega, setEntrega] = useState(o.fecha_entrega ?? "");
   const [tipoPago, setTipoPago] = useState<"contado" | "credito">(o.tipo_pago);
   const [plazo, setPlazo] = useState(o.plazo_dias ? String(o.plazo_dias) : "30");
+  const [cuotas, setCuotas] = useState(o.cuotas ? String(o.cuotas) : "1");
+  const [cambio, setCambio] = useState<number>(Number(o.tipo_cambio) || 0);
+  const [cotiBusy, setCotiBusy] = useState(false);
   const [observacion, setObservacion] = useState(o.observacion ?? "");
   const [lineas, setLineas] = useState<L[]>(
     (o.items ?? []).map((i) => ({
@@ -434,9 +437,21 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
   const quitar = (key: string) => setLineas((ls) => ls.filter((l) => l.key !== key));
   const setCant = (key: string, v: string) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, cantidad: v.replace(/[^\d.,]/g, "") } : l)));
   const setCosto = (key: string, v: number) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, costo: v } : l)));
+  async function traerCotizacion() {
+    setCotiBusy(true);
+    try {
+      const d = await apiFetch<{ compra: number; venta: number }>("/api/cotizacion-dolar");
+      if (d?.venta > 0) setCambio(d.venta);
+    } catch { /* se carga a mano */ } finally { setCotiBusy(false); }
+  }
 
+  const esUSD = o.moneda === "USD";
+  const mon = (v: number) => (esUSD ? `US$ ${(Number(v) || 0).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : gs(v));
   const total = lineas.reduce((t, l) => t + (Number(l.cantidad.replace(",", ".")) || 0) * (Number(l.costo) || 0), 0);
-  const faltan = !proveedorId || lineas.length === 0 || lineas.some((l) => !(Number(l.cantidad.replace(",", ".")) > 0));
+  const totalGs = esUSD ? total * (Number(cambio) || 0) : total;
+  const faltan = !proveedorId || lineas.length === 0
+    || lineas.some((l) => !(Number(l.cantidad.replace(",", ".")) > 0))
+    || (esUSD && !(Number(cambio) > 0));
 
   async function persistir() {
     await apiFetch(`/api/ordenes-compra/${o.id}`, {
@@ -446,9 +461,9 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
         fecha_entrega: entrega || null,
         tipo_pago: tipoPago,
         plazo_dias: tipoPago === "credito" ? Number(plazo) || null : null,
-        cuotas: o.cuotas ?? null,
+        cuotas: tipoPago === "credito" ? Number(cuotas) || null : null,
         moneda: o.moneda,
-        tipo_cambio: o.moneda === "USD" ? o.tipo_cambio : null,
+        tipo_cambio: esUSD ? cambio : null,
         observacion: observacion.trim() || null,
         idempotency_key: null,
         items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: Number(l.cantidad.replace(",", ".")), costo_unitario: l.costo || 0 })),
@@ -488,15 +503,37 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
           <Segmentado valor={tipoPago} onChange={(v) => setTipoPago(v as "contado" | "credito")} opciones={[["contado", "Contado"], ["credito", "Crédito"]]} />
         </div>
         {tipoPago === "credito" ? (
-          <div>
-            <label className={ET}>Plazo (días)</label>
-            <input inputMode="numeric" value={plazo} onChange={(e) => setPlazo(e.target.value.replace(/\D/g, "").slice(0, 4))} className={`${INPUT} text-right tabular-nums`} />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className={ET}>Plazo (días)</label>
+              <input inputMode="numeric" value={plazo} onChange={(e) => setPlazo(e.target.value.replace(/\D/g, "").slice(0, 4))} className={`${INPUT} text-right tabular-nums`} />
+            </div>
+            <div>
+              <label className={ET}>Cuotas</label>
+              <input inputMode="numeric" value={cuotas} onChange={(e) => setCuotas(e.target.value.replace(/\D/g, "").slice(0, 3))} className={`${INPUT} text-right tabular-nums`} />
+            </div>
           </div>
         ) : null}
         <div className="sm:col-span-2">
           <SelectorFecha block etiqueta="Entrega esperada" value={entrega} onChange={setEntrega} />
         </div>
       </div>
+
+      {esUSD ? (
+        <div className="rounded-xl border border-[var(--brand)]/20 bg-[var(--brand-50)]/60 p-3">
+          <div className="flex items-end justify-between gap-2">
+            <div className="flex-1">
+              <label className={ET}>Cotización US$ → Gs *</label>
+              <MontoInput value={cambio} onChange={setCambio} decimals={false} placeholder="7.300" className={`${INPUT} text-right tabular-nums`} />
+            </div>
+            <button type="button" onClick={traerCotizacion} disabled={cotiBusy}
+              className="mb-0.5 inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[var(--brand)] hover:bg-slate-50 disabled:opacity-50">
+              {cotiBusy ? "…" : "Cambios Chaco (hoy)"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">Los costos de esta orden están en <b>US$</b>. La conversión a guaraníes usa esta cotización.</p>
+        </div>
+      ) : null}
 
       <div>
         <label className={ET}>Productos</label>
@@ -515,8 +552,8 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
                   <input inputMode="decimal" value={l.cantidad} onChange={(e) => setCant(l.key, e.target.value)} className={`${INPUT} py-2 text-center tabular-nums`} />
                 </div>
                 <div>
-                  <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Costo unit.</span>
-                  <MontoInput value={l.costo} onChange={(v) => setCosto(l.key, v)} decimals={o.moneda === "USD"} placeholder="0" className={`${INPUT} py-2 text-right tabular-nums`} />
+                  <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Costo unit. {esUSD ? "(US$)" : "(Gs)"}</span>
+                  <MontoInput value={l.costo} onChange={(v) => setCosto(l.key, v)} decimals={esUSD} placeholder="0" className={`${INPUT} py-2 text-right tabular-nums`} />
                 </div>
               </div>
             </li>
@@ -530,7 +567,10 @@ function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRe
       </div>
 
       <div className="sticky bottom-0 -mx-5 space-y-2 border-t border-slate-100 bg-white px-5 py-3">
-        <div className="text-right text-xs text-slate-500">Total estimado: <b className="tabular-nums text-slate-800">{gs(total)}</b></div>
+        <div className="text-right text-xs text-slate-500">
+          Total estimado: <b className="tabular-nums text-slate-800">{mon(total)}</b>
+          {esUSD ? <span className="ml-1 text-slate-400">≈ {gs(totalGs)}</span> : null}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={onRechazar} disabled={busy}
             className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40">

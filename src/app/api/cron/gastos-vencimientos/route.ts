@@ -43,11 +43,17 @@ async function handle(req: NextRequest) {
   try { empresaIds = await resolverEmpresaIds(); }
   catch (e) { return NextResponse.json({ ok: false, error: `No se pudieron resolver empresas: ${e instanceof Error ? e.message : e}` }, { status: 500 }); }
 
+  // Gastos 2.0 vive en el schema de la app (neura). Otras empresas del catálogo
+  // resuelven a schemas con una tabla `gastos` vieja (sin `estado`): se omiten.
+  const appSchemaRaw = (process.env.APP_DB_SCHEMA ?? "neura").trim();
+  const appSchema = /^[a-z0-9_]+$/.test(appSchemaRaw) ? appSchemaRaw : "neura";
+
   let avisados = 0;
   const detalle: Array<{ empresa_id: string; avisos: number; error?: string }> = [];
   for (const empresaId of empresaIds) {
     try {
       const schema = await fetchDataSchemaForEmpresaId(empresaId);
+      if (schema !== appSchema) continue; // solo el schema de la app
       const rows = await marcarYListarVencimientos(schema, empresaId, dryRun);
       if (!dryRun) {
         for (const g of rows) {

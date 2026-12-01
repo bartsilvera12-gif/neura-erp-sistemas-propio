@@ -491,6 +491,38 @@ export async function updateBorrador(
   }
 }
 
+/** Crea un documento en BORRADOR (solicitud de gasto): sin número, sin asiento, sin confirmar. */
+export async function crearBorrador(schemaRaw: string, empresaId: string, h: GastoHeaderInput): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  validateItems(h.items);
+  await assertCuentasValidas(schema, empresaId, h.items.map((i) => i.cuenta_contable_id ?? "").filter(Boolean));
+  const { computed, totals } = sumTotals(h.items);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const tI = quoteSchemaTable(schema, "gasto_items");
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const a = headerAssignments(h, totals);
+    const fechaFallback = h.fecha_comprobante ?? h.fecha_contable ?? null;
+    const cols = [...a.cols, "estado", "tipo", "fecha"];
+    const vals = [...a.vals, "borrador", "variable", fechaFallback];
+    const ph = vals.map((_, i) => `$${i + 2}`);
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO ${tG} (empresa_id, ${cols.join(", ")}) VALUES ($1::uuid, ${ph.join(", ")}) RETURNING id`,
+      [empresaId, ...vals]
+    );
+    const gastoId = rows[0].id;
+    await insertItems(client, tI, empresaId, gastoId, computed);
+    await client.query("COMMIT");
+    return (await getGasto(schema, empresaId, gastoId))!.header;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => null);
+    throw e instanceof ContabilidadError ? new GastoError(e.message, e.status) : e;
+  } finally {
+    client.release();
+  }
+}
+
 export async function deleteBorrador(schemaRaw: string, empresaId: string, id: string): Promise<void> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");

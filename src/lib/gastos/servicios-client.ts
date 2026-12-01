@@ -79,7 +79,11 @@ export const getGastoDetalle = (id: string) => call<GastoDetalle>(`/api/gastos/$
 export const confirmarNuevo = (h: GastoHeaderForm, idempotencyKey: string) =>
   call<GastoResult>(`/api/gastos`, jsonInit("POST", { ...h, idempotency_key: idempotencyKey }));
 
-/** Guarda + confirma un documento existente (borrador o histórico → confirmado). */
+/** Guarda una SOLICITUD de gasto (borrador, sin confirmar ni número). */
+export const guardarSolicitud = (h: GastoHeaderForm) =>
+  call<GastoResult>(`/api/gastos`, jsonInit("POST", { ...h, borrador: true }));
+
+/** Guarda + confirma un documento existente (borrador o histórico → confirmado) = Aprobar la solicitud. */
 export const confirmarExistente = (id: string, h: GastoHeaderForm) =>
   call<GastoResult>(`/api/gastos/${id}/confirmar`, jsonInit("POST", h));
 

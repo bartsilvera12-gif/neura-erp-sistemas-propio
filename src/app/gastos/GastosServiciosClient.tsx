@@ -7,7 +7,7 @@ import { getProveedores } from "@/lib/proveedores/storage";
 import type { Proveedor } from "@/lib/proveedores/types";
 import MontoInput from "@/components/ui/MontoInput";
 import {
-  confirmarNuevo, confirmarExistente, eliminarBorrador, anularGasto, getGastoDetalle,
+  confirmarNuevo, confirmarExistente, guardarSolicitud, eliminarBorrador, anularGasto, getGastoDetalle,
   type GastoHeaderForm, type GastoItemForm, type IvaTipo, type GastoEstado,
 } from "@/lib/gastos/servicios-client";
 import { FechaSelect } from "@/components/ui/FechaSelect";
@@ -65,7 +65,7 @@ function today(): string {
 
 type Mode = "nuevo" | "editar" | "completar";
 
-export default function GastosServiciosClient() {
+export default function GastosServiciosClient({ ocultarBorradores = false }: { ocultarBorradores?: boolean } = {}) {
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +102,7 @@ export default function GastosServiciosClient() {
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return gastos.filter((g) => {
+      if (ocultarBorradores && g.estado === "borrador") return false;
       if (filtroEstado && (g.estado ?? "") !== filtroEstado) return false;
       const fechaG = (g.fecha_comprobante ?? g.fecha ?? "").slice(0, 10);
       if (desde && fechaG && fechaG < desde) return false;
@@ -114,7 +115,7 @@ export default function GastosServiciosClient() {
         (g.numero_comprobante ?? "").toLowerCase().includes(q)
       );
     });
-  }, [gastos, filtroEstado, busqueda, desde, hasta]);
+  }, [gastos, filtroEstado, busqueda, desde, hasta, ocultarBorradores]);
 
   const resumen = useMemo(() => {
     const by = (e: GastoEstado) => gastos.filter((g) => g.estado === e).length;
@@ -162,8 +163,8 @@ export default function GastosServiciosClient() {
       </div>
 
       {/* Resumen (tarjetas clickeables) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {KPIS.map((k) => {
+      <div className={`grid grid-cols-2 gap-3 ${ocultarBorradores ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
+        {(ocultarBorradores ? KPIS.filter((k) => k.key !== "borrador") : KPIS).map((k) => {
           const activa = filtroEstado === k.estado;
           const v = resumen[k.key];
           return (
@@ -201,7 +202,7 @@ export default function GastosServiciosClient() {
         )}
         <NativeSelect value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} className="min-w-[10rem]">
           <option value="">Todos los estados</option>
-          <option value="borrador">Borradores</option>
+          {!ocultarBorradores && <option value="borrador">Borradores</option>}
           <option value="confirmado">Confirmados</option>
           <option value="anulado">Anulados</option>
           <option value="historico">Históricos pendientes</option>
@@ -295,15 +296,18 @@ function emptyItem(): GastoItemForm {
   return { descripcion: "", cuenta_contable_id: null, subtotal: 0, iva_tipo: "10" };
 }
 
-function GastoFormModal({
-  mode, gastoId, cuentas, proveedores, onClose, onSaved,
+export function GastoFormModal({
+  mode, gastoId, cuentas, proveedores, solicitud = false, onClose, onSaved, onRechazar,
 }: {
   mode: Mode;
   gastoId: string | null;
   cuentas: CuentaContableOpcion[];
   proveedores: Proveedor[];
+  /** true = pestaña "Solicitudes de gasto": crea borrador, y al revisar ofrece Aprobar/Rechazar. */
+  solicitud?: boolean;
   onClose: () => void;
   onSaved: () => void;
+  onRechazar?: () => void;
 }) {
   const [form, setForm] = useState<GastoHeaderForm>({
     proveedor_id: null, descripcion: null, tipo_comprobante: "Factura", numero_comprobante: null,
@@ -403,13 +407,25 @@ function GastoFormModal({
     if (busy) return; // evita doble clic
     setBusy(true); setError(null);
     try {
-      const r = mode === "nuevo" ? await confirmarNuevo(form, idemKey) : await confirmarExistente(gastoId!, form);
+      const r = (solicitud && mode === "nuevo") ? await guardarSolicitud(form)
+        : mode === "nuevo" ? await confirmarNuevo(form, idemKey)
+        : await confirmarExistente(gastoId!, form);
       if (!r.ok) { setError(r.error); return; }
       setDoneNumero((r.data.gasto?.numero as string) ?? "");
     } finally { setBusy(false); }
   }
 
-  const titulo = mode === "nuevo" ? "Nuevo gasto o servicio" : mode === "completar" ? "Completar histórico" : "Revisar y confirmar";
+  // Requisitos mínimos para GUARDAR una solicitud (borrador): al menos una línea válida.
+  const canSaveSolicitud = useMemo(
+    () => form.items.length > 0 && form.items.every((it) => it.descripcion.trim() && it.cuenta_contable_id && Number(it.subtotal) > 0),
+    [form.items],
+  );
+
+  const creandoSolicitud = solicitud && mode === "nuevo";
+  const titulo = creandoSolicitud ? "Nueva solicitud de gasto"
+    : solicitud ? "Revisar solicitud de gasto"
+    : mode === "nuevo" ? "Nuevo gasto o servicio"
+    : mode === "completar" ? "Completar histórico" : "Revisar y confirmar";
 
   return (
     <div className="fixed inset-0 z-[120] flex items-start justify-center bg-slate-900/60 px-0 pt-0 backdrop-blur-sm sm:px-4 sm:pt-10" onClick={onClose}>
@@ -437,9 +453,15 @@ function GastoFormModal({
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50">
                 <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
               </div>
-              <p className="text-lg font-semibold text-slate-800">Gasto o servicio confirmado</p>
-              <p className="text-sm text-slate-500">Número generado: <b className="font-mono text-[#3F8E91]">{doneNumero || "—"}</b></p>
-              <p className="text-xs text-slate-400">Ya aparece en el Libro de Compras.</p>
+              <p className="text-lg font-semibold text-slate-800">{creandoSolicitud ? "Solicitud de gasto creada" : "Gasto o servicio confirmado"}</p>
+              {creandoSolicitud ? (
+                <p className="text-sm text-slate-500">Queda pendiente de aprobación.</p>
+              ) : (
+                <>
+                  <p className="text-sm text-slate-500">Número generado: <b className="font-mono text-[#3F8E91]">{doneNumero || "—"}</b></p>
+                  <p className="text-xs text-slate-400">Ya aparece en el Libro de Compras.</p>
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -576,9 +598,28 @@ function GastoFormModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 bg-white p-4">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-white p-4">
           {doneNumero !== null ? (
             <button onClick={onSaved} className="rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105">Cerrar</button>
+          ) : creandoSolicitud ? (
+            <>
+              <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
+              <button onClick={confirmar} disabled={busy || loadingDetalle || !canSaveSolicitud} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                {busy ? "Guardando…" : "Crear solicitud"}
+              </button>
+            </>
+          ) : solicitud ? (
+            <>
+              {onRechazar ? (
+                <button onClick={onRechazar} disabled={busy} className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-40">
+                  Rechazar
+                </button>
+              ) : null}
+              <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
+              <button onClick={confirmar} disabled={busy || loadingDetalle || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                {busy ? "Aprobando…" : "Aprobar"}
+              </button>
+            </>
           ) : (
             <>
               <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>

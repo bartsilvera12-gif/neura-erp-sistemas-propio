@@ -4,7 +4,7 @@ import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema"
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { requireContabilidadApiAccess } from "@/lib/contabilidad/contabilidad-auth";
-import { listGastos, confirmarDirecto, parseGastoHeaderInput, GastoError } from "@/lib/gastos/server/gastos-pg";
+import { listGastos, confirmarDirecto, crearBorrador, parseGastoHeaderInput, GastoError } from "@/lib/gastos/server/gastos-pg";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,6 +38,11 @@ export async function POST(request: NextRequest) {
     const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const input = parseGastoHeaderInput(body);
+    // Solicitud de gasto: guarda como BORRADOR (sin confirmar, sin número ni asiento).
+    if (body.borrador === true) {
+      const header = await crearBorrador(schema, auth.empresaId, input);
+      return NextResponse.json(successResponse({ gasto: header }), { status: 201 });
+    }
     const idemRaw = body.idempotency_key != null ? String(body.idempotency_key).trim() : "";
     const idempotencyKey = UUID_RE.test(idemRaw) ? idemRaw : null;
     const header = await confirmarDirecto(schema, auth.empresaId, {
@@ -49,6 +54,6 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     if (e instanceof GastoError) return NextResponse.json(errorResponse(e.message), { status: e.status });
     console.error("[/api/gastos POST]", e instanceof Error ? e.message : e);
-    return NextResponse.json(errorResponse("No se pudo confirmar el gasto o servicio."), { status: 500 });
+    return NextResponse.json(errorResponse("No se pudo guardar el gasto o servicio."), { status: 500 });
   }
 }

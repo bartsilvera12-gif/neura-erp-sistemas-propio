@@ -7,10 +7,10 @@
  * compras con que se recibió, y permite Recibir mercadería, PDF, Editar y Cancelar.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Ban, Building2, CalendarDays, ChevronRight, ClipboardList, Download, FileText, Loader2, PackageCheck, Pencil, Plus, Save, Search, StickyNote, Trash2, Truck, Wallet, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Ban, Building2, CalendarDays, ChevronRight, CheckCircle2, ClipboardList, FileText, Loader2, PackageCheck, Pencil, Plus, Save, Search, StickyNote, Trash2, Truck, Wallet, X } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
-import { descargarArchivo } from "@/erp2/lib/api/client-blob";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { Select } from "@/erp2/components/Select";
 import { Drawer } from "@/erp2/components/Drawer";
@@ -181,7 +181,7 @@ export default function OrdenesPage() {
   );
 }
 
-export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
+export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: string; editarInicial?: boolean; onClose: () => void; onCambio: () => void }) {
   const [o, setO] = useState<OrdenCompra | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [editando, setEditando] = useState(false);
@@ -193,6 +193,16 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
     apiFetch<OrdenCompra>(`/api/ordenes-compra/${id}`).then(setO).catch((e) => setError((e as Error).message));
   }, [id]);
   useEffect(() => { cargar(); }, [cargar]);
+
+  // "Revisar" abre directo en edición (si la orden todavía es editable).
+  const aplicoEdicion = useRef(false);
+  useEffect(() => {
+    if (o && editarInicial && !aplicoEdicion.current) {
+      aplicoEdicion.current = true;
+      const editable = o.estado === "pendiente" && !(o.items ?? []).some((i) => Number(i.cantidad_recibida) > 0);
+      if (editable) setEditando(true);
+    }
+  }, [o, editarInicial]);
 
   async function cancelar() {
     setBusy(true);
@@ -236,18 +246,20 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
           <>
             <button onClick={() => setCancelando(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 max-sm:flex-1">Volver</button>
             <button onClick={cancelar} disabled={busy || !motivo.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-40 max-sm:flex-[2] max-sm:px-3">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />} {o.estado === "recibida_parcial" ? "Confirmar cierre" : "Confirmar cancelación"}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />} {o.estado === "recibida_parcial" ? "Confirmar cierre" : "Confirmar rechazo"}
             </button>
           </>
         ) : (
           <>
-            <button onClick={() => descargarArchivo(`/api/ordenes-compra/${o.id}/pdf`, `orden-compra-${o.numero_oc}.pdf`).catch(() => {})}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 max-sm:flex-1">
-              <Download className="h-4 w-4" /> PDF
-            </button>
+            {abierta ? (
+              <button onClick={() => setCancelando(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 max-sm:flex-1">
+                <Ban className="h-4 w-4" /> Rechazar
+              </button>
+            ) : null}
             {abierta ? (
               <Link href={`/compras/nueva?oc=${o.id}`} className="inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white hover:brightness-95 max-sm:flex-[2] max-sm:px-3" style={{ backgroundColor: TEAL }}>
-                <PackageCheck className="h-4 w-4" /> Recibir mercadería
+                <PackageCheck className="h-4 w-4" /> Aprobar
               </Link>
             ) : null}
           </>
@@ -257,7 +269,8 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
       {!o ? (
         error ? <p className="text-sm text-rose-600">{error}</p> : <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
       ) : editando ? (
-        <EditarOrdenInline o={o} onCancel={() => setEditando(false)}
+        <EditarOrdenInline o={o}
+          onRechazar={() => { setEditando(false); setCancelando(true); }}
           onGuardado={() => { setEditando(false); cargar(); onCambio(); }} />
       ) : (
         <div className="space-y-5">
@@ -364,24 +377,17 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
             </div>
           ) : null}
 
-          {!cancelando && (editable || abierta) ? (
+          {!cancelando && editable ? (
             <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-              {editable ? (
-                <button onClick={() => setEditando(true)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
-                  <Pencil className="h-3.5 w-3.5" /> Editar orden
-                </button>
-              ) : null}
-              {abierta ? (
-                <button onClick={() => setCancelando(true)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
-                  <Ban className="h-3.5 w-3.5" /> {o.estado === "recibida_parcial" ? "Cerrar orden (no esperar lo que falta)" : "Cancelar orden"}
-                </button>
-              ) : null}
+              <button onClick={() => setEditando(true)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 max-sm:min-h-11 max-sm:w-full max-sm:text-sm">
+                <Pencil className="h-3.5 w-3.5" /> Editar orden
+              </button>
             </div>
           ) : null}
 
           {cancelando ? (
             <div className="rounded-xl border border-rose-200 p-4">
-              <p className="text-sm font-semibold text-slate-800">{o.estado === "recibida_parcial" ? "¿Por qué la cerrás?" : "¿Por qué la cancelás?"}</p>
+              <p className="text-sm font-semibold text-slate-800">{o.estado === "recibida_parcial" ? "¿Por qué la cerrás?" : "¿Por qué la rechazás?"}</p>
               <p className="mt-0.5 text-xs text-slate-500">
                 {o.estado === "recibida_parcial"
                   ? "Lo que ya llegó queda como está (sus compras siguen vigentes); lo que falta deja de esperarse y la orden ya no se puede recibir."
@@ -403,7 +409,8 @@ export function DetalleOrden({ id, onClose, onCambio }: { id: string; onClose: (
 }
 
 /* ── Edición inline de la orden (dentro del mismo drawer de "Revisar/Ver") ── */
-function EditarOrdenInline({ o, onCancel, onGuardado }: { o: OrdenCompra; onCancel: () => void; onGuardado: () => void }) {
+function EditarOrdenInline({ o, onRechazar, onGuardado }: { o: OrdenCompra; onRechazar: () => void; onGuardado: () => void }) {
+  const router = useRouter();
   type L = { key: string; producto_id: string; producto_nombre: string; cantidad: string; costo: number };
   const [proveedorId, setProveedorId] = useState<string | null>(o.proveedor_id);
   const [entrega, setEntrega] = useState(o.fecha_entrega ?? "");
@@ -431,28 +438,35 @@ function EditarOrdenInline({ o, onCancel, onGuardado }: { o: OrdenCompra; onCanc
   const total = lineas.reduce((t, l) => t + (Number(l.cantidad.replace(",", ".")) || 0) * (Number(l.costo) || 0), 0);
   const faltan = !proveedorId || lineas.length === 0 || lineas.some((l) => !(Number(l.cantidad.replace(",", ".")) > 0));
 
+  async function persistir() {
+    await apiFetch(`/api/ordenes-compra/${o.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        proveedor_id: proveedorId,
+        fecha_entrega: entrega || null,
+        tipo_pago: tipoPago,
+        plazo_dias: tipoPago === "credito" ? Number(plazo) || null : null,
+        cuotas: o.cuotas ?? null,
+        moneda: o.moneda,
+        tipo_cambio: o.moneda === "USD" ? o.tipo_cambio : null,
+        observacion: observacion.trim() || null,
+        idempotency_key: null,
+        items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: Number(l.cantidad.replace(",", ".")), costo_unitario: l.costo || 0 })),
+      }),
+    });
+  }
   async function guardar() {
     if (faltan || busy) return;
     setBusy(true); setError(null);
-    try {
-      await apiFetch(`/api/ordenes-compra/${o.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          proveedor_id: proveedorId,
-          fecha_entrega: entrega || null,
-          tipo_pago: tipoPago,
-          plazo_dias: tipoPago === "credito" ? Number(plazo) || null : null,
-          cuotas: o.cuotas ?? null,
-          moneda: o.moneda,
-          tipo_cambio: o.moneda === "USD" ? o.tipo_cambio : null,
-          observacion: observacion.trim() || null,
-          idempotency_key: null,
-          items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: Number(l.cantidad.replace(",", ".")), costo_unitario: l.costo || 0 })),
-        }),
-      });
-      onGuardado();
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    try { await persistir(); onGuardado(); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+  // Aprobar = guardar los cambios y pasar a recibir (crear la compra desde la orden).
+  async function aprobar() {
+    if (faltan || busy) return;
+    setBusy(true); setError(null);
+    try { await persistir(); router.push(`/compras/nueva?oc=${o.id}`); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
   }
 
   const ET = "mb-1 block text-xs font-semibold text-slate-500";
@@ -515,13 +529,23 @@ function EditarOrdenInline({ o, onCancel, onGuardado }: { o: OrdenCompra; onCanc
         <textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} maxLength={2000} className={INPUT} />
       </div>
 
-      <div className="sticky bottom-0 -mx-5 flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-3">
-        <span className="text-sm text-slate-600">Total: <b className="tabular-nums text-slate-900">{gs(total)}</b></span>
-        <div className="flex gap-2">
-          <button onClick={onCancel} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancelar</button>
-          <button onClick={guardar} disabled={faltan || busy} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40" style={{ backgroundColor: TEAL }}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar cambios
+      <div className="sticky bottom-0 -mx-5 space-y-2 border-t border-slate-100 bg-white px-5 py-3">
+        <div className="text-right text-xs text-slate-500">Total estimado: <b className="tabular-nums text-slate-800">{gs(total)}</b></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={onRechazar} disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40">
+            <Ban className="h-4 w-4" /> Rechazar
           </button>
+          <div className="ml-auto flex gap-2">
+            <button onClick={guardar} disabled={faltan || busy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+              <Save className="h-4 w-4" /> Guardar
+            </button>
+            <button onClick={aprobar} disabled={faltan || busy}
+              className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-40" style={{ backgroundColor: TEAL }}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Aprobar
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -34,14 +34,14 @@ const Pill = ({ e }: { e: OrdenCompra["estado"] }) => (
 /* ════════════════ Shell (pestañas) ════════════════ */
 export default function AdquisicionesShell({ tabInicial = "compras" }: { tabInicial?: Tab }) {
   const [tab, setTab] = useState<Tab>(tabInicial);
-  const [viendo, setViendo] = useState<string | null>(null);
+  const [viendo, setViendo] = useState<{ id: string; editar: boolean } | null>(null);
   const [recarga, setRecarga] = useState(0);
 
-  // ?ver=<id> (desde "Revisar" o una compra) abre esa orden.
+  // ?ver=<id> (desde una compra) abre esa orden en lectura.
   useEffect(() => {
     const ver = new URLSearchParams(window.location.search).get("ver");
     if (ver && /^[0-9a-f-]{36}$/i.test(ver)) {
-      setTab("ordenes"); setViendo(ver);
+      setTab("ordenes"); setViendo({ id: ver, editar: false });
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
@@ -71,10 +71,10 @@ export default function AdquisicionesShell({ tabInicial = "compras" }: { tabInic
       </div>
 
       {tab === "compras"
-        ? <ComprasTab onVer={(id) => setViendo(id)} recarga={recarga} />
-        : <OrdenesTab onVer={(id) => setViendo(id)} recarga={recarga} />}
+        ? <ComprasTab onVer={(id) => setViendo({ id, editar: true })} recarga={recarga} />
+        : <OrdenesTab onVer={(id) => setViendo({ id, editar: false })} recarga={recarga} />}
 
-      {viendo ? <DetalleOrden id={viendo} onClose={() => setViendo(null)} onCambio={refrescar} /> : null}
+      {viendo ? <DetalleOrden id={viendo.id} editarInicial={viendo.editar} onClose={() => setViendo(null)} onCambio={refrescar} /> : null}
     </div>
   );
 }

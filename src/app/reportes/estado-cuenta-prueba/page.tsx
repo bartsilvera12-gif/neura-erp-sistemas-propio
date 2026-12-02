@@ -2,12 +2,11 @@
 
 /**
  * Estado de cuenta — PANTALLA DE PRUEBA (no reemplaza a /reportes/estado-cuenta).
- * Saldos por cuenta (apertura → ingresos → egresos → cierre), libro de movimientos con saldo
- * acumulado, comparación contra el extracto del banco y lo comprometido que todavía no se movió.
+ * Saldos por cuenta (apertura → ingresos → egresos → cierre), comparación contra el extracto del banco y lo comprometido que todavía no se movió.
  * Solo lectura.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Landmark, Banknote, CreditCard, Wallet, Upload, ArrowDownLeft, ArrowUpRight, FlaskConical } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { ymdInicioFinMesLocal, toCalendarDateStr } from "@/lib/fechas/calendario";
@@ -50,13 +49,6 @@ function fFecha(s: string | null): string {
   return d ? `${d}/${m}/${y}` : s;
 }
 
-const TIPO: Record<Tipo, { label: string; cls: string }> = {
-  cobro: { label: "Cobro", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-  caja: { label: "Caja", cls: "border-teal-200 bg-teal-50 text-teal-700" },
-  gasto: { label: "Gasto", cls: "border-violet-200 bg-violet-50 text-violet-700" },
-  pago_proveedor: { label: "Pago proveedor", cls: "border-amber-200 bg-amber-50 text-amber-700" },
-  compra: { label: "Compra", cls: "border-orange-200 bg-orange-50 text-orange-700" },
-};
 const ICONO: Record<Cuenta, React.ReactNode> = {
   Banco: <Landmark className="h-4 w-4" />, Efectivo: <Banknote className="h-4 w-4" />,
   Tarjeta: <CreditCard className="h-4 w-4" />, Otros: <Wallet className="h-4 w-4" />,
@@ -70,10 +62,6 @@ export default function EstadoCuentaPruebaPage() {
   const [data, setData] = useState<Reporte | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [fCuenta, setFCuenta] = useState<"todas" | Cuenta>("todas");
-  const [fTipo, setFTipo] = useState<"todos" | "ingresos" | "egresos">("todos");
-  const [q, setQ] = useState("");
-
   const [cruce, setCruce] = useState<Cruce | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [errorCruce, setErrorCruce] = useState<string | null>(null);
@@ -107,41 +95,6 @@ export default function EstadoCuentaPruebaPage() {
       else setErrorCruce(json?.error ?? "No se pudo analizar el extracto.");
     } catch { setErrorCruce("No se pudo analizar el extracto."); }
     finally { setSubiendo(false); if (fileRef.current) fileRef.current.value = ""; }
-  }
-
-  /** Movimientos filtrados + saldo acumulado (de la cuenta elegida, o de todas). */
-  const filas = useMemo(() => {
-    if (!data) return { apertura: 0, lista: [] as (Mov & { saldo: number })[], ingresos: 0, egresos: 0 };
-    const apertura = fCuenta === "todas" ? data.total.apertura : data.cuentas.find((c) => c.cuenta === fCuenta)?.apertura ?? 0;
-    const palabras = q.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/\s+/).filter(Boolean);
-    let saldo = apertura, ingresos = 0, egresos = 0;
-    const lista: (Mov & { saldo: number })[] = [];
-    for (const m of data.movimientos) {
-      if (fCuenta !== "todas" && m.cuenta !== fCuenta) continue;
-      saldo += m.ingreso - m.egreso; // el saldo corre con todos los movimientos de la cuenta
-      if (fTipo === "ingresos" && m.ingreso <= 0) continue;
-      if (fTipo === "egresos" && m.egreso <= 0) continue;
-      if (palabras.length) {
-        const texto = `${m.detalle} ${m.contraparte ?? ""} ${m.referencia ?? ""} ${m.medio ?? ""}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-        if (!palabras.every((p) => texto.includes(p))) continue;
-      }
-      ingresos += m.ingreso; egresos += m.egreso;
-      lista.push({ ...m, saldo });
-    }
-    return { apertura, lista, ingresos, egresos };
-  }, [data, fCuenta, fTipo, q]);
-
-  function descargarCsv() {
-    if (!data) return;
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lineas = [["Fecha", "Tipo", "Detalle", "Cliente / proveedor", "Cuenta", "Medio", "Referencia", "Ingreso", "Egreso", "Saldo"].map(esc).join(";")];
-    for (const m of filas.lista) lineas.push([fFecha(m.fecha), TIPO[m.tipo].label, m.detalle, m.contraparte ?? "", m.cuenta, m.medio ?? "", m.referencia ?? "", m.ingreso || "", m.egreso || "", m.saldo].map(esc).join(";"));
-    const blob = new Blob(["﻿" + lineas.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `estado-de-cuenta_${data.periodo.desde}_a_${data.periodo.hasta}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
   const c = data?.comprometido;
@@ -193,8 +146,7 @@ export default function EstadoCuentaPruebaPage() {
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
               {data.cuentas.map((s) => (
-                <button key={s.cuenta} type="button" onClick={() => setFCuenta(fCuenta === s.cuenta ? "todas" : s.cuenta)}
-                  className={`rounded-xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${fCuenta === s.cuenta ? "border-[#4FAEB2] ring-2 ring-[#4FAEB2]/20" : "border-slate-200"}`}>
+                <div key={s.cuenta} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#4FAEB2]/30 bg-[#4FAEB2]/10 text-[#3F8E91]">{ICONO[s.cuenta]}</span>
                     <p className="min-w-0 truncate text-sm font-semibold text-slate-800">{NOMBRE_CUENTA[s.cuenta]}</p>
@@ -205,8 +157,8 @@ export default function EstadoCuentaPruebaPage() {
                     <Renglon l="Entró" v={gs(s.ingresos)} cls="text-emerald-700" />
                     <Renglon l="Salió" v={gs(s.egresos)} cls="text-rose-700" />
                   </dl>
-                  <p className="mt-2 text-[11px] text-slate-400">{s.movimientos} movimiento{s.movimientos === 1 ? "" : "s"} · tocá para filtrar</p>
-                </button>
+                  <p className="mt-2 text-[11px] text-slate-400">{s.movimientos} movimiento{s.movimientos === 1 ? "" : "s"}</p>
+                </div>
               ))}
             </div>
           </Seccion>
@@ -239,60 +191,7 @@ export default function EstadoCuentaPruebaPage() {
             </div>
           </Seccion>
 
-          {/* 3 · Movimientos */}
-          <Seccion titulo="Movimientos del período" ayuda="Los gastos aparecen en la fecha en que se aprobaron, porque el sistema todavía no registra cuándo ni de qué cuenta se pagan.">
-            <div className={`${CARD} overflow-hidden`}>
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
-                <Pastillas valor={fCuenta} onChange={(v) => setFCuenta(v as "todas" | Cuenta)} opciones={[["todas", "Todas las cuentas"], ...data.cuentas.map((s) => [s.cuenta, s.cuenta] as [string, string])]} />
-                <Pastillas valor={fTipo} onChange={(v) => setFTipo(v as "todos" | "ingresos" | "egresos")} opciones={[["todos", "Todo"], ["ingresos", "Ingresos"], ["egresos", "Egresos"]]} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, factura, referencia…"
-                  className="min-w-[12rem] flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20" />
-                <button type="button" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={descargarCsv} disabled={filas.lista.length === 0}>Descargar Excel (CSV)</button>
-              </div>
-              <div className="max-h-[32rem] overflow-auto overscroll-contain">
-                <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: "58rem" }}>
-                  <thead className="sticky top-0 z-10 bg-slate-50">
-                    <tr className="text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                      <th className="px-4 py-2.5">Fecha</th><th className="px-3 py-2.5">Tipo</th><th className="px-3 py-2.5">Detalle</th><th className="px-3 py-2.5">Cuenta</th>
-                      <th className="px-3 py-2.5 text-right">Ingreso</th><th className="px-3 py-2.5 text-right">Egreso</th><th className="px-4 py-2.5 text-right">Saldo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="bg-slate-50/50 text-xs text-slate-500">
-                      <td className="px-4 py-2">{fFecha(data.periodo.desde)}</td><td colSpan={5} className="px-3 py-2 font-medium">Saldo de apertura{fCuenta !== "todas" ? ` · ${fCuenta}` : ""}</td>
-                      <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-700">{gs(filas.apertura)}</td>
-                    </tr>
-                    {filas.lista.map((m) => (
-                      <tr key={m.id} className="border-t border-slate-100 align-top hover:bg-[#4FAEB2]/[0.04]">
-                        <td className="whitespace-nowrap border-t border-slate-100 px-4 py-2 tabular-nums text-slate-600">{fFecha(m.fecha)}</td>
-                        <td className="border-t border-slate-100 px-3 py-2"><span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${TIPO[m.tipo].cls}`}>{TIPO[m.tipo].label}</span></td>
-                        <td className="border-t border-slate-100 px-3 py-2">
-                          {m.link ? <Link href={m.link} className="font-medium text-slate-800 hover:text-[#3F8E91] hover:underline">{m.detalle}</Link> : <span className="font-medium text-slate-800">{m.detalle}</span>}
-                          <p className="text-xs text-slate-500">{[m.contraparte, m.referencia ? `Ref. ${m.referencia}` : null].filter(Boolean).join(" · ") || "—"}</p>
-                        </td>
-                        <td className="border-t border-slate-100 px-3 py-2 text-xs text-slate-600">{m.cuenta}{m.medio ? <p className="text-[11px] text-slate-400">{m.medio}</p> : null}</td>
-                        <td className="whitespace-nowrap border-t border-slate-100 px-3 py-2 text-right tabular-nums text-emerald-700">{m.ingreso ? gs(m.ingreso) : ""}</td>
-                        <td className="whitespace-nowrap border-t border-slate-100 px-3 py-2 text-right tabular-nums text-rose-700">{m.egreso ? gs(m.egreso) : ""}</td>
-                        <td className="whitespace-nowrap border-t border-slate-100 px-4 py-2 text-right font-medium tabular-nums text-slate-800">{gs(m.saldo)}</td>
-                      </tr>
-                    ))}
-                    {filas.lista.length === 0 ? <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">No hay movimientos con ese filtro.</td></tr> : null}
-                  </tbody>
-                  <tfoot className="sticky bottom-0 bg-slate-50">
-                    <tr className="text-xs font-semibold text-slate-700">
-                      <td colSpan={4} className="border-t border-slate-200 px-4 py-2.5">{filas.lista.length} movimiento{filas.lista.length === 1 ? "" : "s"}</td>
-                      <td className="border-t border-slate-200 px-3 py-2.5 text-right tabular-nums text-emerald-700">{gs(filas.ingresos)}</td>
-                      <td className="border-t border-slate-200 px-3 py-2.5 text-right tabular-nums text-rose-700">{gs(filas.egresos)}</td>
-                      <td className="border-t border-slate-200 px-4 py-2.5 text-right tabular-nums">{filas.lista.length ? gs(filas.lista[filas.lista.length - 1].saldo) : gs(filas.apertura)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-              {data.truncado ? <p className="border-t border-slate-100 px-4 py-2 text-xs text-amber-700">El período tiene más de 3.000 movimientos: se muestran los primeros. Achicá el rango de fechas.</p> : null}
-            </div>
-          </Seccion>
-
-          {/* 4 · Comprometido */}
+          {/* 3 · Comprometido */}
           {c ? (
             <Seccion titulo="Lo que todavía no se movió" ayuda="Es la foto de hoy, no depende del período elegido.">
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -372,17 +271,6 @@ function Renglon({ l, v, cls = "text-slate-700" }: { l: string; v: string; cls?:
     <div className="flex items-baseline justify-between gap-3">
       <dt className="min-w-0 truncate">{l}</dt>
       <dd className={`shrink-0 tabular-nums ${cls}`}>{v}</dd>
-    </div>
-  );
-}
-
-function Pastillas({ valor, onChange, opciones }: { valor: string; onChange: (v: string) => void; opciones: [string, string][] }) {
-  return (
-    <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-      {opciones.map(([v, l]) => (
-        <button key={v} type="button" onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${valor === v ? "bg-white text-[#3F8E91] shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>{l}</button>
-      ))}
     </div>
   );
 }

@@ -25,6 +25,7 @@ type Mov = { id: string; fecha: string; tipo: Tipo; cuenta: Cuenta; medio: strin
 type Saldo = { cuenta: Cuenta; apertura: number; ingresos: number; egresos: number; cierre: number; movimientos: number };
 type Reporte = {
   periodo: { desde: string; hasta: string };
+  costo_mensual: { total: number; salarios: { total: number; con_salario: number; sin_salario: number }; gastos_mensuales: { total: number; cantidad: number } };
   cuentas: Saldo[];
   total: { apertura: number; ingresos: number; egresos: number; cierre: number };
   movimientos: Mov[];
@@ -137,16 +138,19 @@ export default function EstadoCuentaPruebaPage() {
       {data && !cargando ? (
         <>
           {/* 1 · Saldos */}
-          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual es la suma de los gastos aprobados marcados como mensuales.">
+          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual suma el salario base de los usuarios activos y los gastos aprobados marcados como mensuales.">
             <div className={`${CARD} overflow-hidden`}>
               <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-4 lg:divide-y-0">
-                <Cifra l="Costo mensual de la empresa" v={gs(data.comprometido.gastos_mensuales.total)}
-                  sub={`${data.comprometido.gastos_mensuales.cantidad} gasto${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "s"} mensual${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "es"} aprobado${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "s"}`} />
+                <Cifra l="Costo mensual de la empresa" v={gs(data.costo_mensual.total)}
+                  sub={`Salarios ${gs(data.costo_mensual.salarios.total)} (${data.costo_mensual.salarios.con_salario}) + gastos mensuales ${gs(data.costo_mensual.gastos_mensuales.total)}`} />
                 <Cifra l="Entró" v={gs(data.total.ingresos)} cls="text-emerald-700" icono={<ArrowDownLeft className="h-3.5 w-3.5" />} />
                 <Cifra l="Salió" v={gs(data.total.egresos)} cls="text-rose-700" icono={<ArrowUpRight className="h-3.5 w-3.5" />} />
                 <Cifra l="Neto del período" v={gs(neto)} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub={`${fFecha(data.periodo.desde)} — ${fFecha(data.periodo.hasta)}`} destacado />
               </div>
             </div>
+            {data.costo_mensual.salarios.sin_salario > 0 ? (
+              <p className="mt-2 text-xs text-amber-700">{data.costo_mensual.salarios.sin_salario} usuario(s) activo(s) no tienen salario cargado en su ficha: el costo mensual puede estar incompleto.</p>
+            ) : null}
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
               {data.cuentas.map((s) => (
                 <div key={s.cuenta} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

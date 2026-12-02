@@ -133,7 +133,7 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
   const t = (name: string) => quoteSchemaTable(schema, name);
   const db = pool();
 
-  const [saldosQ, movsQ, cobrarQ, cobrarTopQ, pagarQ, gastosPendQ, mensualesQ] = await Promise.all([
+  const [saldosQ, movsQ, cobrarQ, cobrarTopQ, pagarQ, gastosPendQ, mensualesQ, salariosQ] = await Promise.all([
     db.query(
       `WITH ${libroSql(schema)}
        SELECT cuenta,
@@ -191,6 +191,14 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
          FROM ${t("gastos")} WHERE empresa_id = $1::uuid AND estado = 'aprobado' AND recurrente IS TRUE`,
       [empresaId]
     ),
+    // Salarios: salario base de los usuarios activos (lo que se carga en la ficha del usuario).
+    db.query(
+      `SELECT COALESCE(SUM(salario_base), 0) AS total,
+              COUNT(*) FILTER (WHERE COALESCE(salario_base, 0) > 0) AS con_salario,
+              COUNT(*) FILTER (WHERE COALESCE(salario_base, 0) <= 0) AS sin_salario
+         FROM ${t("usuarios")} WHERE empresa_id = $1::uuid AND COALESCE(estado, 'activo') = 'activo'`,
+      [empresaId]
+    ),
   ]);
 
   const ORDEN: CuentaEC[] = ["Banco", "Efectivo", "Tarjeta", "Otros"];
@@ -221,8 +229,11 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
   const gastosPorAprobar = { total: n(gastosPendQ.rows[0]?.total), cantidad: n(gastosPendQ.rows[0]?.cantidad), en_directorio: n(gastosPendQ.rows[0]?.en_directorio) };
   const gastosMensuales = { total: n(mensualesQ.rows[0]?.total), cantidad: n(mensualesQ.rows[0]?.cantidad) };
 
+  const salarios = { total: n(salariosQ.rows[0]?.total), con_salario: n(salariosQ.rows[0]?.con_salario), sin_salario: n(salariosQ.rows[0]?.sin_salario) };
+
   return {
     periodo: { desde, hasta },
+    costo_mensual: { total: salarios.total + gastosMensuales.total, salarios, gastos_mensuales: gastosMensuales },
     cuentas,
     total,
     movimientos,

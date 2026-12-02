@@ -8,6 +8,7 @@
 import Link from "next/link";
 import type { Gasto } from "@/lib/gastos/actions";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
+import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
 
 export const gs = (n: number) => `₲ ${Math.round(Number(n) || 0).toLocaleString("es-PY")}`;
 export const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -24,6 +25,10 @@ export const ESTADO_GASTO: Record<string, { label: string; cls: string }> = {
   historico: { label: "Histórico", cls: "bg-slate-100 text-slate-600 ring-1 ring-slate-200" },
 };
 export const estadoDe = (e?: string | null) => ESTADO_GASTO[e ?? ""] ?? { label: e || "—", cls: "bg-slate-100 text-slate-500" };
+const EN_DIRECTORIO = { label: "En Directorio", cls: "bg-sky-50 text-sky-700 ring-1 ring-sky-200" };
+/** Estado para mostrar: una solicitud con visto bueno figura "En Directorio" hasta la decisión final. */
+export const estadoGasto = (g: Pick<Gasto, "estado" | "preaprobado_at">) =>
+  g.estado === "borrador" && g.preaprobado_at ? EN_DIRECTORIO : estadoDe(g.estado);
 
 function Dato({ l, v }: { l: string; v: React.ReactNode }) {
   return (
@@ -34,8 +39,14 @@ function Dato({ l, v }: { l: string; v: React.ReactNode }) {
   );
 }
 
-export function DetalleGasto({ g, onClose }: { g: Gasto; onClose: () => void }) {
-  const e = estadoDe(g.estado);
+export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
+  g: Gasto; onClose: () => void;
+  /** Directorio ve Aprobar / Rechazar cuando el gasto espera su decisión. */
+  esDirectorio?: boolean;
+  onResuelto?: () => void;
+}) {
+  const e = estadoGasto(g);
+  const enDirectorio = g.estado === "borrador" && !!g.preaprobado_at;
   const total = g.total ?? g.monto ?? 0;
   const esUSD = g.moneda === "USD";
   const baseGs = esUSD ? Math.round((g.monto_origen ?? 0) * (g.tipo_cambio ?? 0)) : Math.round(g.monto_origen ?? total);
@@ -70,9 +81,21 @@ export function DetalleGasto({ g, onClose }: { g: Gasto; onClose: () => void }) 
           {g.estado === "aprobado" && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
               <p className="font-semibold">Aprobado{g.aprobado_por ? ` por ${g.aprobado_por}` : ""}{g.aprobado_at ? ` · ${fechaHora(g.aprobado_at)}` : ""}</p>
+              {g.preaprobado_por ? <p className="mt-0.5 text-xs">Visto bueno de {g.preaprobado_por}{g.preaprobado_at ? ` · ${fechaHora(g.preaprobado_at)}` : ""}</p> : null}
             </div>
           )}
-          {g.estado === "borrador" && (
+          {enDirectorio && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+              <p className="font-semibold">Esperando a Directorio</p>
+              <p className="mt-0.5 text-xs">Visto bueno{g.preaprobado_por ? ` de ${g.preaprobado_por}` : ""}{g.preaprobado_at ? ` · ${fechaHora(g.preaprobado_at)}` : ""}. La aprobación final la da Directorio.</p>
+              {esDirectorio ? (
+                <div className="mt-3">
+                  <AccionesDirectorioGasto gastoId={g.id} onResuelto={() => { window.dispatchEvent(new Event("neura:gasto-directorio")); (onResuelto ?? onClose)(); }} />
+                </div>
+              ) : null}
+            </div>
+          )}
+          {g.estado === "borrador" && !enDirectorio && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <p className="font-semibold">Pendiente de aprobación</p>
               <p className="mt-0.5 text-xs">Se aprueba o rechaza desde <Link href="/gastos" className="font-semibold underline">Gastos</Link>.</p>

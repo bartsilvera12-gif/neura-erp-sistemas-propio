@@ -189,7 +189,7 @@ export default function SolicitudGastoModal({
             </div>
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-slate-900">{titulo}</h2>
-              <p className="text-xs text-slate-500">{mode === "revisar" && solicito ? `Solicitó ${solicito}.` : "Al crearla, Guillermo recibe el aviso para aprobar."}</p>
+              <p className="text-xs text-slate-500">{mode === "revisar" && solicito ? `Solicitó ${solicito}.` : "Al crearla, Guillermo recibe el aviso; después la aprueba Directorio."}</p>
             </div>
           </div>
           <button onClick={onClose} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
@@ -407,7 +407,7 @@ export default function SolicitudGastoModal({
                   )}
                   {puedeAprobar && (
                     <button onClick={aprobar} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
-                      {busy ? "Aprobando…" : "Aprobar"}
+                      {busy ? "Enviando…" : "Aprobar y enviar a Directorio"}
                     </button>
                   )}
                 </>

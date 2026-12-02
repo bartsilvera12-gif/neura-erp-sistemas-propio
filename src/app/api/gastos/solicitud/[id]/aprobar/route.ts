@@ -3,12 +3,12 @@ import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema"
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { requireGastosApiAccess, puedeAprobarGasto } from "@/lib/gastos/gastos-auth";
 import { aprobarSolicitudGasto, GastoError } from "@/lib/gastos/server/gastos-pg";
-import { nombreUsuarioGasto, notificarResolucionGasto } from "@/lib/gastos/solicitud-gasto-notificar";
+import { nombreUsuarioGasto, notificarDirectorioGasto } from "@/lib/gastos/solicitud-gasto-notificar";
 
 export const runtime = "nodejs";
 type RouteContext = { params: Promise<{ id: string }> };
 
-/** POST /api/gastos/solicitud/[id]/aprobar — borrador → aprobado (sin asiento contable). */
+/** POST /api/gastos/solicitud/[id]/aprobar — visto bueno del encargado: pasa a Directorio. */
 export async function POST(request: NextRequest, context: RouteContext) {
   const auth = await requireGastosApiAccess(request);
   if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
@@ -20,9 +20,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
     const nombre = await nombreUsuarioGasto(auth.empresaId, auth.usuarioCatalogId);
     const header = await aprobarSolicitudGasto(schema, auth.empresaId, id, auth.usuarioCatalogId, nombre);
-    await notificarResolucionGasto(auth.empresaId, {
-      gastoId: header.id, solicitanteId: header.solicitado_by, tipoGasto: header.categoria, descripcion: header.descripcion,
-      totalGs: Number(header.total) || 0, aprobado: true,
+    await notificarDirectorioGasto(auth.empresaId, {
+      gastoId: header.id, tipoGasto: header.categoria, descripcion: header.descripcion,
+      totalGs: Number(header.total) || 0, vistoBuenoPor: header.preaprobado_por,
     }, auth.usuarioCatalogId);
     return NextResponse.json(successResponse({ gasto: header }));
   } catch (e) {

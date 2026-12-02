@@ -127,7 +127,18 @@ export const rechazarSolicitudGasto = (id: string, motivo: string) =>
   call<GastoResult>(`/api/gastos/solicitud/${id}/rechazar`, jsonInit("POST", { motivo }));
 
 /** ¿El usuario actual puede aprobar/rechazar solicitudes de gasto? (Guillermo o administradores). */
-export const getPermisosGasto = () => call<{ puede_aprobar: boolean; usuario_id: string }>(`/api/gastos/solicitud/permisos`);
+export const getPermisosGasto = () => call<{ puede_aprobar: boolean; es_directorio?: boolean; usuario_id: string }>(`/api/gastos/solicitud/permisos`);
+
+/** Gasto con visto bueno que espera la decisión de Directorio. */
+export interface GastoDirectorio {
+  id: string; categoria: string | null; descripcion: string | null; total: number | string | null;
+  solicitado_por: string | null; preaprobado_por: string | null; cliente_nombre: string | null;
+}
+export const getGastosDirectorio = () =>
+  call<{ es_directorio: boolean; gastos: GastoDirectorio[] }>(`/api/gastos/directorio`, { cache: "no-store" });
+/** Decisión final de Directorio. El motivo es obligatorio al rechazar. */
+export const resolverGastoDirectorio = (id: string, accion: "aprobar" | "rechazar", motivo = "") =>
+  call<GastoResult>(`/api/gastos/directorio/${id}`, jsonInit("POST", { accion, motivo }));
 
 export interface ClienteGastoOpcion { id: string; nombre: string; ruc: string | null }
 /** Buscador de clientes para asociar a un gasto. */

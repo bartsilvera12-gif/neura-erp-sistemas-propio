@@ -141,6 +141,9 @@ export interface GastoRow {
   solicitado_por: string | null;
   cliente_id: string | null;
   cliente_nombre: string | null;
+  preaprobado_at: string | null;
+  preaprobado_by: string | null;
+  preaprobado_por: string | null;
   aprobado_por: string | null;
   rechazado_por: string | null;
   rechazado_at: string | null;
@@ -166,6 +169,7 @@ const HEADER_COLS = `
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
   g.created_at, g.updated_at,
   p.nombre AS proveedor_nombre, p.ruc AS proveedor_ruc,
+  g.preaprobado_at, g.preaprobado_by, g.preaprobado_por,
   g.cliente_id, CASE WHEN cl.id IS NULL THEN NULL ELSE ${clienteDisplayNameSql("cl")} END AS cliente_nombre
 `;
 
@@ -716,12 +720,13 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
   const client = await pool().connect();
   try {
     await client.query("BEGIN");
-    const { rows: cur } = await client.query<{ estado: string }>(
-      `SELECT estado FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+    const { rows: cur } = await client.query<{ estado: string; preaprobado_at: string | null }>(
+      `SELECT estado, preaprobado_at FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
       [id, empresaId]
     );
     if (!cur[0]) throw new GastoError("Solicitud no encontrada.", 404);
     if (cur[0].estado !== "borrador") throw new GastoError("Solo se pueden editar solicitudes pendientes.", 409);
+    if (cur[0].preaprobado_at) throw new GastoError("Esta solicitud ya está en Directorio: no se puede modificar.", 409);
     await client.query(
       `UPDATE ${tG} SET tipo=$3, recurrente=$4, frecuencia=$5, categoria=$6, descripcion=$7,
          metodo_pago=$8, moneda=$9, tipo_cambio=$10::numeric, internacional=$11, monto_origen=$12::numeric,
@@ -786,32 +791,72 @@ export async function listGastosDeCliente(schemaRaw: string, empresaId: string, 
   return rows;
 }
 
-/** Aprueba una solicitud (borrador → aprobado). SIN asiento contable (decisión del dueño). */
+/**
+ * Visto bueno del encargado (etapa 1): la solicitud pasa a Directorio. NO cambia el
+ * estado: sigue 'borrador' (no cuenta como gasto) hasta la decisión de Directorio.
+ */
 export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string, id: string, userId: string | null, userNombre: string | null = null): Promise<GastoRow> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");
-  const client = await pool().connect();
+  const { rows } = await pool().query<{ id: string }>(
+    `UPDATE ${tG} SET preaprobado_at = now(), preaprobado_by = $3::uuid, preaprobado_por = $4
+      WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador' AND preaprobado_at IS NULL
+      RETURNING id`,
+    [id, empresaId, userId, userNombre]
+  );
+  if (!rows[0]) throw new GastoError("Solo se pueden aprobar solicitudes pendientes.", 409);
+  return (await getGasto(schema, empresaId, id))!.header;
+}
+
+/**
+ * Decisión final de Directorio (etapa 2) sobre un gasto con visto bueno:
+ * aprobar → 'aprobado' · rechazar → 'rechazado' (motivo OBLIGATORIO).
+ * Además da por leídos los avisos de Directorio de ese gasto (ya no hay nada que decidir).
+ */
+export async function resolverGastoDirectorio(
+  schemaRaw: string, empresaId: string, id: string, aprobar: boolean, motivo: string,
+  userId: string | null, userNombre: string | null
+): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const m = (motivo ?? "").trim();
+  if (!aprobar && m.length < 3) throw new GastoError("Indicá el motivo del rechazo (mínimo 3 caracteres).");
+  const { rows } = await pool().query<{ id: string }>(
+    aprobar
+      ? `UPDATE ${tG} SET estado='aprobado', aprobado_at = now(), aprobado_by = $3::uuid, aprobado_por = $4
+          WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador' AND preaprobado_at IS NOT NULL
+          RETURNING id`
+      : `UPDATE ${tG} SET estado='rechazado', rechazado_at = now(), rechazado_by = $3::uuid, rechazado_por = $4, motivo_rechazo = $5
+          WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador' AND preaprobado_at IS NOT NULL
+          RETURNING id`,
+    aprobar ? [id, empresaId, userId, userNombre] : [id, empresaId, userId, userNombre, m.slice(0, 500)]
+  );
+  if (!rows[0]) throw new GastoError("Este gasto ya fue resuelto o todavía no llegó a Directorio.", 409);
   try {
-    await client.query("BEGIN");
-    const { rows } = await client.query<{ estado: string }>(
-      `SELECT estado FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
-      [id, empresaId]
+    await pool().query(
+      `UPDATE ${quoteSchemaTable(schema, "usuario_notificaciones")} SET leida_at = now()
+        WHERE empresa_id = $1::uuid AND leida_at IS NULL AND tipo = 'gasto_solicitud'
+          AND metadata->>'gasto_id' = $2 AND metadata->>'etapa' = 'directorio'`,
+      [empresaId, id]
     );
-    if (!rows[0]) throw new GastoError("Solicitud no encontrada.", 404);
-    if (rows[0].estado !== "borrador") throw new GastoError("Solo se pueden aprobar solicitudes pendientes.", 409);
-    await client.query(
-      `UPDATE ${tG} SET estado='aprobado', aprobado_at = now(), aprobado_by = $3::uuid, aprobado_por = $4
-        WHERE id = $1::uuid AND empresa_id = $2::uuid`,
-      [id, empresaId, userId, userNombre]
-    );
-    await client.query("COMMIT");
-    return (await getGasto(schema, empresaId, id))!.header;
   } catch (e) {
-    await client.query("ROLLBACK").catch(() => null);
-    throw e;
-  } finally {
-    client.release();
+    console.warn("[resolverGastoDirectorio] avisos", e instanceof Error ? e.message : e);
   }
+  return (await getGasto(schema, empresaId, id))!.header;
+}
+
+/** Gastos con visto bueno que esperan a Directorio (más viejos primero). */
+export async function listGastosEnDirectorio(schemaRaw: string, empresaId: string): Promise<GastoRow[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const tP = quoteSchemaTable(schema, "proveedores");
+  const { rows } = await pool().query<GastoRow>(
+    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
+      WHERE g.empresa_id = $1::uuid AND g.estado = 'borrador' AND g.preaprobado_at IS NOT NULL
+      ORDER BY g.preaprobado_at ASC LIMIT 50`,
+    [empresaId]
+  );
+  return rows;
 }
 
 /**
@@ -828,7 +873,7 @@ export async function rechazarSolicitudGasto(
   const tG = quoteSchemaTable(schema, "gastos");
   const { rows } = await pool().query<{ id: string }>(
     `UPDATE ${tG} SET estado='rechazado', rechazado_at = now(), rechazado_by = $3::uuid, rechazado_por = $4, motivo_rechazo = $5
-      WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador'
+      WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador' AND preaprobado_at IS NULL
       RETURNING id`,
     [id, empresaId, userId, userNombre, m.slice(0, 500)]
   );

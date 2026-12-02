@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import { mapRow, type Gasto } from "@/lib/gastos/actions";
-import { DetalleGasto, dia, estadoDe, gs } from "@/app/gastos/DetalleGasto";
+import { DetalleGasto, dia, estadoGasto, gs } from "@/app/gastos/DetalleGasto";
 
 export default function GastosDelCliente({ clienteId }: { clienteId: string }) {
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -36,7 +36,7 @@ export default function GastosDelCliente({ clienteId }: { clienteId: string }) {
       </div>
       <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
         {gastos.map((g) => {
-          const e = estadoDe(g.estado);
+          const e = estadoGasto(g);
           return (
             <li key={g.id}>
               <button type="button" onClick={() => setViendo(g)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[#4FAEB2]/[0.05]">

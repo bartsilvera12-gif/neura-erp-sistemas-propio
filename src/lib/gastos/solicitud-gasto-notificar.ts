@@ -66,6 +66,49 @@ export async function destinatariosVencimientoGasto(empresaId: string): Promise<
   return objetivo.length ? objetivo : admins(us);
 }
 
+/**
+ * Directorio (aprobación final): env GASTOS_DIRECTORIO_IDS, o Bartolomé + Iván Guillén
+ * por nombre, o los administradores si no se encuentra a ninguno.
+ */
+export async function destinatariosDirectorioGasto(empresaId: string): Promise<string[]> {
+  const env = idsEnv(process.env.GASTOS_DIRECTORIO_IDS);
+  if (env.length) return env;
+  const us = await usuariosEmpresa(empresaId);
+  const norm = (x: string | null) => String(x ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const dir = us.filter((u) => {
+    const n = norm(u.nombre);
+    // "alan ayala": sumado a pedido suyo para ver el aviso emergente (2-dic-2026); sacarlo cuando lo pida.
+    return n.includes("bartolome") || (n.includes("ivan") && n.includes("guillen")) || n.includes("alan ayala");
+  }).map((u) => u.id);
+  return dir.length ? dir : admins(us);
+}
+
+/** Aviso a Directorio: un gasto tiene el visto bueno y espera su aprobación final. */
+export async function notificarDirectorioGasto(
+  empresaId: string,
+  g: { gastoId: string; tipoGasto: string | null; descripcion: string | null; totalGs: number; vistoBuenoPor: string | null },
+  actorId: string | null
+): Promise<void> {
+  try {
+    const dest = await destinatariosDirectorioGasto(empresaId);
+    if (!dest.length) return;
+    const partes = [g.tipoGasto, g.descripcion, gs(g.totalGs)].filter(Boolean).join(" · ");
+    const rows = dest.map((uid) => ({
+      empresa_id: empresaId,
+      usuario_id: uid,
+      tipo: "gasto_solicitud",
+      titulo: "Gasto por aprobar (Directorio)",
+      cuerpo: `${partes}${g.vistoBuenoPor ? ` — visto bueno de ${g.vistoBuenoPor}` : ""}.`,
+      actor_id: actorId,
+      metadata: { gasto_id: g.gastoId, etapa: "directorio", bandeja: "solicitudes", link: `/gastos?ver=${g.gastoId}` },
+    }));
+    const sb = await getChatServiceClientForEmpresa(empresaId);
+    await sb.from("usuario_notificaciones").insert(rows);
+  } catch (e) {
+    console.warn("[notificarDirectorioGasto]", e instanceof Error ? e.message : e);
+  }
+}
+
 type GastoAviso = {
   gastoId: string;
   tipoGasto: string | null;

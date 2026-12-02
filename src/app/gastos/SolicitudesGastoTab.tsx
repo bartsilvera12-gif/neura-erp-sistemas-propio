@@ -11,7 +11,7 @@ import Link from "next/link";
 import { getGastos, type Gasto } from "@/lib/gastos/actions";
 import { getPermisosGasto } from "@/lib/gastos/servicios-client";
 import SolicitudGastoModal from "./SolicitudGastoModal";
-import { DetalleGasto, estadoDe } from "./DetalleGasto";
+import { DetalleGasto, estadoGasto } from "./DetalleGasto";
 
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -23,6 +23,8 @@ export default function SolicitudesGastoTab() {
   const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [puedeAprobar, setPuedeAprobar] = useState(false);
+  const [esDirectorio, setEsDirectorio] = useState(false);
+  const [verId, setVerId] = useState<string | null>(null);
   const [modal, setModal] = useState<{ mode: "nuevo" | "revisar"; id: string | null } | null>(null);
   const [filtro, setFiltro] = useState<"" | "borrador" | "aprobado" | "rechazado">("");
   const [viendo, setViendo] = useState<Gasto | null>(null);
@@ -35,16 +37,31 @@ export default function SolicitudesGastoTab() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { getPermisosGasto().then((r) => { if (r.ok) setPuedeAprobar(r.data.puede_aprobar); }); }, []);
+  useEffect(() => { getPermisosGasto().then((r) => { if (r.ok) { setPuedeAprobar(r.data.puede_aprobar); setEsDirectorio(!!r.data.es_directorio); } }); }, []);
+  // El aviso emergente o la campanita resolvieron un gasto: refrescar la lista.
+  useEffect(() => {
+    const f = () => void load();
+    window.addEventListener("neura:gasto-resuelto", f);
+    return () => window.removeEventListener("neura:gasto-resuelto", f);
+  }, [load]);
 
-  // Abrir una solicitud puntual si el aviso trae ?ver=<id> (sin Suspense).
+  // Abrir un gasto puntual si el aviso trae ?ver=<id> (sin Suspense): los pendientes se
+  // abren para revisar; los que están en Directorio o ya resueltos, en su detalle.
   useEffect(() => {
     try {
-      const v = new URLSearchParams(window.location.search).get("ver");
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (v) setModal({ mode: "revisar", id: v });
+      setVerId(new URLSearchParams(window.location.search).get("ver"));
     } catch { /* noop */ }
   }, []);
+  useEffect(() => {
+    if (!verId || loading) return;
+    const g = gastos.find((x) => x.id === verId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVerId(null);
+    if (!g) return;
+    if (g.estado === "borrador" && !g.preaprobado_at) setModal({ mode: "revisar", id: g.id });
+    else setViendo(g);
+  }, [verId, loading, gastos]);
 
   // La bandeja muestra las solicitudes del flujo nuevo: pendientes primero, después las
   // ya resueltas (aprobadas o rechazadas), cada una con su estado.
@@ -81,7 +98,7 @@ export default function SolicitudesGastoTab() {
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Solicitudes de gasto</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Pedidos de gasto con su estado. {puedeAprobar ? "Revisá los pendientes y aprobalos o rechazalos (con motivo)." : "Los aprueba o rechaza Guillermo."}
+            Pedidos de gasto con su estado. {puedeAprobar ? "Revisá los pendientes y aprobalos o rechazalos (con motivo)." : "Los revisa Guillermo."} La aprobación final la da Directorio.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -143,7 +160,7 @@ export default function SolicitudesGastoTab() {
               ) : solicitudes.length === 0 ? (
                 <tr><td colSpan={8} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
               ) : solicitudes.map((g) => (
-                <tr key={g.id} onClick={() => (g.estado === "borrador" ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
+                <tr key={g.id} onClick={() => (g.estado === "borrador" && !g.preaprobado_at ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>
                   <td className="px-4 py-3 text-xs text-slate-500">
                     {g.descripcion || "—"}
@@ -161,11 +178,11 @@ export default function SolicitudesGastoTab() {
                     {g.moneda === "USD" && g.monto_origen ? <span className="block text-[11px] font-normal text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</span> : null}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoDe(g.estado).cls}`}>{estadoDe(g.estado).label}</span>
+                    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoGasto(g).cls}`}>{estadoGasto(g).label}</span>
                     {g.estado === "rechazado" && g.motivo_rechazo ? <span className="mx-auto mt-0.5 block max-w-[14rem] truncate text-[11px] text-slate-400" title={g.motivo_rechazo}>{g.motivo_rechazo}</span> : null}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {g.estado === "borrador" && puedeAprobar
+                    {g.estado === "borrador" && (g.preaprobado_at ? esDirectorio : puedeAprobar)
                       ? <span className="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm">Revisar</span>
                       : <span className="inline-block rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">Ver</span>}
                   </td>
@@ -176,7 +193,7 @@ export default function SolicitudesGastoTab() {
         </div>
       </div>
 
-      {viendo && <DetalleGasto g={viendo} onClose={() => setViendo(null)} />}
+      {viendo && <DetalleGasto g={viendo} esDirectorio={esDirectorio} onClose={() => setViendo(null)} onResuelto={() => { setViendo(null); load(); }} />}
 
       {modal && (
         <SolicitudGastoModal

@@ -9,6 +9,7 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
 import { signOut } from "@/lib/auth";
 import NotificacionesBell from "@/components/layout/NotificacionesBell";
 import GastoVencimientoPopup from "@/components/gastos/GastoVencimientoPopup";
+import GastoDirectorioToast from "@/components/gastos/GastoDirectorioToast";
 import ChatPestanaBadge from "@/components/layout/ChatPestanaBadge";
 import GuardiasBoton from "@/components/layout/GuardiasBoton";
 import AvisoReunion from "@/components/layout/AvisoReunion";
@@ -143,6 +144,8 @@ export default function Header({ onOpenMobileSidebar }: HeaderProps = {}) {
         <NotificacionesBell />
         {/* Pop-up (portal) de recordatorio de gastos por vencer — se autogestiona. */}
         <GastoVencimientoPopup />
+        {/* Aviso chico (arriba a la derecha) para Directorio: gastos por aprobar. */}
+        <GastoDirectorioToast />
         {/* No dibuja nada: pone el contador del chat en la pestaña. Va acá
             porque el Header está en todas las pantallas, y el sentido del
             contador es avisar justamente cuando no se está mirando el chat. */}

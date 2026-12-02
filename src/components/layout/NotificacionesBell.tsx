@@ -1,5 +1,6 @@
 "use client";
 
+import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -97,6 +98,8 @@ type Notificacion = {
     /** Gastos: la solicitud de gasto y un link directo opcional. */
     gasto_id?: string;
     link?: string;
+    /** Gastos: 'directorio' = espera la aprobación final (el aviso trae Aprobar / Rechazar). */
+    etapa?: string;
   } | null;
   /**
    * Aviso calculado en vivo por la API, sin fila en la base (compromiso de
@@ -910,6 +913,20 @@ export default function NotificacionesBell() {
                         las notificaciones con proyecto también navega). Es un
                         hermano del Link/botón de arriba y no un hijo — así el
                         click nunca dispara la navegación por accidente. */}
+                    {/* Directorio decide el gasto desde el aviso, sin entrar a la pantalla. */}
+                    {n.tipo === "gasto_solicitud" && n.metadata?.etapa === "directorio" && n.metadata.gasto_id && !n.leida_at ? (
+                      <div className="px-4 pb-3 pl-[3.25rem]">
+                        <AccionesDirectorioGasto
+                          gastoId={n.metadata.gasto_id}
+                          compacto
+                          onResuelto={() => {
+                            void marcarLeidas({ ids: [n.id] });
+                            window.dispatchEvent(new Event("neura:gasto-directorio"));
+                            window.dispatchEvent(new Event("neura:gasto-resuelto"));
+                          }}
+                        />
+                      </div>
+                    ) : null}
                     {marcable ? (
                       <button
                         type="button"

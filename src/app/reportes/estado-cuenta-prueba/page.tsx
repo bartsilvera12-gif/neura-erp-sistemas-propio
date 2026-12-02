@@ -25,7 +25,7 @@ type Mov = { id: string; fecha: string; tipo: Tipo; cuenta: Cuenta; medio: strin
 type Saldo = { cuenta: Cuenta; apertura: number; ingresos: number; egresos: number; cierre: number; movimientos: number };
 type Reporte = {
   periodo: { desde: string; hasta: string };
-  costo_mensual: { total: number; salarios: { total: number; con_salario: number; sin_salario: number }; gastos_mensuales: { total: number; cantidad: number } };
+  costo_mensual: { total: number; salarios: { total: number; con_salario: number; sin_salario: number }; gastos_mensuales: { total: number; cantidad: number; en_periodo: number } };
   cuentas: Saldo[];
   total: { apertura: number; ingresos: number; egresos: number; cierre: number };
   movimientos: Mov[];
@@ -139,7 +139,10 @@ export default function EstadoCuentaPruebaPage() {
 
   const c = data?.comprometido;
   const comisTotal = comis?.estado === "ok" ? comis.total : 0;
-  const neto = data ? data.total.ingresos - data.total.egresos : 0;
+  // Costo mensual que todavía no figura como egreso del período (los gastos mensuales ya
+  // aprobados dentro del período están en "Salió": no se restan dos veces).
+  const costoPendiente = data ? data.costo_mensual.total + comisTotal - data.costo_mensual.gastos_mensuales.en_periodo : 0;
+  const neto = data ? data.total.ingresos - data.total.egresos - costoPendiente : 0;
   const r = c?.reparto;
   const cierrePeriodo = r ? neto + r.cobrar.del_periodo - r.pagar.del_periodo : 0;
   const conArrastre = r ? cierrePeriodo + r.cobrar.de_antes - r.pagar.de_antes : 0;
@@ -180,14 +183,14 @@ export default function EstadoCuentaPruebaPage() {
       {data && !cargando ? (
         <>
           {/* 1 · Saldos */}
-          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual suma salarios, gastos mensuales aprobados y las comisiones de venta estimadas del mes.">
+          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas, descontando el costo mensual (salarios, gastos mensuales aprobados y comisiones estimadas) para saber si falta o sobra.">
             <div className={`${CARD} overflow-hidden`}>
               <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-4 lg:divide-y-0">
                 <Cifra l="Costo mensual de la empresa" v={gs(data.costo_mensual.total + comisTotal)}
                   sub={`Fijo ${gs(data.costo_mensual.total)}${comis?.estado === "ok" ? ` + comisiones ${gs(comisTotal)}` : comis?.estado === "cargando" ? " · calculando comisiones…" : ""}`} />
                 <Cifra l="Entró" v={gs(data.total.ingresos)} cls="text-emerald-700" icono={<ArrowDownLeft className="h-3.5 w-3.5" />} />
                 <Cifra l="Salió" v={gs(data.total.egresos)} cls="text-rose-700" icono={<ArrowUpRight className="h-3.5 w-3.5" />} />
-                <Cifra l="Neto del período" v={gs(neto)} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub={`${fFecha(data.periodo.desde)} — ${fFecha(data.periodo.hasta)}`} destacado />
+                <Cifra l={neto >= 0 ? "Sobra en el período" : "Falta en el período"} v={gs(Math.abs(neto))} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub="Entró − salió − costo mensual" destacado />
               </div>
             </div>
             <div className={`${CARD} mt-3 p-4`}>
@@ -338,7 +341,8 @@ export default function EstadoCuentaPruebaPage() {
                     <p className={`text-xl font-semibold tabular-nums ${cierrePeriodo >= 0 ? "text-[#3F8E91]" : "text-rose-700"}`}>{gs(cierrePeriodo)}</p>
                     <p className="text-[11px] text-slate-400">Solo con lo que vence entre {fFecha(data.periodo.desde)} y {fFecha(data.periodo.hasta)}.</p>
                     <dl className="mt-3 space-y-1.5 text-xs text-slate-600">
-                      <Renglon l="Neto del período (ya cobrado − ya salido)" v={gs(neto)} />
+                      <Renglon l="Ya cobrado − ya salido" v={gs(data.total.ingresos - data.total.egresos)} />
+                      <Renglon l="− Costo mensual (salarios, fijos y comisiones)" v={gs(costoPendiente)} cls="text-rose-700" />
                       <Renglon l={`+ Por cobrar que vence en el período (${r.cobrar.del_periodo_n})`} v={gs(r.cobrar.del_periodo)} cls="text-emerald-700" />
                       <Renglon l="− Por pagar del período" v={gs(r.pagar.del_periodo)} cls="text-rose-700" />
                     </dl>

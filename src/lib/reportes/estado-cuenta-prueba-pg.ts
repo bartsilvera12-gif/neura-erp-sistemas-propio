@@ -204,9 +204,12 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
       [empresaId]
     ),
     db.query(
-      `SELECT COALESCE(SUM(COALESCE(total, monto, 0)), 0) AS total, COUNT(*) AS cantidad
+      `SELECT COALESCE(SUM(COALESCE(total, monto, 0)), 0) AS total, COUNT(*) AS cantidad,
+              -- Los que ya figuran como egreso dentro del período (para no restarlos dos veces).
+              COALESCE(SUM(COALESCE(total, monto, 0)) FILTER (
+                WHERE COALESCE((aprobado_at AT TIME ZONE '${TZ}')::date, fecha) BETWEEN $2::date AND $3::date), 0) AS en_periodo
          FROM ${t("gastos")} WHERE empresa_id = $1::uuid AND estado = 'aprobado' AND recurrente IS TRUE`,
-      [empresaId]
+      [empresaId, desde, hasta]
     ),
     // Salarios: salario base de los usuarios activos (lo que se carga en la ficha del usuario).
     db.query(
@@ -259,7 +262,7 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
     }) };
   const porPagar = { total: porPagarFilas.reduce((s, r) => s + r.saldo, 0), cantidad: porPagarFilas.length, top: porPagarFilas.slice(0, 8) };
   const gastosPorAprobar = { total: n(gastosPendQ.rows[0]?.total), cantidad: n(gastosPendQ.rows[0]?.cantidad), en_directorio: n(gastosPendQ.rows[0]?.en_directorio) };
-  const gastosMensuales = { total: n(mensualesQ.rows[0]?.total), cantidad: n(mensualesQ.rows[0]?.cantidad) };
+  const gastosMensuales = { total: n(mensualesQ.rows[0]?.total), cantidad: n(mensualesQ.rows[0]?.cantidad), en_periodo: n(mensualesQ.rows[0]?.en_periodo) };
 
   const salarios = { total: n(salariosQ.rows[0]?.total), con_salario: n(salariosQ.rows[0]?.con_salario), sin_salario: n(salariosQ.rows[0]?.sin_salario) };
 

@@ -64,7 +64,7 @@ const REPORTES: ReporteCard[] = [
     title: "Gastos",
     subtitle: "Finanzas",
     description:
-      "Todos los gastos con su estado (aprobado, rechazado, pendiente) y el detalle completo: quién lo pidió, quién lo aprobó o rechazó y el motivo, moneda, cotización y vencimiento. Con filtros y buscador.",
+      "Gastos aprobados y rechazados con el detalle completo: quién lo pidió, quién lo aprobó o rechazó y el motivo, moneda, cotización y vencimiento. Con filtros y buscador.",
     icon: Receipt,
     href: "/reportes/gastos",
   },

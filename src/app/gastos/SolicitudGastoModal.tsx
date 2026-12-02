@@ -249,15 +249,13 @@ export default function SolicitudGastoModal({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {esDominio ? (
                     <Field label="Tipo de dominio">
-                      <label className="flex h-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2.5 shadow-sm transition hover:border-[#4FAEB2]/50">
+                      <label className="flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2 shadow-sm transition hover:border-[#4FAEB2]/50">
                         <input type="checkbox" checked={esComPy}
                           onChange={(e) => { const py = e.target.checked; setForm((f) => ({ ...f, moneda: py ? "PYG" : "USD", monto_origen: py ? MAX_DOM_PYG : MAX_DOM_USD })); }}
-                          className="h-4 w-4 rounded border-slate-300 text-[#3F8E91] focus:ring-[#4FAEB2]" />
-                        <span className="text-sm">
-                          <span className="font-semibold text-slate-700">Es dominio .com.py</span>
-                          <span className="block text-[11px] text-slate-500">Nacional, en guaraníes (tope ₲ 150.000).</span>
-                        </span>
+                          className="h-4 w-4 shrink-0 rounded border-slate-300 text-[#3F8E91] focus:ring-[#4FAEB2]" />
+                        <span className="truncate text-sm font-semibold text-slate-700">Es dominio .com.py</span>
                       </label>
+                      <p className="mt-1 text-[11px] text-slate-500">Nacional: se carga en guaraníes.</p>
                     </Field>
                   ) : (
                     <Field label="Moneda">

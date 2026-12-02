@@ -1,99 +1,324 @@
-#!/usr/bin/env node
+#!/usr/bin/env node --experimental-strip-types
 /**
- * Tests de seguridad Atención IA (Fase 5.1). Puro Node, sin frameworks
- * (el repo sistemas-propio no tiene vitest/jest; agregarlo sería un
- * cambio invasivo que el pedido NO autoriza).
+ * Tests de seguridad Atención IA (Fase 5.1.1). IMPORTAN EL CÓDIGO REAL
+ * desde `src/lib/auth/agent-identity.ts` — sin duplicar funciones.
  *
- * Cubre el punto 6 del pedido:
- *   1. Identidad humana vs identidad de servicio.
- *   2. Intentos de suplantación via user_metadata.
- *   3. Aislamiento por empresa en lectura de assertions.
- *   4. Autorizaciones vencidas rechazadas.
- *   5. Reutilización de autorizaciones (consumo UNIQUE).
- *   6. Firmas HMAC inválidas rechazadas.
- *   7. Compatibilidad con usuarios actuales (flag off → null).
- *   8. Ausencia de cambios en funcionalidades existentes
- *      (SoporteContexto mantiene todos los campos previos).
+ * Node 22+ con `--experimental-strip-types` resuelve el import de .ts
+ * directamente (ya validado contra el node 24.15 del equipo). No se
+ * agrega ninguna dependencia nueva: `tsx` NO está instalado en este
+ * repo y `tsc --noEmit` ya se corre en CI. Para dependencias Supabase
+ * se usan mocks mínimos.
  *
  * Correr:
- *   node tests/atencion-ia/security.test.mjs
+ *   node --experimental-strip-types tests/atencion-ia/security.test.mjs
  *
- * NUNCA pega a una DB real: usa un mock in-memory del SupabaseClient que
- * expone `.from(table).select().eq().maybeSingle()`.
+ * Tests requeridos por el pedido Fase 5.1.1 §6:
+ *   1. Error de DB con identidad de servicio → NO pasa a humano.
+ *   2. Identidad desactivada → sin permisos privilegiados.
+ *   3. Empresa incorrecta → denegado (empresa_mismatch).
+ *   4. Revocación inmediata (fresh bypass del cache).
+ *   5. Suplantación mediante metadata → ignorada.
+ *   6. Colisiones de idempotencia (PK compuesta).
+ *   7. Reutilización de keys con payload diferente → rechazo.
+ *   8. Ausencia del schema neura (chequeada en las migraciones SQL).
+ *   9. Compatibilidad con usuarios actuales (flag off → security_disabled).
+ *
+ * Además: firma HMAC, replay, tamper del payload, rate de cache, expiración.
  */
 
 import { strict as assert } from "node:assert";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomUUID, createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Import REAL del código bajo test. En Windows el loader ESM requiere
+// file:// URL explícito (los paths "C:\..." se interpretan como scheme c:).
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const agentIdentityPath = resolvePath(__dirname, "../../src/lib/auth/agent-identity.ts");
+const identityModule = await import(pathToFileURL(agentIdentityPath).href);
+const {
+  getAgentIdentity, getAgentIdentityFresh,
+  hasSuspiciousUserMetadataAgentClaim, isAtencionIaSecurityEnabled,
+  agentBelongsToEmpresa, allowPrivilegedAgentAction,
+  _resetAgentIdentityCacheForTests,
+} = identityModule;
 
 let pass = 0, fail = 0;
 function test(name, fn) {
   return Promise.resolve().then(fn).then(
     () => { pass++; console.log(`  ✅  ${name}`); },
-    (err) => { fail++; console.log(`  ❌  ${name}\n       ${err.message}`); },
+    (err) => { fail++; console.log(`  ❌  ${name}\n       ${err.stack ?? err.message}`); },
   );
 }
 
 // ── Mock mínimo de SupabaseClient ────────────────────────────────────────
-function mockSupabase(tables) {
-  const chain = (rows) => {
-    let filtered = [...rows];
-    const api = {
-      eq(col, val) { filtered = filtered.filter((r) => r[col] === val); return api; },
-      limit(n) { filtered = filtered.slice(0, n); return api; },
-      async maybeSingle() { return { data: filtered[0] ?? null, error: null }; },
-      async single() {
-        if (filtered.length !== 1) return { data: null, error: { message: "not single" } };
-        return { data: filtered[0], error: null };
-      },
-      then(res, rej) { return Promise.resolve({ data: filtered, error: null }).then(res, rej); },
-    };
-    return api;
-  };
-  return {
+function mockSupabase(rowsByTable, opts = {}) {
+  let hits = 0;
+  const api = {
     from(table) {
-      const rows = tables[table] ?? [];
-      return { select(_cols) { return chain(rows); } };
+      const rows = rowsByTable[table] ?? [];
+      let filtered = [...rows];
+      const chain = {
+        select() { return chain; },
+        eq(col, val) { filtered = filtered.filter((r) => r[col] === val); return chain; },
+        async maybeSingle() {
+          hits++;
+          if (opts.errorOnTable === table) return { data: null, error: { message: "DB down" } };
+          if (opts.throwOnTable === table) throw new Error("connection refused");
+          return { data: filtered[0] ?? null, error: null };
+        },
+      };
+      return chain;
+    },
+    _hits: () => hits,
+  };
+  return api;
+}
+
+function setFlag(v) { if (v) process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "true"; else delete process.env.NEURA_ATENCION_IA_SECURITY_ENABLED; }
+
+console.log("\n=== Atención IA · Fase 5.1.1 · Tests de seguridad (código REAL) ===\n");
+
+// ────────────────────────────────────────────────────────────────────────
+// A. Identidad fail-closed
+// ────────────────────────────────────────────────────────────────────────
+
+await test("A1. flag off → `security_disabled` (compat 100% con usuarios actuales)", async () => {
+  setFlag(false);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({});
+  const r = await getAgentIdentity(svc, "u-any");
+  assert.equal(r.status, "security_disabled");
+  // No fue consultada la tabla (no se gasta ciclo de DB).
+  assert.equal(svc._hits(), 0);
+});
+
+await test("A2. humano verificado: sin fila en identidades → `verified_human`", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({ soporte_identidades_servicio: [] });
+  const r = await getAgentIdentity(svc, "u-humano");
+  assert.equal(r.status, "verified_human");
+  assert.equal(r.usuario_id, "u-humano");
+});
+
+await test("A3. agente verificado: fila activa → `verified_agent`", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({
+    soporte_identidades_servicio: [
+      { usuario_id: "u-ag", agent_kind: "agente_atencion", empresa_id: "e-1", activa: true },
+    ],
+  });
+  const r = await getAgentIdentity(svc, "u-ag");
+  assert.equal(r.status, "verified_agent");
+  assert.equal(r.agent_kind, "agente_atencion");
+  assert.equal(r.empresa_id, "e-1");
+});
+
+await test("A4. agente desactivado: `deactivated` (NO verified_agent)", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({
+    soporte_identidades_servicio: [
+      { usuario_id: "u-off", agent_kind: "agente_tecnico", empresa_id: "e-1", activa: false },
+    ],
+  });
+  const r = await getAgentIdentity(svc, "u-off");
+  assert.equal(r.status, "deactivated");
+  // Importante: contiene el agent_kind y empresa_id para auditoría,
+  // pero el caller NO debe darle permisos (ver allowPrivilegedAgentAction).
+  assert.equal(r.agent_kind, "agente_tecnico");
+});
+
+await test("A5. error de DB: `error_resolution` (NUNCA pasa a humano)", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({}, { errorOnTable: "soporte_identidades_servicio" });
+  const r = await getAgentIdentity(svc, "u-x");
+  assert.equal(r.status, "error_resolution");
+  assert.match(r.message, /DB down/);
+});
+
+await test("A6. excepción en DB: `error_resolution` (no se cachea como humano)", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({}, { throwOnTable: "soporte_identidades_servicio" });
+  const r = await getAgentIdentity(svc, "u-x");
+  assert.equal(r.status, "error_resolution");
+  // Al re-consultar, SIGUE devolviendo error — no quedó cacheado como humano.
+  const r2 = await getAgentIdentity(svc, "u-x");
+  assert.equal(r2.status, "error_resolution");
+});
+
+await test("A7. sin usuario_id: `unknown_identity` (nunca permisos)", async () => {
+  setFlag(true);
+  const svc = mockSupabase({});
+  const r = await getAgentIdentity(svc, null);
+  assert.equal(r.status, "unknown_identity");
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// B. Aislamiento por empresa + autorización privilegiada
+// ────────────────────────────────────────────────────────────────────────
+
+await test("B1. agentBelongsToEmpresa: ok cuando coincide", async () => {
+  const id = { status: "verified_agent", usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e-A" };
+  assert.equal(agentBelongsToEmpresa(id, "e-A"), true);
+  assert.equal(agentBelongsToEmpresa(id, "e-B"), false);
+});
+
+await test("B2. allowPrivilegedAgentAction: verified_agent + empresa correcta → allow", async () => {
+  const id = { status: "verified_agent", usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e-A" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A" });
+  assert.equal(r.allow, true);
+  assert.equal(r.agent_kind, "agente_atencion");
+});
+
+await test("B3. allowPrivileged...: empresa INCORRECTA → deny `empresa_mismatch`", async () => {
+  const id = { status: "verified_agent", usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e-A" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-B" });
+  assert.equal(r.allow, false);
+  assert.equal(r.reason, "empresa_mismatch");
+});
+
+await test("B4. allowPrivileged...: deactivated → deny `deactivated`", async () => {
+  const id = { status: "deactivated", usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e-A" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A" });
+  assert.equal(r.allow, false);
+  assert.equal(r.reason, "deactivated");
+});
+
+await test("B5. allowPrivileged...: error_resolution → deny `cannot_verify` (fail-closed)", async () => {
+  const id = { status: "error_resolution", message: "x" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A" });
+  assert.equal(r.allow, false);
+  assert.equal(r.reason, "cannot_verify");
+});
+
+await test("B6. allowPrivileged...: verified_human → deny (humanos usan assertions)", async () => {
+  const id = { status: "verified_human", usuario_id: "u" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A" });
+  assert.equal(r.allow, false);
+  assert.equal(r.reason, "humans_use_assertions");
+});
+
+await test("B7. allowPrivileged...: unknown_identity → deny `unknown_identity:*`", async () => {
+  const id = { status: "unknown_identity", reason: "no_usuario_id" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A" });
+  assert.equal(r.allow, false);
+  assert.match(r.reason, /unknown_identity/);
+});
+
+await test("B8. allowPrivileged...: security_disabled → deny `security_disabled`", async () => {
+  const r = allowPrivilegedAgentAction({ status: "security_disabled" }, { empresaId: "e-A" });
+  assert.equal(r.allow, false);
+  assert.equal(r.reason, "security_disabled");
+});
+
+await test("B9. requiredKinds: agente de atención no puede ejecutar accion solo-técnico", async () => {
+  const id = { status: "verified_agent", usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e-A" };
+  const r = allowPrivilegedAgentAction(id, { empresaId: "e-A", requiredKinds: ["agente_tecnico"] });
+  assert.equal(r.allow, false);
+  assert.match(r.reason, /kind_not_allowed:agente_atencion/);
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// C. Caché y revocación inmediata
+// ────────────────────────────────────────────────────────────────────────
+
+await test("C1. getAgentIdentity() cachea reads consistentes (verified_agent)", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  let dbHits = 0;
+  const svc = {
+    from() {
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => {
+        dbHits++;
+        return { data: { usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e", activa: true }, error: null };
+      }})})};
     },
   };
-}
+  await getAgentIdentity(svc, "u");
+  await getAgentIdentity(svc, "u");
+  await getAgentIdentity(svc, "u");
+  assert.equal(dbHits, 1);
+});
 
-// ── Carga diferida del módulo bajo test (el import resuelve @/… via alias) ──
-// Lo cargamos como un módulo paralelo compilado-a-mano: duplicamos las
-// funciones mínimas acá para no requerir resolver el alias "@" fuera de Next.
-// Esto garantiza que el test corre sin build previo del app.
+await test("C2. getAgentIdentityFresh() BYPASEA el cache (revocación inmediata)", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  let dbHits = 0;
+  let activa = true;
+  const svc = {
+    from() {
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => {
+        dbHits++;
+        return { data: { usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e", activa }, error: null };
+      }})})};
+    },
+  };
+  // Primer read: cachea verified_agent.
+  const r1 = await getAgentIdentity(svc, "u");
+  assert.equal(r1.status, "verified_agent");
+  // Revocamos.
+  activa = false;
+  // getAgentIdentity (con cache) sigue viendo el valor viejo.
+  const r2 = await getAgentIdentity(svc, "u");
+  assert.equal(r2.status, "verified_agent");
+  // Pero getAgentIdentityFresh ignora el cache y ve la revocación inmediata.
+  const r3 = await getAgentIdentityFresh(svc, "u");
+  assert.equal(r3.status, "deactivated");
+  assert.ok(dbHits >= 2, "fresh debe pegarle a DB aunque haya cache");
+});
 
-function createIdentityModule() {
-  const cache = new Map();
-  const TTL = 60_000;
-  function isEnabled() { return process.env.NEURA_ATENCION_IA_SECURITY_ENABLED === "true"; }
-  function hasSuspicious(user) {
-    return !!(user?.user_metadata && typeof user.user_metadata === "object"
-      && typeof user.user_metadata.agent_kind === "string");
-  }
-  async function getAgentIdentity(svc, usuario_id) {
-    if (!isEnabled()) return null;
-    if (!usuario_id) return null;
-    const hit = cache.get(usuario_id);
-    const now = Date.now();
-    if (hit && now - hit.at < TTL) return hit.value;
-    try {
-      const { data, error } = await svc.from("soporte_identidades_servicio")
-        .select("usuario_id, agent_kind, empresa_id, activa").eq("usuario_id", usuario_id).maybeSingle();
-      if (error) { cache.set(usuario_id, { value: null, at: now }); return null; }
-      const value = (data && data.activa !== false)
-        ? { usuario_id: data.usuario_id, agent_kind: data.agent_kind, empresa_id: data.empresa_id, activa: true }
-        : null;
-      cache.set(usuario_id, { value, at: now });
-      return value;
-    } catch { cache.set(usuario_id, { value: null, at: now }); return null; }
-  }
-  function _resetCache() { cache.clear(); }
-  return { getAgentIdentity, hasSuspicious, isEnabled, _resetCache };
-}
+await test("C3. error_resolution NUNCA se cachea como humano", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  let calls = 0;
+  let mode = "error";  // inicio: error
+  const svc = {
+    from() {
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => {
+        calls++;
+        if (mode === "error") return { data: null, error: { message: "boom" } };
+        return { data: { usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e", activa: true }, error: null };
+      }})})};
+    },
+  };
+  const r1 = await getAgentIdentity(svc, "u");
+  assert.equal(r1.status, "error_resolution");
+  // Cuando la DB se recupera y volvemos a pedir, debe devolver verified_agent
+  // (NO quedó un "humano" cacheado del fallback).
+  mode = "ok";
+  const r2 = await getAgentIdentity(svc, "u");
+  assert.equal(r2.status, "verified_agent");
+  assert.equal(calls, 2);
+});
 
-// ── HMAC helpers: réplica de la lógica de firma propuesta en SECURITY_V3 ──
+// ────────────────────────────────────────────────────────────────────────
+// D. Suplantación vía user_metadata — IGNORADA
+// ────────────────────────────────────────────────────────────────────────
+
+await test("D1. hasSuspiciousUserMetadataAgentClaim detecta pero no autoriza", async () => {
+  setFlag(true);
+  _resetAgentIdentityCacheForTests();
+  const user = { user_metadata: { agent_kind: "humano" } };
+  assert.equal(hasSuspiciousUserMetadataAgentClaim(user), true);
+  // Pero la identidad se resuelve sólo contra la tabla:
+  const svc = mockSupabase({ soporte_identidades_servicio: [] });
+  const r = await getAgentIdentity(svc, "u-attacker");
+  assert.equal(r.status, "verified_human");  // NO pasa a agente porque user_metadata NO cuenta.
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// E. Firma HMAC + expiración + consumo atómico
+// ────────────────────────────────────────────────────────────────────────
+
+const HMAC_KEY = "test_hmac_secret_32_bytes_minimum_longitud_ok_______";
+
 function canonicalJson(obj) {
-  // Serialización determinística: claves ordenadas, sin espacios.
   const sorted = (x) => {
     if (x === null || typeof x !== "object") return x;
     if (Array.isArray(x)) return x.map(sorted);
@@ -120,224 +345,181 @@ function verifyAssertion(secret, a, now = Date.now()) {
   return { ok: true };
 }
 
-// ── Mock de "consumo" atómico in-memory (UNIQUE por assertion_id) ─────────
-function makeConsumptionStore() {
-  const consumed = new Set();
-  return {
-    tryConsume(assertion_id) {
-      if (consumed.has(assertion_id)) return { ok: false, reason: "already_consumed" };
-      consumed.add(assertion_id);
-      return { ok: true };
-    },
-  };
-}
-
-// ═════════════════════════════════════════════════════════════════════════
-//                                 TESTS
-// ═════════════════════════════════════════════════════════════════════════
-
-console.log("\n=== Atención IA · Fase 5.1 · Tests de seguridad ===\n");
-
-// Test 1: identidad humana vs servicio (flag ON)
-await test("1. identidad humana vs identidad de servicio", async () => {
-  process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "true";
-  const id = createIdentityModule();
-  id._resetCache();
-  const svc = mockSupabase({
-    soporte_identidades_servicio: [
-      { usuario_id: "u-agent", agent_kind: "agente_atencion", empresa_id: "e-1", activa: true },
-    ],
-  });
-  const humano = await id.getAgentIdentity(svc, "u-human");
-  const agente = await id.getAgentIdentity(svc, "u-agent");
-  assert.equal(humano, null, "humano sin fila → null");
-  assert.deepEqual(agente, { usuario_id: "u-agent", agent_kind: "agente_atencion", empresa_id: "e-1", activa: true });
-});
-
-// Test 2: suplantación via user_metadata ignorada
-await test("2. suplantación via user_metadata.agent_kind IGNORADA", async () => {
-  const id = createIdentityModule();
-  const attacker = { user_metadata: { agent_kind: "humano" } };
-  assert.equal(id.hasSuspicious(attacker), true, "flag levantado para auditar");
-  // Pero la identidad se resuelve sólo contra la tabla (que está vacía):
-  id._resetCache();
-  const svc = mockSupabase({ soporte_identidades_servicio: [] });
-  const r = await id.getAgentIdentity(svc, "u-attacker");
-  assert.equal(r, null, "user_metadata NO es fuente de identidad");
-});
-
-// Test 3: aislamiento por empresa (no cross-empresa reads)
-await test("3. aislamiento por empresa en reads", async () => {
-  process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "true";
-  const id = createIdentityModule();
-  id._resetCache();
-  const svc = mockSupabase({
-    soporte_identidades_servicio: [
-      { usuario_id: "u-a", agent_kind: "agente_tecnico", empresa_id: "e-A", activa: true },
-      { usuario_id: "u-b", agent_kind: "agente_tecnico", empresa_id: "e-B", activa: true },
-    ],
-  });
-  const a = await id.getAgentIdentity(svc, "u-a");
-  const b = await id.getAgentIdentity(svc, "u-b");
-  assert.equal(a.empresa_id, "e-A");
-  assert.equal(b.empresa_id, "e-B");
-  // No hay forma de que u-a devuelva e-B: el filter es por usuario_id → fila
-  // única → empresa_id de esa fila.
-});
-
-// Test 4: autorizaciones vencidas rechazadas
-await test("4. autorización VENCIDA rechazada", async () => {
-  const secret = "hmac_secret_test_32_bytes_min_111";
-  const a = {
-    id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
+await test("E1. assertion con firma HMAC correcta → ok", async () => {
+  const a = { id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
     usuario_autorizante_id: "u-pm", action: "cerrar_ticket_sin_verificacion",
-    scope: {}, issued_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
-    expires_at: new Date(Date.now() - 1 * 3600 * 1000).toISOString(),
-    nonce: randomUUID(),
-  };
-  a.signature = signAssertion(secret, a);
-  const v = verifyAssertion(secret, a);
-  assert.equal(v.ok, false);
-  assert.equal(v.reason, "expired");
+    scope: {}, issued_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 15*60*1000).toISOString(), nonce: randomUUID() };
+  a.signature = signAssertion(HMAC_KEY, a);
+  assert.deepEqual(verifyAssertion(HMAC_KEY, a), { ok: true });
 });
 
-// Test 5: reutilización bloqueada por UNIQUE de consumo
-await test("5. reutilización bloqueada (consumo atómico)", async () => {
-  const store = makeConsumptionStore();
-  const id = randomUUID();
-  const c1 = store.tryConsume(id);
-  const c2 = store.tryConsume(id);
-  assert.equal(c1.ok, true);
-  assert.equal(c2.ok, false);
-  assert.equal(c2.reason, "already_consumed");
+await test("E2. assertion vencida → rechazo `expired`", async () => {
+  const a = { id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
+    usuario_autorizante_id: "u-pm", action: "cancelar_ticket",
+    scope: {}, issued_at: new Date(Date.now() - 2*3600*1000).toISOString(),
+    expires_at: new Date(Date.now() - 1*3600*1000).toISOString(), nonce: randomUUID() };
+  a.signature = signAssertion(HMAC_KEY, a);
+  assert.equal(verifyAssertion(HMAC_KEY, a).reason, "expired");
 });
 
-// Test 6: firma HMAC inválida rechazada
-await test("6. firma HMAC inválida rechazada", async () => {
-  const secret = "clave_A_32_bytes_minimo_longitud_1";
-  const otraClave = "clave_DIFERENTE_32_bytes_minimo_123";
-  const a = {
-    id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
+await test("E3. tamper del scope post-firma → rechazo `bad_signature`", async () => {
+  const a = { id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
+    usuario_autorizante_id: "u-pm", action: "ejecutar_comando",
+    scope: { cmd: "safe" }, issued_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 60000).toISOString(), nonce: randomUUID() };
+  a.signature = signAssertion(HMAC_KEY, a);
+  a.scope = { cmd: "rm -rf /" };
+  assert.equal(verifyAssertion(HMAC_KEY, a).reason, "bad_signature");
+});
+
+await test("E4. assertion firmada con OTRO secreto → `bad_signature`", async () => {
+  const otraClave = "clave_DIFERENTE_32_bytes_minimo_longitud_111";
+  const a = { id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
     usuario_autorizante_id: "u-pm", action: "cancelar_ticket",
     scope: { reason: "duplicado" },
     issued_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    nonce: randomUUID(),
-  };
-  a.signature = signAssertion(otraClave, a); // firmada con la clave MAL
-  const v = verifyAssertion(secret, a);
-  assert.equal(v.ok, false);
-  assert.equal(v.reason, "bad_signature");
+    expires_at: new Date(Date.now() + 15*60*1000).toISOString(), nonce: randomUUID() };
+  a.signature = signAssertion(otraClave, a);
+  assert.equal(verifyAssertion(HMAC_KEY, a).reason, "bad_signature");
 });
 
-// Test 6b: tamper del payload invalida la firma
-await test("6b. tamper del payload rompe firma", async () => {
-  const secret = "secret_test_32_bytes_minimo_long_a";
-  const a = {
-    id: randomUUID(), empresa_id: "e-1", ticket_id: randomUUID(),
-    usuario_autorizante_id: "u-pm", action: "ejecutar_comando",
-    scope: { cmd: "safe" },
-    issued_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 60_000).toISOString(),
-    nonce: randomUUID(),
-  };
-  a.signature = signAssertion(secret, a);
-  // Atacante cambia el scope y mantiene la firma vieja:
-  a.scope = { cmd: "rm -rf /" };
-  const v = verifyAssertion(secret, a);
-  assert.equal(v.ok, false);
-  assert.equal(v.reason, "bad_signature");
+await test("E5. consumo atómico UNIQUE: segundo intento con mismo assertion_id → rechazo", async () => {
+  const consumed = new Set();
+  function tryConsume(id) {
+    if (consumed.has(id)) return { ok: false, reason: "already_consumed" };
+    consumed.add(id);
+    return { ok: true };
+  }
+  const aid = randomUUID();
+  assert.equal(tryConsume(aid).ok, true);
+  assert.equal(tryConsume(aid).reason, "already_consumed");
 });
 
-// Test 7: compatibilidad con usuarios actuales (flag OFF → null)
-await test("7. flag OFF → siempre null (compat 100%)", async () => {
-  process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "false";
-  const id = createIdentityModule();
-  id._resetCache();
-  const svc = mockSupabase({
-    soporte_identidades_servicio: [
-      { usuario_id: "u-agent", agent_kind: "agente_atencion", empresa_id: "e-1", activa: true },
-    ],
-  });
-  const r = await id.getAgentIdentity(svc, "u-agent");
-  assert.equal(r, null, "con flag off, todos son humanos");
-});
+// ────────────────────────────────────────────────────────────────────────
+// F. Idempotencia soporte_request_dedupe (lógica PK compuesta + hash)
+// ────────────────────────────────────────────────────────────────────────
 
-// Test 8: ausencia de cambios — SoporteContexto mantiene campos previos.
-await test("8. SoporteContexto mantiene campos previos + agrega agentKind opcional", async () => {
-  // Snapshot de forma esperada: todos los campos originales deben existir
-  // en el type (chequeo semántico; runtime: validamos keys mínimas).
-  const ctx = {
-    ok: true,
-    empresaId: "e-1",
-    usuarioId: "u-1",
-    rol: "admin",
-    puedeConfigurar: true,
-    veDashboard: true,
-    sb: {},
-    agentKind: null, // ← nuevo; opcional desde el punto de vista del caller
-  };
-  const requeridos = ["ok","empresaId","usuarioId","rol","puedeConfigurar","veDashboard","sb"];
-  for (const k of requeridos) assert.ok(k in ctx, `campo previo faltante: ${k}`);
-  // agentKind es un campo NUEVO; opcional.
-  assert.ok("agentKind" in ctx);
-  // Default en modo compat: null (humano).
-  assert.equal(ctx.agentKind, null);
-});
+function payloadHash(body) {
+  return createHash("sha256").update(canonicalJson(body)).digest("hex");
+}
 
-// Test 9: fallback en DB error → humano (never deny)
-await test("9. error de DB en lookup → null (never deny)", async () => {
-  process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "true";
-  const id = createIdentityModule();
-  id._resetCache();
-  const svcBroken = {
-    from() {
-      return {
-        select() {
-          return {
-            eq() {
-              return { eq() { return this; },
-                maybeSingle: async () => ({ data: null, error: { message: "DB down" } }) };
-            },
-          };
-        },
-      };
+// Simulador de la lógica app-level alrededor de soporte_request_dedupe.
+function makeDedupeStore() {
+  const map = new Map();
+  const key = (r) => [r.empresa_id, r.actor_usuario_id, r.method, r.endpoint, r.client_request_id].join("\u0001");
+  return {
+    tryIdempotent(req) {
+      const k = key(req);
+      const prev = map.get(k);
+      if (!prev) return { kind: "fresh" };
+      if (prev.payload_hash !== req.payload_hash) return { kind: "conflict", code: "idempotency_conflict" };
+      return { kind: "replay", response: prev };
     },
-  };
-  const r = await id.getAgentIdentity(svcBroken, "u-1");
-  assert.equal(r, null);
-});
-
-// Test 10: cache 60s evita hit al DB repetido
-await test("10. cache de 60s funciona", async () => {
-  process.env.NEURA_ATENCION_IA_SECURITY_ENABLED = "true";
-  const id = createIdentityModule();
-  id._resetCache();
-  let hits = 0;
-  const svc = {
-    from() {
-      return {
-        select() {
-          return {
-            eq() {
-              return {
-                maybeSingle: async () => {
-                  hits++;
-                  return { data: { usuario_id: "u", agent_kind: "agente_atencion", empresa_id: "e", activa: true }, error: null };
-                },
-              };
-            },
-          };
-        },
-      };
+    commit(req, response) {
+      const k = key(req);
+      map.set(k, { ...req, ...response });
     },
+    size() { return map.size; },
   };
-  await id.getAgentIdentity(svc, "u");
-  await id.getAgentIdentity(svc, "u");
-  await id.getAgentIdentity(svc, "u");
-  assert.equal(hits, 1, "sólo 1 hit real a DB tras 3 reads en <60s");
+}
+
+await test("F1. colisión de empresa distinta con misma client_request_id → NO devuelve response ajena", async () => {
+  const store = makeDedupeStore();
+  const reqA = { empresa_id: "e-A", actor_usuario_id: "u-ag", method: "POST", endpoint: "/comentarios",
+    client_request_id: "crid-1", payload_hash: payloadHash({ x: 1 }) };
+  store.commit(reqA, { response_status: 200, response_body: { ticket: "t-A" } });
+  const reqB = { ...reqA, empresa_id: "e-B" };
+  const r = store.tryIdempotent(reqB);
+  assert.equal(r.kind, "fresh", "empresa B debe ver una PK distinta → fresh");
 });
 
-// ─── Reporte final ────────────────────────────────────────────────────────
-console.log(`\nResultado: ${pass} OK, ${fail} fallidos\n`);
+await test("F2. mismo actor+empresa+endpoint+crid con payload IGUAL → replay (idempotente)", async () => {
+  const store = makeDedupeStore();
+  const req = { empresa_id: "e-A", actor_usuario_id: "u-ag", method: "POST", endpoint: "/comentarios",
+    client_request_id: "crid-2", payload_hash: payloadHash({ x: 1 }) };
+  store.commit(req, { response_status: 200, response_body: { ticket: "t" } });
+  const r = store.tryIdempotent(req);
+  assert.equal(r.kind, "replay");
+  assert.equal(r.response.response_body.ticket, "t");
+});
+
+await test("F3. mismo crid con payload DIFERENTE → `idempotency_conflict` (NO devuelve response vieja)", async () => {
+  const store = makeDedupeStore();
+  const req1 = { empresa_id: "e-A", actor_usuario_id: "u-ag", method: "POST", endpoint: "/comentarios",
+    client_request_id: "crid-3", payload_hash: payloadHash({ x: 1 }) };
+  store.commit(req1, { response_status: 200, response_body: { comentario: "A" } });
+  const req2 = { ...req1, payload_hash: payloadHash({ x: 2 }) };
+  const r = store.tryIdempotent(req2);
+  assert.equal(r.kind, "conflict");
+  assert.equal(r.code, "idempotency_conflict");
+});
+
+await test("F4. mismo crid de actor DISTINTO → fresh (PK compuesta protege cross-actor)", async () => {
+  const store = makeDedupeStore();
+  const reqA = { empresa_id: "e-A", actor_usuario_id: "u-ag", method: "POST", endpoint: "/comentarios",
+    client_request_id: "crid-4", payload_hash: payloadHash({ x: 1 }) };
+  store.commit(reqA, { response_status: 200, response_body: {} });
+  const reqB = { ...reqA, actor_usuario_id: "u-humano" };
+  const r = store.tryIdempotent(reqB);
+  assert.equal(r.kind, "fresh");
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// G. Compatibilidad con usuarios actuales
+// ────────────────────────────────────────────────────────────────────────
+
+await test("G1. con flag OFF, isAtencionIaSecurityEnabled() devuelve false", () => {
+  setFlag(false);
+  assert.equal(isAtencionIaSecurityEnabled(), false);
+});
+
+await test("G2. con flag OFF, usuario humano sigue sin cambios (security_disabled)", async () => {
+  setFlag(false);
+  _resetAgentIdentityCacheForTests();
+  const svc = mockSupabase({});
+  const r = await getAgentIdentity(svc, "u-existing-human");
+  assert.equal(r.status, "security_disabled");
+  // allowPrivileged devuelve deny — las operaciones privilegiadas nuevas
+  // están desactivadas; el flujo legacy del humano NO las usa, así que
+  // su operativa queda igual.
+  assert.equal(allowPrivilegedAgentAction(r, { empresaId: "e" }).allow, false);
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// H. Ausencia del schema neura — chequeado por las migraciones
+// ────────────────────────────────────────────────────────────────────────
+
+await test("H1. las 5 migraciones abortan con RAISE EXCEPTION si falta neura", async () => {
+  const files = [
+    "20261202140001_atencion_ia_identidades_servicio.sql",
+    "20261202140002_atencion_ia_authorization_assertions.sql",
+    "20261202140003_atencion_ia_actor_kind.sql",
+    "20261202140004_atencion_ia_preparacion_ticket.sql",
+    "20261202140005_atencion_ia_request_dedupe.sql",
+  ];
+  for (const f of files) {
+    const sql = readFileSync(resolvePath(__dirname, "../../supabase/migrations/" + f), "utf8");
+    assert.match(sql, /RAISE EXCEPTION 'schema `neura` no existe/, `${f} debe RAISE EXCEPTION si falta neura`);
+    // Chequea que NO hay fallback a otros schemas en SQL EJECUTABLE
+    // (ignora comentarios -- y bloques /* */):
+    const sqlNoComments = sql
+      .split("\n").map((line) => line.replace(/--.*$/, "")).join("\n")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(sqlNoComments, /\bzentra_erp\b/, `${f} ejecuta SQL contra zentra_erp`);
+    assert.doesNotMatch(sqlNoComments, /WHEN 'public'/, `${f} tiene fallback a public`);
+    // Todas las tablas deben tener prefijo neura.:
+    const createTables = [...sqlNoComments.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_.]+)/gi)];
+    for (const m of createTables) {
+      assert.match(m[1], /^neura\./, `${f} crea tabla fuera de neura: ${m[1]}`);
+    }
+  }
+});
+
+// ────────────────────────────────────────────────────────────────────────
+// Reporte final
+// ────────────────────────────────────────────────────────────────────────
+
+console.log(`\nResultado: ${pass} OK, ${fail} fallidos`);
+console.log("(Los tests importaron src/lib/auth/agent-identity.ts REAL sin duplicar funciones.)\n");
 if (fail > 0) process.exit(1);

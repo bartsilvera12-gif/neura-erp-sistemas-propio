@@ -13,7 +13,8 @@ import { SOPORTE_SLUG, puedeConfigurarSoporte, puedeUsarSoporte, puedeVerDashboa
 import { memoriaSesion, type SesionSoporte } from "@/lib/soporte/cache";
 import {
   getAgentIdentity, hasSuspiciousUserMetadataAgentClaim,
-  isAtencionIaSecurityEnabled, type AgentKind,
+  isAtencionIaSecurityEnabled, agentBelongsToEmpresa,
+  type AgentKind, type IdentityResolution,
 } from "@/lib/auth/agent-identity";
 
 export type SoporteContexto = {
@@ -27,15 +28,30 @@ export type SoporteContexto = {
   /** Cliente del schema de datos de la empresa (service role). */
   sb: AppSupabaseClient;
   /**
-   * Identidad server-side del "kind" del usuario (Atención IA — I7).
-   *   - `null` = humano por default (comportamiento legacy).
-   *   - "agente_atencion" | "agente_tecnico" | "bot_interno" = agente,
-   *      resuelto contra `neura.soporte_identidades_servicio`.
+   * Identidad server-side del "kind" del usuario (Atención IA — I7, 5.1.1).
    *
-   * Chequeado ÚNICAMENTE server-side; no se lee `user_metadata.agent_kind`
-   * (modificable por el propio usuario). Si el feature flag
-   * `NEURA_ATENCION_IA_SECURITY_ENABLED` NO está activado, SIEMPRE es `null`
-   * para preservar la operativa actual.
+   * Es un ENUM DISCRIMINADO (8 estados) resuelto contra
+   * `neura.soporte_identidades_servicio`. El caller consulta
+   * `agentIdentity.status` para decidir:
+   *   - "security_disabled" → operativa legacy (flag off; humano sin assertions).
+   *   - "verified_human"    → usuario sin fila en identidades (flag on).
+   *   - "verified_agent"    → agente válido; `empresa_id` DEBE coincidir
+   *                           con `empresaId` del contexto (chequeado abajo
+   *                           con `allowPrivilegedAgentAction()`).
+   *   - "deactivated"       → agente desactivado; sin permisos.
+   *   - "unknown_identity"  → sin usuario_id; sin permisos.
+   *   - "error_resolution"  → DB error; NO cae a "humano por default"
+   *                           — el caller debe decidir fail-closed.
+   *
+   * NUNCA se lee `user_metadata.agent_kind` (modificable por el usuario).
+   */
+  agentIdentity: IdentityResolution;
+  /**
+   * Alias deprecado — se mantiene para compatibilidad de los callers
+   * existentes que sólo leen `agentKind`. Siempre `null` para
+   * security_disabled / verified_human / unknown_identity / error_resolution
+   * / deactivated / empresa_mismatch. Nuevos callers deben usar
+   * `agentIdentity` que trae todo el enum.
    */
   agentKind: AgentKind | null;
 };
@@ -111,7 +127,7 @@ async function contexto(sesion: SesionSoporte | null): Promise<SoporteAuth> {
   };
   if (!puedeUsarSoporte(sujeto)) return { ok: false, status: 403, message: "Sin acceso al módulo Soporte" };
   const sb = await getChatServiceClientForEmpresa(sesion.empresaId);
-  const agentKind = await resolveAgentKind(sesion);
+  const identity = await resolveAgentIdentity(sesion);
   return {
     ok: true,
     empresaId: sesion.empresaId,
@@ -120,34 +136,40 @@ async function contexto(sesion: SesionSoporte | null): Promise<SoporteAuth> {
     puedeConfigurar: puedeConfigurarSoporte(sujeto),
     veDashboard: puedeVerDashboardSoporte(sujeto),
     sb,
-    agentKind,
+    agentIdentity: identity,
+    agentKind: identity.status === "verified_agent" && agentBelongsToEmpresa(identity, sesion.empresaId)
+      ? identity.agent_kind : null,
   };
 }
 
 /**
- * Resuelve el `agent_kind` del usuario autenticado contra la tabla
- * `neura.soporte_identidades_servicio`. Devuelve null si:
- *  - El feature flag `NEURA_ATENCION_IA_SECURITY_ENABLED` NO está activo.
- *  - El usuario no tiene fila en esa tabla (= humano).
- *  - La tabla no existe o hay un error (fallback silencioso a humano).
+ * Resuelve `IdentityResolution` del usuario. NUNCA lanza; siempre devuelve
+ * un estado explícito. Si el flag de seguridad está apagado, devuelve
+ * `security_disabled` (operativa 100% legacy).
  *
- * Ayudante que loguea un intento sospechoso si el usuario tiene algo
- * en `user_metadata.agent_kind` (dato NO confiable; se ignora
- * deliberadamente — ver docs/SECURITY_V3.md §1.1).
+ * El `agentKind` del contexto se expone SOLO cuando el agente pertenece
+ * a la misma empresa del contexto (anti-cross-empresa).
  */
-async function resolveAgentKind(sesion: SesionSoporte): Promise<AgentKind | null> {
-  if (!isAtencionIaSecurityEnabled()) return null;
-  // Log de tentativa de suplantación vía user_metadata.
+async function resolveAgentIdentity(sesion: SesionSoporte): Promise<IdentityResolution> {
+  if (!isAtencionIaSecurityEnabled()) return { status: "security_disabled" };
   if (hasSuspiciousUserMetadataAgentClaim((sesion as unknown as { user?: { user_metadata?: unknown } }).user)) {
     console.warn("[soporte-auth] user_metadata.agent_kind presente — IGNORADO por diseño", { usuarioId: sesion.usuarioId });
   }
   try {
     const svc = createServiceRoleClient();
-    const id = await getAgentIdentity(svc as unknown as Parameters<typeof getAgentIdentity>[0], sesion.usuarioId);
-    return id?.agent_kind ?? null;
+    const identity = await getAgentIdentity(svc as unknown as Parameters<typeof getAgentIdentity>[0], sesion.usuarioId);
+    // Anti-cross-empresa: si la identidad del agente apunta a otra empresa,
+    // la degradamos a `unknown_identity` para que no gane permisos acá.
+    if (identity.status === "verified_agent" && identity.empresa_id !== sesion.empresaId) {
+      console.warn("[soporte-auth] empresa_mismatch en agent_identity → degradado a unknown", {
+        usuarioId: sesion.usuarioId, agentEmpresa: identity.empresa_id, ctxEmpresa: sesion.empresaId,
+      });
+      return { status: "unknown_identity", reason: "no_sesion" };
+    }
+    return identity;
   } catch (err) {
-    console.warn("[soporte-auth] resolveAgentKind excepción → null", { err: String((err as any)?.message || err) });
-    return null;
+    console.warn("[soporte-auth] resolveAgentIdentity excepción", { err: String((err as any)?.message || err) });
+    return { status: "error_resolution", message: String((err as any)?.message ?? err) };
   }
 }
 
@@ -161,7 +183,7 @@ export async function requireCargaSoporteApi(request: Request): Promise<SoporteA
   const sesion = await sesionDe(token ? `bearer:${token}` : "", () => getAuthUserForApiRoute(request));
   if (sesion?.pm) {
     const sb = await getChatServiceClientForEmpresa(sesion.empresaId);
-    const agentKind = await resolveAgentKind(sesion);
+    const identity = await resolveAgentIdentity(sesion);
     return {
       ok: true,
       empresaId: sesion.empresaId,
@@ -170,7 +192,9 @@ export async function requireCargaSoporteApi(request: Request): Promise<SoporteA
       puedeConfigurar: false,
       veDashboard: false,
       sb,
-      agentKind,
+      agentIdentity: identity,
+      agentKind: identity.status === "verified_agent" && agentBelongsToEmpresa(identity, sesion.empresaId)
+        ? identity.agent_kind : null,
     };
   }
   return contexto(sesion);

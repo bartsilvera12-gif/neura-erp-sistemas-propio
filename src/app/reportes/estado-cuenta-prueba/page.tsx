@@ -2,7 +2,7 @@
 
 /**
  * Estado de cuenta — PANTALLA DE PRUEBA (no reemplaza a /reportes/estado-cuenta).
- * Saldos por cuenta (apertura → ingresos → egresos → cierre), comparación contra el extracto del banco y lo comprometido que todavía no se movió.
+ * Resultado del período por cuenta (entró, salió, neto), comparación contra el extracto del banco y lo comprometido que todavía no se movió.
  * Solo lectura.
  */
 import Link from "next/link";
@@ -98,6 +98,8 @@ export default function EstadoCuentaPruebaPage() {
   }
 
   const c = data?.comprometido;
+  const neto = data ? data.total.ingresos - data.total.egresos : 0;
+  const proyeccion = c ? neto + c.por_cobrar.total - c.por_pagar.total - c.gastos_por_aprobar.total : 0;
 
   return (
     <div className="w-full min-w-0 max-w-full space-y-6">
@@ -135,13 +137,12 @@ export default function EstadoCuentaPruebaPage() {
       {data && !cargando ? (
         <>
           {/* 1 · Saldos */}
-          <Seccion titulo="Saldos por cuenta" ayuda="El saldo de apertura es lo acumulado en el sistema antes del período. Todavía no hay un saldo inicial cargado por cuenta.">
+          <Seccion titulo="Resultado del período" ayuda="Solo lo que entró y salió entre las fechas elegidas.">
             <div className={`${CARD} overflow-hidden`}>
-              <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-4 lg:divide-y-0">
-                <Cifra l="Saldo de apertura" v={gs(data.total.apertura)} sub={`al ${fFecha(data.periodo.desde)}`} />
+              <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <Cifra l="Entró" v={gs(data.total.ingresos)} cls="text-emerald-700" icono={<ArrowDownLeft className="h-3.5 w-3.5" />} />
                 <Cifra l="Salió" v={gs(data.total.egresos)} cls="text-rose-700" icono={<ArrowUpRight className="h-3.5 w-3.5" />} />
-                <Cifra l="Saldo de cierre" v={gs(data.total.cierre)} cls="text-[#3F8E91]" sub={`al ${fFecha(data.periodo.hasta)}`} destacado />
+                <Cifra l="Neto del período" v={gs(neto)} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub={`${fFecha(data.periodo.desde)} — ${fFecha(data.periodo.hasta)}`} destacado />
               </div>
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -151,9 +152,8 @@ export default function EstadoCuentaPruebaPage() {
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#4FAEB2]/30 bg-[#4FAEB2]/10 text-[#3F8E91]">{ICONO[s.cuenta]}</span>
                     <p className="min-w-0 truncate text-sm font-semibold text-slate-800">{NOMBRE_CUENTA[s.cuenta]}</p>
                   </div>
-                  <p className="mt-3 text-xl font-semibold tabular-nums tracking-tight text-slate-900">{gs(s.cierre)}</p>
+                  <p className="mt-3 text-xl font-semibold tabular-nums tracking-tight text-slate-900">{gs(s.ingresos - s.egresos)}</p>
                   <dl className="mt-2 space-y-0.5 text-xs text-slate-500">
-                    <Renglon l="Apertura" v={gs(s.apertura)} />
                     <Renglon l="Entró" v={gs(s.ingresos)} cls="text-emerald-700" />
                     <Renglon l="Salió" v={gs(s.egresos)} cls="text-rose-700" />
                   </dl>
@@ -230,9 +230,9 @@ export default function EstadoCuentaPruebaPage() {
                 </div>
                 <div className={`${CARD} p-4`}>
                   <p className={LABEL_CLS}>Si se cobra y se paga todo</p>
-                  <p className={`text-xl font-semibold tabular-nums ${c.proyeccion >= 0 ? "text-[#3F8E91]" : "text-rose-700"}`}>{gs(c.proyeccion)}</p>
+                  <p className={`text-xl font-semibold tabular-nums ${proyeccion >= 0 ? "text-[#3F8E91]" : "text-rose-700"}`}>{gs(proyeccion)}</p>
                   <dl className="mt-3 space-y-1.5 text-xs text-slate-600">
-                    <Renglon l="Saldo de cierre" v={gs(data.total.cierre)} />
+                    <Renglon l="Neto del período" v={gs(neto)} />
                     <Renglon l="+ Me deben" v={gs(c.por_cobrar.total)} cls="text-emerald-700" />
                     <Renglon l="− Debo" v={gs(c.por_pagar.total + c.gastos_por_aprobar.total)} cls="text-rose-700" />
                   </dl>

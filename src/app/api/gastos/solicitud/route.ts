@@ -1,22 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { requireContabilidadApiAccess } from "@/lib/contabilidad/contabilidad-auth";
+import { requireGastosApiAccess } from "@/lib/gastos/gastos-auth";
 import { crearSolicitudGasto, parseSolicitudGastoInput, GastoError } from "@/lib/gastos/server/gastos-pg";
-import { notificarSolicitudGasto } from "@/lib/gastos/solicitud-gasto-notificar";
+import { nombreUsuarioGasto, notificarSolicitudGasto } from "@/lib/gastos/solicitud-gasto-notificar";
 
 export const runtime = "nodejs";
 
-/** POST /api/gastos/solicitud — crea una solicitud de gasto simple (borrador) + avisa a Guillermo. */
+/** POST /api/gastos/solicitud — crea una solicitud de gasto simple (pendiente) + avisa a Guillermo. */
 export async function POST(request: NextRequest) {
-  const auth = await requireContabilidadApiAccess(request);
+  const auth = await requireGastosApiAccess(request);
   if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
   try {
     const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
     const input = parseSolicitudGastoInput(await request.json().catch(() => ({})));
-    const header = await crearSolicitudGasto(schema, auth.empresaId, input);
+    const nombre = await nombreUsuarioGasto(auth.empresaId, auth.usuarioCatalogId);
+    const header = await crearSolicitudGasto(schema, auth.empresaId, input, { id: auth.usuarioCatalogId, nombre });
 
-    // Aviso a Guillermo (best-effort, no bloquea la creación).
+    // Aviso al encargado (best-effort, no bloquea la creación).
     await notificarSolicitudGasto(
       auth.empresaId,
       {

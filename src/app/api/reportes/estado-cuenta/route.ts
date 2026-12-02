@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
             .select("monto, fecha, categoria, descripcion, tipo")
             .eq("empresa_id", empresaId)
             // Solo gastos reales: sin solicitudes pendientes (borrador) ni anulados.
-            .not("estado", "in", "(borrador,anulado)")
+            .not("estado", "in", "(borrador,anulado,rechazado)")
             .gte("fecha", desde)
             .lt("fecha", hastaEx)
             .order("fecha", { ascending: false })

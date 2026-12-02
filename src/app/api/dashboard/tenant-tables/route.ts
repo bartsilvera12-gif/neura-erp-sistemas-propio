@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
       supabase.from("ventas_items").select("*").eq("empresa_id", empresaId),
       supabase.from("compras").select("*").eq("empresa_id", empresaId),
       // Solo gastos reales: las solicitudes sin aprobar (borrador) y los anulados no suman.
-      supabase.from("gastos").select("id, monto, fecha").eq("empresa_id", empresaId).not("estado", "in", "(borrador,anulado)"),
+      supabase.from("gastos").select("id, monto, fecha").eq("empresa_id", empresaId).not("estado", "in", "(borrador,anulado,rechazado)"),
       supabase
         .from("suscripciones")
         .select("id, cliente_id, precio, moneda, fecha_inicio, created_at")

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import MontoInput from "@/components/ui/MontoInput";
 import { FechaSelect } from "@/components/ui/FechaSelect";
 import {
-  crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, getGastoDetalle, getCotizacionMercado,
+  crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, rechazarSolicitudGasto, getGastoDetalle, getCotizacionMercado,
   type SolicitudGastoForm,
 } from "@/lib/gastos/servicios-client";
 
@@ -37,20 +37,24 @@ function emptyForm(): SolicitudGastoForm {
 }
 
 export default function SolicitudGastoModal({
-  mode, gastoId, onClose, onSaved, onRechazar,
+  mode, gastoId, puedeAprobar = false, onClose, onSaved,
 }: {
   /** "nuevo" = crear solicitud · "revisar" = editar + Aprobar/Rechazar. */
   mode: "nuevo" | "revisar";
   gastoId: string | null;
+  /** Solo el encargado de gastos (Guillermo) o un administrador aprueba o rechaza. */
+  puedeAprobar?: boolean;
   onClose: () => void;
   onSaved: () => void;
-  onRechazar?: () => void;
 }) {
   const [form, setForm] = useState<SolicitudGastoForm>(emptyForm());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(mode !== "nuevo");
   const [done, setDone] = useState(false);
+  const [rechazando, setRechazando] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [solicito, setSolicito] = useState<string | null>(null);
   const [cotizInfo, setCotizInfo] = useState<{ fuente: string; stale?: boolean } | null>(null);
   const cotizCargada = useRef(false);
 
@@ -85,6 +89,7 @@ export default function SolicitudGastoModal({
         fecha_vencimiento: h.fecha_vencimiento ? String(h.fecha_vencimiento).slice(0, 10) : null,
         hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
       });
+      setSolicito((h.solicitado_por as string | null) ?? null);
       setLoading(false);
     });
   }, [mode, gastoId]);
@@ -138,6 +143,15 @@ export default function SolicitudGastoModal({
       onSaved();
     } finally { setBusy(false); }
   }
+  async function rechazar() {
+    if (busy || !gastoId || motivo.trim().length < 3) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await rechazarSolicitudGasto(gastoId, motivo.trim());
+      if (!r.ok) { setError(r.error); return; }
+      onSaved();
+    } finally { setBusy(false); }
+  }
   async function guardarSolo() {
     if (busy || !canSubmit) return;
     setBusy(true); setError(null);
@@ -158,7 +172,7 @@ export default function SolicitudGastoModal({
             </div>
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-slate-900">{titulo}</h2>
-              <p className="text-xs text-slate-500">Al crearla, Guillermo recibe el aviso para aprobar.</p>
+              <p className="text-xs text-slate-500">{mode === "revisar" && solicito ? `Solicitó ${solicito}.` : "Al crearla, Guillermo recibe el aviso para aprobar."}</p>
             </div>
           </div>
           <button onClick={onClose} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
@@ -295,6 +309,20 @@ export default function SolicitudGastoModal({
                 </section>
               )}
 
+              {mode === "revisar" && !puedeAprobar && (
+                <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">Solo Guillermo (o un administrador) puede aprobar o rechazar esta solicitud. Vos podés corregirla y guardar.</p>
+              )}
+
+              {rechazando && (
+                <section className="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm">
+                  <p className="text-sm font-semibold text-slate-800">¿Por qué la rechazás?</p>
+                  <p className="mt-0.5 text-xs text-slate-500">El motivo es obligatorio: lo ve quien la solicitó y queda en el reporte de Gastos.</p>
+                  <textarea autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={500}
+                    placeholder="Ej: no está presupuestado este mes"
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-rose-400 focus:ring-4 focus:ring-rose-100" />
+                </section>
+              )}
+
               {/* Total */}
               <div className="overflow-hidden rounded-2xl border border-[#4FAEB2]/30 bg-gradient-to-r from-[#4FAEB2]/10 to-[#4FAEB2]/[0.04]">
                 <div className="flex flex-wrap items-center justify-end gap-x-8 gap-y-1 px-4 py-3 text-sm">
@@ -320,14 +348,27 @@ export default function SolicitudGastoModal({
             </>
           ) : (
             <>
-              {onRechazar && (
-                <button onClick={onRechazar} disabled={busy} className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-40">Rechazar</button>
+              {rechazando ? (
+                <>
+                  <button onClick={() => { setRechazando(false); setError(null); }} disabled={busy} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Volver</button>
+                  <button onClick={rechazar} disabled={busy || motivo.trim().length < 3} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                    {busy ? "Rechazando…" : "Confirmar rechazo"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {puedeAprobar && (
+                    <button onClick={() => setRechazando(true)} disabled={busy} className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-40">Rechazar</button>
+                  )}
+                  <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
+                  <button onClick={guardarSolo} disabled={busy || loading || !canSubmit} className="rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-40">Guardar</button>
+                  {puedeAprobar && (
+                    <button onClick={aprobar} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                      {busy ? "Aprobando…" : "Aprobar"}
+                    </button>
+                  )}
+                </>
               )}
-              <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
-              <button onClick={guardarSolo} disabled={busy || loading || !canSubmit} className="rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-40">Guardar</button>
-              <button onClick={aprobar} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
-                {busy ? "Aprobando…" : "Aprobar"}
-              </button>
             </>
           )}
         </div>

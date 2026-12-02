@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 
 export type IvaTipo = "exenta" | "5" | "10";
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado" | "rechazado";
 
 export interface GastoItemForm {
   descripcion: string;
@@ -116,6 +116,13 @@ export const actualizarSolicitudGasto = (id: string, h: SolicitudGastoForm) =>
 /** Aprueba una solicitud de gasto (borrador → aprobado, sin asiento). */
 export const aprobarSolicitudGasto = (id: string) =>
   call<GastoResult>(`/api/gastos/solicitud/${id}/aprobar`, jsonInit("POST", {}));
+
+/** Rechaza una solicitud de gasto (borrador → rechazado). El motivo es obligatorio. */
+export const rechazarSolicitudGasto = (id: string, motivo: string) =>
+  call<GastoResult>(`/api/gastos/solicitud/${id}/rechazar`, jsonInit("POST", { motivo }));
+
+/** ¿El usuario actual puede aprobar/rechazar solicitudes de gasto? (Guillermo o administradores). */
+export const getPermisosGasto = () => call<{ puede_aprobar: boolean; usuario_id: string }>(`/api/gastos/solicitud/permisos`);
 
 export interface CotizacionMercado { venta: number; fuente: string; fecha: string; stale?: boolean }
 /** Cotización USD→Gs de mercado (≈ Google). */

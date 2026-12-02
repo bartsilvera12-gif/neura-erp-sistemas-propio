@@ -1,6 +1,6 @@
 "use client";
 
-import { Wallet, ShoppingCart, Scale, Megaphone, BookText, BookOpen, Layers, HandCoins, BookMarked, Tags, ShieldCheck, Truck } from "lucide-react";
+import { Wallet, ShoppingCart, Scale, Megaphone, BookText, BookOpen, Layers, HandCoins, BookMarked, Tags, ShieldCheck, Truck, Receipt } from "lucide-react";
 import { GRILLA_PORTADA, TarjetaPortada } from "@/components/ui/TarjetaPortada";
 
 type ReporteCard = {
@@ -59,6 +59,14 @@ const REPORTES: ReporteCard[] = [
       "Facturas de proveedor registradas (impactan stock): control, proveedor, comprobante, ítems, total, pago, OC, fecha y estado. Con filtros por fecha/proveedor/pago/estado y buscador.",
     icon: Truck,
     href: "/reportes/compras",
+  },
+  {
+    title: "Gastos",
+    subtitle: "Finanzas",
+    description:
+      "Todos los gastos con su estado (aprobado, rechazado, pendiente) y el detalle completo: quién lo pidió, quién lo aprobó o rechazó y el motivo, moneda, cotización y vencimiento. Con filtros y buscador.",
+    icon: Receipt,
+    href: "/reportes/gastos",
   },
   {
     title: "Estado de cuenta empresa",
@@ -132,6 +140,7 @@ const FOTOS: Record<string, { imagen: string; color: string }> = {
   "/reportes/libro-diario": { imagen: "/portadas/finanzas/credito-libro-cuentas.webp", color: "214 40% 24%" },
   "/reportes/libro-mayor": { imagen: "/portadas/finanzas/conciliacion-planilla-laptop.webp", color: "258 28% 30%" },
   "/reportes/cuentas-por-pagar": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "352 38% 27%" },
+  "/reportes/gastos": { imagen: "/portadas/finanzas/gastos-calculadora-teclas.webp", color: "258 28% 30%" },
   "/reportes/compras": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "26 50% 24%" },
   "/reportes/estado-cuenta": { imagen: "/portadas/reportes/estado-cuenta-informes-dueno.webp", color: "214 40% 24%" },
   "/reportes/ventas": { imagen: "/portadas/reportes/ventas-periodo-dashboard-dueno.webp", color: "182 39% 28%" },

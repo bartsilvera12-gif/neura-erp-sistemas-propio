@@ -11,7 +11,7 @@ import {
  * GRAVADA (neto, sin IVA); el IVA se calcula y se SUMA. No es IVA incluido.
  */
 
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado" | "rechazado";
 export type IvaTipo = "exenta" | "5" | "10";
 
 function pool() {
@@ -135,6 +135,12 @@ export interface GastoRow {
   monto_origen: string | number | null;
   aprobado_at: string | null;
   hora_aviso: string | null;
+  solicitado_by: string | null;
+  solicitado_por: string | null;
+  aprobado_por: string | null;
+  rechazado_por: string | null;
+  rechazado_at: string | null;
+  motivo_rechazo: string | null;
   confirmado_at: string | null;
   anulado_at: string | null;
   motivo_anulacion: string | null;
@@ -151,6 +157,7 @@ const HEADER_COLS = `
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
   g.moneda, g.tipo_cambio, g.subtotal, g.monto_iva, g.total, g.monto, g.fecha,
   g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at, g.hora_aviso,
+  g.solicitado_by, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.rechazado_at, g.motivo_rechazo,
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
   g.created_at, g.updated_at,
@@ -638,7 +645,10 @@ function hoyYmd(): string {
 }
 
 /** Crea una SOLICITUD de gasto simple en estado 'borrador' (pendiente de aprobación). */
-export async function crearSolicitudGasto(schemaRaw: string, empresaId: string, h: SolicitudGastoInput): Promise<GastoRow> {
+export async function crearSolicitudGasto(
+  schemaRaw: string, empresaId: string, h: SolicitudGastoInput,
+  quien: { id: string | null; nombre: string | null } = { id: null, nombre: null }
+): Promise<GastoRow> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   validarSolicitud(h);
   const { totalGs } = calcSolicitudGs(h);
@@ -650,15 +660,15 @@ export async function crearSolicitudGasto(schemaRaw: string, empresaId: string, 
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
-        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha)
+        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
-             $12::date, $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date)
+             $12::date, $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17)
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(),
+      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre,
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -705,7 +715,7 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
 }
 
 /** Aprueba una solicitud (borrador → aprobado). SIN asiento contable (decisión del dueño). */
-export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string, id: string, userId: string | null): Promise<GastoRow> {
+export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string, id: string, userId: string | null, userNombre: string | null = null): Promise<GastoRow> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");
   const client = await pool().connect();
@@ -718,9 +728,9 @@ export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string
     if (!rows[0]) throw new GastoError("Solicitud no encontrada.", 404);
     if (rows[0].estado !== "borrador") throw new GastoError("Solo se pueden aprobar solicitudes pendientes.", 409);
     await client.query(
-      `UPDATE ${tG} SET estado='aprobado', aprobado_at = now(), aprobado_by = $3::uuid
+      `UPDATE ${tG} SET estado='aprobado', aprobado_at = now(), aprobado_by = $3::uuid, aprobado_por = $4
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
-      [id, empresaId, userId]
+      [id, empresaId, userId, userNombre]
     );
     await client.query("COMMIT");
     return (await getGasto(schema, empresaId, id))!.header;
@@ -730,6 +740,28 @@ export async function aprobarSolicitudGasto(schemaRaw: string, empresaId: string
   } finally {
     client.release();
   }
+}
+
+/**
+ * Rechaza una solicitud (borrador → rechazado) con motivo OBLIGATORIO. No se borra:
+ * queda registrada con quién la rechazó, cuándo y por qué (se ve en el reporte de Gastos).
+ */
+export async function rechazarSolicitudGasto(
+  schemaRaw: string, empresaId: string, id: string, motivo: string,
+  userId: string | null, userNombre: string | null
+): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const m = (motivo ?? "").trim();
+  if (m.length < 3) throw new GastoError("Indicá el motivo del rechazo (mínimo 3 caracteres).");
+  const tG = quoteSchemaTable(schema, "gastos");
+  const { rows } = await pool().query<{ id: string }>(
+    `UPDATE ${tG} SET estado='rechazado', rechazado_at = now(), rechazado_by = $3::uuid, rechazado_por = $4, motivo_rechazo = $5
+      WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado = 'borrador'
+      RETURNING id`,
+    [id, empresaId, userId, userNombre, m.slice(0, 500)]
+  );
+  if (!rows[0]) throw new GastoError("Solo se pueden rechazar solicitudes pendientes.", 409);
+  return (await getGasto(schema, empresaId, id))!.header;
 }
 
 export interface GastoVencimientoRow {

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { successResponse, errorResponse } from "@/lib/api/response";
-import { requireContabilidadApiAccess } from "@/lib/contabilidad/contabilidad-auth";
+import { requireGastosApiAccess } from "@/lib/gastos/gastos-auth";
 import { updateSolicitudGasto, parseSolicitudGastoInput, GastoError } from "@/lib/gastos/server/gastos-pg";
 
 export const runtime = "nodejs";
 type RouteContext = { params: Promise<{ id: string }> };
 
-/** PATCH /api/gastos/solicitud/[id] — edita una solicitud de gasto en borrador. */
+/** PATCH /api/gastos/solicitud/[id] — edita una solicitud de gasto pendiente. */
 export async function PATCH(request: NextRequest, context: RouteContext) {
-  const auth = await requireContabilidadApiAccess(request);
+  const auth = await requireGastosApiAccess(request);
   if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
   try {
     const { id } = await context.params;

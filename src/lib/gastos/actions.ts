@@ -2,7 +2,7 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
 import { ymdInicioFinMesLocal } from "@/lib/fechas/calendario";
 import { getBrowserSupabaseForEmpresaData } from "@/lib/supabase/browser-data-client";
 
-export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado";
+export type GastoEstado = "borrador" | "confirmado" | "anulado" | "historico" | "aprobado" | "rechazado";
 
 /** Cabecera de Gastos y Servicios (compatibilidad con consumidores previos + campos nuevos). */
 export type Gasto = {
@@ -40,6 +40,12 @@ export type Gasto = {
   monto_origen?: number | null;
   fecha_vencimiento?: string | null;
   aprobado_at?: string | null;
+  hora_aviso?: string | null;
+  solicitado_por?: string | null;
+  aprobado_por?: string | null;
+  rechazado_por?: string | null;
+  rechazado_at?: string | null;
+  motivo_rechazo?: string | null;
 };
 
 function n(v: unknown): number {
@@ -81,6 +87,12 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     monto_origen: r.monto_origen != null ? n(r.monto_origen) : null,
     fecha_vencimiento: (r.fecha_vencimiento as string | null) ?? null,
     aprobado_at: (r.aprobado_at as string | null) ?? null,
+    hora_aviso: (r.hora_aviso as string | null) ?? null,
+    solicitado_por: (r.solicitado_por as string | null) ?? null,
+    aprobado_por: (r.aprobado_por as string | null) ?? null,
+    rechazado_por: (r.rechazado_por as string | null) ?? null,
+    rechazado_at: (r.rechazado_at as string | null) ?? null,
+    motivo_rechazo: (r.motivo_rechazo as string | null) ?? null,
   };
 }
 
@@ -112,7 +124,7 @@ export async function getGastosMesActual(): Promise<Gasto[]> {
     .select("*")
     .gte("fecha", inicioMes)
     .lte("fecha", finMes)
-    .not("estado", "in", "(borrador,anulado)")
+    .not("estado", "in", "(borrador,anulado,rechazado)")
     .order("fecha", { ascending: false });
 
   if (error) throw new Error(error.message);

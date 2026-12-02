@@ -126,3 +126,38 @@ export async function notificarVencimientoGasto(
     console.warn("[notificarVencimientoGasto]", e instanceof Error ? e.message : e);
   }
 }
+
+/** Nombre de un usuario de la empresa (para dejar registrado quién solicitó / aprobó / rechazó). */
+export async function nombreUsuarioGasto(empresaId: string, usuarioId: string | null): Promise<string | null> {
+  if (!usuarioId) return null;
+  try {
+    const us = await usuariosEmpresa(empresaId);
+    return us.find((u) => u.id === usuarioId)?.nombre ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Le avisa a quien pidió el gasto que fue aprobado o rechazado (con el motivo). */
+export async function notificarResolucionGasto(
+  empresaId: string,
+  g: { gastoId: string; solicitanteId: string | null; tipoGasto: string | null; descripcion: string | null; totalGs: number; aprobado: boolean; motivo?: string | null },
+  actorId: string | null
+): Promise<void> {
+  try {
+    if (!g.solicitanteId || g.solicitanteId === actorId) return;
+    const partes = [g.tipoGasto, g.descripcion, gs(g.totalGs)].filter(Boolean).join(" · ");
+    const sb = await getChatServiceClientForEmpresa(empresaId);
+    await sb.from("usuario_notificaciones").insert([{
+      empresa_id: empresaId,
+      usuario_id: g.solicitanteId,
+      tipo: "gasto_solicitud",
+      titulo: g.aprobado ? "Tu solicitud de gasto fue aprobada" : "Tu solicitud de gasto fue rechazada",
+      cuerpo: g.aprobado ? `${partes}.` : `${partes} — motivo: ${g.motivo ?? ""}`,
+      actor_id: actorId,
+      metadata: { gasto_id: g.gastoId, bandeja: "reporte", link: "/reportes/gastos" },
+    }]);
+  } catch (e) {
+    console.warn("[notificarResolucionGasto]", e instanceof Error ? e.message : e);
+  }
+}

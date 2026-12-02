@@ -54,6 +54,8 @@ export default function SolicitudGastoModal({
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [solicito, setSolicito] = useState<string | null>(null);
+  /** Copia de lo guardado, para saber si el usuario cambió algo (ahí recién aparece "Guardar"). */
+  const [original, setOriginal] = useState<string | null>(null);
   const [cotizInfo, setCotizInfo] = useState<{ fuente: string; stale?: boolean } | null>(null);
   const cotizCargada = useRef(false);
 
@@ -76,7 +78,7 @@ export default function SolicitudGastoModal({
     getGastoDetalle(gastoId).then((r) => {
       if (!r.ok) { setError(r.error); setLoading(false); return; }
       const h = r.data.header as Record<string, unknown>;
-      setForm({
+      const cargado: SolicitudGastoForm = {
         tipo_gasto: (h.categoria as string | null) ?? null,
         descripcion: (h.descripcion as string | null) ?? null,
         recurrencia: h.recurrente ? "mensual" : "unico",
@@ -90,7 +92,9 @@ export default function SolicitudGastoModal({
         dia_vencimiento: h.dia_vencimiento != null ? Number(h.dia_vencimiento)
           : h.fecha_vencimiento ? Number(String(h.fecha_vencimiento).slice(8, 10)) : null,
         hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
-      });
+      };
+      setForm(cargado);
+      setOriginal(JSON.stringify(cargado));
       setSolicito((h.solicitado_por as string | null) ?? null);
       setLoading(false);
     });
@@ -159,6 +163,9 @@ export default function SolicitudGastoModal({
     setBusy(true); setError(null);
     try { if (await guardar()) onSaved(); } finally { setBusy(false); }
   }
+
+  // ¿Hay cambios sin guardar? (solo al revisar una solicitud existente)
+  const hayCambios = original != null && JSON.stringify(form) !== original;
 
   const titulo = mode === "nuevo" ? "Nueva solicitud de gasto" : "Revisar solicitud de gasto";
 
@@ -373,7 +380,9 @@ export default function SolicitudGastoModal({
                     <button onClick={() => setRechazando(true)} disabled={busy} className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-40">Rechazar</button>
                   )}
                   <button onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50">Cancelar</button>
-                  <button onClick={guardarSolo} disabled={busy || loading || !canSubmit} className="rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-40">Guardar</button>
+                  {hayCambios && (
+                    <button onClick={guardarSolo} disabled={busy || loading || !canSubmit} className="rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-40">Guardar cambios</button>
+                  )}
                   {puedeAprobar && (
                     <button onClick={aprobar} disabled={busy || loading || !canSubmit} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
                       {busy ? "Aprobando…" : "Aprobar"}

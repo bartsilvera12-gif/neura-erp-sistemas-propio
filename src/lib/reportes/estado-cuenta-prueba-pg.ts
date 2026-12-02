@@ -154,11 +154,18 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
     db.query(
       `SELECT COALESCE(SUM(f.saldo), 0) AS total, COUNT(*) AS cantidad,
               COALESCE(SUM(f.saldo) FILTER (WHERE f.fecha_vencimiento < (now() AT TIME ZONE '${TZ}')::date), 0) AS vencido,
-              COUNT(*) FILTER (WHERE f.fecha_vencimiento < (now() AT TIME ZONE '${TZ}')::date) AS vencidas
+              COUNT(*) FILTER (WHERE f.fecha_vencimiento < (now() AT TIME ZONE '${TZ}')::date) AS vencidas,
+              -- Reparto según cuándo vence (si no tiene vencimiento, por fecha de emisión) respecto del período.
+              COALESCE(SUM(f.saldo) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) < $2::date), 0) AS de_antes,
+              COUNT(*) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) < $2::date) AS de_antes_n,
+              COALESCE(SUM(f.saldo) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) BETWEEN $2::date AND $3::date), 0) AS del_periodo,
+              COUNT(*) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) BETWEEN $2::date AND $3::date) AS del_periodo_n,
+              COALESCE(SUM(f.saldo) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) > $3::date), 0) AS despues,
+              COUNT(*) FILTER (WHERE COALESCE(f.fecha_vencimiento, f.fecha) > $3::date) AS despues_n
          FROM ${t("facturas")} f
          LEFT JOIN ${t("clientes")} cl ON cl.id = f.cliente_id
         WHERE f.empresa_id = $1::uuid AND f.saldo > 0 AND f.estado <> 'Anulado' AND COALESCE(cl.estado, '') <> 'inactivo'`,
-      [empresaId]
+      [empresaId, desde, hasta]
     ),
     db.query(
       `WITH d AS (
@@ -180,6 +187,7 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
     ),
     db.query(
       `SELECT c.id, c.numero_control, c.proveedor_nombre, (c.fecha AT TIME ZONE '${TZ}')::date::text AS fecha,
+              ((c.fecha AT TIME ZONE '${TZ}')::date + COALESCE(c.plazo_dias, 0))::text AS vence,
               c.total - COALESCE((SELECT SUM(a.monto) FROM ${t("pagos_proveedores_aplicaciones")} a
                                    JOIN ${t("pagos_proveedores")} pp ON pp.id = a.pago_id
                                   WHERE a.compra_id = c.id AND pp.anulado_at IS NULL), 0) AS saldo
@@ -229,9 +237,18 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
   }));
 
   const porPagarFilas = pagarQ.rows.map((r) => ({
-    id: String(r.id), numero: r.numero_control ?? null, proveedor: r.proveedor_nombre ?? "—", fecha: ymd(r.fecha), saldo: n(r.saldo),
+    id: String(r.id), numero: r.numero_control ?? null, proveedor: r.proveedor_nombre ?? "—", fecha: ymd(r.fecha), vence: ymd(r.vence), saldo: n(r.saldo),
   })).filter((r) => r.saldo > 0);
 
+  const cq = cobrarQ.rows[0] ?? {};
+  const sumaPagar = (f: (v: string) => boolean) => porPagarFilas.filter((r) => f(r.vence)).reduce((s, r) => s + r.saldo, 0);
+  const gastosPend = n(gastosPendQ.rows[0]?.total);
+  // Lo comprometido repartido según cuándo vence respecto del período elegido.
+  const reparto = {
+    cobrar: { de_antes: n(cq.de_antes), de_antes_n: n(cq.de_antes_n), del_periodo: n(cq.del_periodo), del_periodo_n: n(cq.del_periodo_n), despues: n(cq.despues), despues_n: n(cq.despues_n) },
+    // Los gastos por aprobar se cuentan en el período: son pedidos en curso.
+    pagar: { de_antes: sumaPagar((v) => v < desde), del_periodo: sumaPagar((v) => v >= desde && v <= hasta) + gastosPend, despues: sumaPagar((v) => v > hasta) },
+  };
   const porCobrar = { total: n(cobrarQ.rows[0]?.total), cantidad: n(cobrarQ.rows[0]?.cantidad), vencido: n(cobrarQ.rows[0]?.vencido), vencidas: n(cobrarQ.rows[0]?.vencidas),
     por_tipo: cobrarTopQ.rows.filter((r) => r.dim === "tipo")
       .map((r) => ({ tipo: String(r.clave), facturas: n(r.facturas), clientes: n(r.clientes), total: n(r.total), vencido: n(r.vencido) }))
@@ -258,6 +275,7 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
       por_pagar: porPagar,
       gastos_por_aprobar: gastosPorAprobar,
       gastos_mensuales: gastosMensuales,
+      reparto,
       proyeccion: total.cierre + porCobrar.total - porPagar.total - gastosPorAprobar.total,
     },
   };

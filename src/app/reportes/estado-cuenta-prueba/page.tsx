@@ -35,6 +35,10 @@ type Reporte = {
     por_pagar: { total: number; cantidad: number; top: { id: string; numero: string | null; proveedor: string; fecha: string; saldo: number }[] };
     gastos_por_aprobar: { total: number; cantidad: number; en_directorio: number };
     gastos_mensuales: { total: number; cantidad: number };
+    reparto: {
+      cobrar: { de_antes: number; de_antes_n: number; del_periodo: number; del_periodo_n: number; despues: number; despues_n: number };
+      pagar: { de_antes: number; del_periodo: number; despues: number };
+    };
     proyeccion: number;
   };
 };
@@ -136,7 +140,9 @@ export default function EstadoCuentaPruebaPage() {
   const c = data?.comprometido;
   const comisTotal = comis?.estado === "ok" ? comis.total : 0;
   const neto = data ? data.total.ingresos - data.total.egresos : 0;
-  const proyeccion = c ? neto + c.por_cobrar.total - c.por_pagar.total - c.gastos_por_aprobar.total : 0;
+  const r = c?.reparto;
+  const cierrePeriodo = r ? neto + r.cobrar.del_periodo - r.pagar.del_periodo : 0;
+  const conArrastre = r ? cierrePeriodo + r.cobrar.de_antes - r.pagar.de_antes : 0;
 
   return (
     <div className="w-full min-w-0 max-w-full space-y-6">
@@ -326,15 +332,31 @@ export default function EstadoCuentaPruebaPage() {
                   ) : null}
                   <p className="mt-3 text-[11px] text-slate-400">Gastos mensuales aprobados: {gs(c.gastos_mensuales.total)} por mes ({c.gastos_mensuales.cantidad}).</p>
                 </div>
-                <div className={`${CARD} p-4`}>
-                  <p className={LABEL_CLS}>Si se cobra y se paga todo</p>
-                  <p className={`text-xl font-semibold tabular-nums ${proyeccion >= 0 ? "text-[#3F8E91]" : "text-rose-700"}`}>{gs(proyeccion)}</p>
-                  <dl className="mt-3 space-y-1.5 text-xs text-slate-600">
-                    <Renglon l="Neto del período" v={gs(neto)} />
-                    <Renglon l="+ Me deben" v={gs(c.por_cobrar.total)} cls="text-emerald-700" />
-                    <Renglon l="− Debo" v={gs(c.por_pagar.total + c.gastos_por_aprobar.total)} cls="text-rose-700" />
-                  </dl>
-                </div>
+                {r ? (
+                  <div className={`${CARD} p-4`}>
+                    <p className={LABEL_CLS}>Cómo cerraría el período</p>
+                    <p className={`text-xl font-semibold tabular-nums ${cierrePeriodo >= 0 ? "text-[#3F8E91]" : "text-rose-700"}`}>{gs(cierrePeriodo)}</p>
+                    <p className="text-[11px] text-slate-400">Solo con lo que vence entre {fFecha(data.periodo.desde)} y {fFecha(data.periodo.hasta)}.</p>
+                    <dl className="mt-3 space-y-1.5 text-xs text-slate-600">
+                      <Renglon l="Neto del período (ya cobrado − ya salido)" v={gs(neto)} />
+                      <Renglon l={`+ Por cobrar que vence en el período (${r.cobrar.del_periodo_n})`} v={gs(r.cobrar.del_periodo)} cls="text-emerald-700" />
+                      <Renglon l="− Por pagar del período" v={gs(r.pagar.del_periodo)} cls="text-rose-700" />
+                    </dl>
+                    <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
+                      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">Arrastrado de antes del período</p>
+                      <dl className="space-y-1.5 text-xs text-slate-600">
+                        <Renglon l={`+ Me deben de antes (${r.cobrar.de_antes_n} facturas atrasadas)`} v={gs(r.cobrar.de_antes)} cls="text-emerald-700" />
+                        <Renglon l="− Debo de antes" v={gs(r.pagar.de_antes)} cls="text-rose-700" />
+                        <Renglon l="Si además se recupera lo atrasado" v={gs(conArrastre)} cls="font-semibold text-slate-800" />
+                      </dl>
+                    </div>
+                    {r.cobrar.despues > 0 || r.pagar.despues > 0 ? (
+                      <p className="mt-3 text-[11px] text-slate-400">
+                        No se cuenta lo que vence después del período: por cobrar {gs(r.cobrar.despues)} ({r.cobrar.despues_n}), por pagar {gs(r.pagar.despues)}.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </Seccion>
           ) : null}

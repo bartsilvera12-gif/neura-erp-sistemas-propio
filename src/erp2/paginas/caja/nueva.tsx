@@ -325,6 +325,52 @@ function CajaPageContenido() {
       .catch((e) => setPresu({ error: `No se pudo cargar el presupuesto: ${(e as Error).message}` }));
   }, [presupuestoPre]);
 
+  // ?orden=<id> (Órdenes de venta → "Vender"): pedido de Comercial ya recibido. Carga lo
+  // recibido con el precio de venta del inventario y el cliente (si el pedido lo trae).
+  // Al cobrar, el pedido queda "vendido" ligado a esta venta. Espera al catálogo de la caja.
+  const ordenPre = searchParams.get("orden");
+  const [pedidoOC, setPedidoOC] = useState<{ id: string; numero: string; faltan: string[] } | { error: string } | null>(null);
+  const ordenHecha = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ordenPre || ordenHecha.current === ordenPre || productos.length === 0) return;
+    ordenHecha.current = ordenPre;
+    apiFetch<{ id: string; numero_oc: string; cliente_id: string | null; lineas: { producto_id: string; producto_nombre: string; cantidad: number }[] }>(
+      `/api/v2/compras/por-vender/${encodeURIComponent(ordenPre)}`
+    )
+      .then((ped) => {
+        const t = Date.now();
+        const faltan: string[] = [];
+        const lineas: CartLine[] = [];
+        ped.lineas.forEach((l, i) => {
+          const prod = productos.find((x) => x.id === l.producto_id);
+          if (!prod) { faltan.push(l.producto_nombre); return; }
+          lineas.push({
+            cart_line_id: `oc_${l.producto_id}_${t}_${i}`,
+            producto: prod,
+            cantidad: l.cantidad,
+            tipo_iva: prod.tipo_iva,
+            precio_override: null,
+            tier_manual: false,
+            tipo_precio: "minorista",
+            descuento_pct: Math.max(0, Math.min(Number(prod.descuento_pct) || 0, 100)),
+          });
+        });
+        setCart(lineas);
+        setUltimo(lineas.length ? lineas[lineas.length - 1].producto : null);
+        if (ped.cliente_id) {
+          apiFetch<{ cliente: Cliente }>(`/api/clientes/${encodeURIComponent(ped.cliente_id)}`)
+            .then(({ cliente: c }) => {
+              if (!c?.id) return;
+              setClientes((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+              setClienteId(c.id);
+            })
+            .catch(() => {});
+        }
+        setPedidoOC({ id: ped.id, numero: ped.numero_oc, faltan });
+      })
+      .catch((e) => setPedidoOC({ error: `No se pudo cargar el pedido: ${(e as Error).message}` }));
+  }, [ordenPre, productos]);
+
   useEffect(() => { if (conPunteroFino()) inputRef.current?.focus(); }, []);
   /** Vuelve al buscador (lector / teclado); en pantallas táctiles solo si se pide (`forzar`). */
   const enfocarBuscador = useCallback((forzar = false) => {
@@ -571,6 +617,12 @@ function CajaPageContenido() {
   }
   function desvincularPresupuesto() {
     setPresu(null);
+    router.replace("/caja/nueva", { scroll: false });
+  }
+  /** Pedido de Comercial cargado y con al menos una de sus líneas todavía en el carrito. */
+  const pedidoActivo = pedidoOC && !("error" in pedidoOC) && cart.some((l) => l.cart_line_id.startsWith("oc_")) ? pedidoOC : null;
+  function desvincularPedido() {
+    setPedidoOC(null);
     router.replace("/caja/nueva", { scroll: false });
   }
 
@@ -1012,6 +1064,8 @@ function CajaPageContenido() {
           plan_id: tipoVenta === "CREDITO" && planId ? planId : undefined,
           entrega: tipoVenta === "CREDITO" && entrega > 0 ? entrega : undefined,
           presupuesto_id: presuActivo?.id,
+          // Pedido de Comercial recibido: al cobrar queda vendido (lo valida y enlaza el servidor).
+          orden_compra_id: pedidoActivo?.id,
           // Receta 69: la venta cierra la cuenta de la mesa (misma transacción en la base).
           mesa_cuenta_id: cuentaMesa?.id,
           mesa_version: cuentaMesa?.version,
@@ -1025,6 +1079,10 @@ function CajaPageContenido() {
       idempotencyKeyRef.current = null;
       if (cuentaMesa) void recargarPorCobrar();
       if (pedido) void recargarPedidos();
+      if (pedidoActivo) {
+        setPedidoOC(null);
+        router.replace("/caja/nueva", { scroll: false });
+      }
       if (presuActivo) {
         setVentaPresu(venta.aviso_presupuesto ?? `Presupuesto ${presuActivo.etiqueta} convertido en venta.`);
         setPresu(null);
@@ -1325,6 +1383,26 @@ function CajaPageContenido() {
           <button type="button" onClick={() => setVentaOk(null)} aria-label="Cerrar aviso" className="ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
         </div>
       )}
+
+      {/* Venta de un pedido de Comercial recibido (Órdenes de venta → Vender). */}
+      {pedidoOC ? (
+        "error" in pedidoOC ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+            <span>{pedidoOC.error}</span>
+            <button type="button" onClick={desvincularPedido} aria-label="Cerrar" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-rose-400 hover:text-rose-700 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+            <div className="min-w-0">
+              {pedidoActivo
+                ? <span>Venta del pedido <b className="font-mono">{pedidoOC.numero}</b>: productos y cantidades recibidas, con el precio de inventario. Al cobrar queda como <b>vendido</b>.</span>
+                : <span>Sacaste todas las líneas del pedido <b className="font-mono">{pedidoOC.numero}</b>: esta venta no se va a ligar a él.</span>}
+              {pedidoOC.faltan.length ? <p className="mt-0.5 text-xs text-amber-800">No se pudieron cargar (no están en el catálogo de esta caja): {pedidoOC.faltan.join(", ")}.</p> : null}
+            </div>
+            <button type="button" onClick={desvincularPedido} aria-label="Quitar el pedido" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        )
+      ) : null}
 
       {/* Venta desde un presupuesto: qué se cargó y qué revisar antes de cobrar. */}
       {presu ? (

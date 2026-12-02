@@ -23,6 +23,7 @@ const ESTADO_A_20: Record<string, string> = {
   parcialmente_recibida: "recibida_parcial",
   recibida: "recibida_total",
   cerrada: "recibida_total",
+  vendida: "vendida",
   cancelada: "cancelada",
   rechazada: "rechazada",
 };
@@ -31,9 +32,11 @@ const ESTADOS_DE: Record<string, string[]> = {
   pendiente: ["borrador", "aprobada"],
   recibida_parcial: ["parcialmente_recibida"],
   recibida_total: ["recibida", "cerrada"],
+  vendida: ["vendida"],
   cancelada: ["cancelada"],
   rechazada: ["rechazada"],
 };
+
 const IVA_20: Record<string, string> = { "10": "10%", "5": "5%", exenta: "exenta" };
 
 /** Cantidad recibida por línea de orden (recepciones + compras directas desde la orden). */
@@ -81,6 +84,10 @@ function fila(o: Record<string, unknown>) {
     tipo_cambio: Number(o.tipo_cambio) || 1,
     total: Number(o.total_estimado) || 0,
     estado: ESTADO_A_20[String(o.estado)] ?? "pendiente",
+    tipo: o.tipo === "pedido_cliente" ? "pedido_cliente" : "directa",
+    cliente_id: (o.cliente_id as string | null) ?? null,
+    cliente_nombre: (o.cliente_nombre as string | null) ?? null,
+    venta_id: (o.venta_id as string | null) ?? null,
     pago_estado: o.pago_estado === "confirmado" ? "confirmado" : "pendiente",
     pago_metodo: (o.pago_metodo as string | null) ?? null,
     pago_referencia: (o.pago_referencia as string | null) ?? null,
@@ -140,11 +147,25 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
   const { rows: items } = await pool.query(
     `SELECT i.id, i.producto_id, i.producto_nombre, p.sku AS producto_sku, i.cantidad::float AS cantidad,
             ${SQL_RECIBIDA}::float AS cantidad_recibida, i.costo_unitario_estimado::float AS costo, i.iva_tipo,
+            i.precio_venta::float AS precio_venta,
             p.imagen_url AS producto_imagen_url, p.imagen_path AS producto_imagen_path
        FROM neura.orden_compra_items i LEFT JOIN neura.productos p ON p.id = i.producto_id
       WHERE i.orden_id = $1::uuid ORDER BY i.orden_linea NULLS LAST, i.created_at`,
     [id]
   );
+  // Datos del cliente del pedido (solo pedido_cliente): para el drawer de venta y validar la factura.
+  const clienteId = (rows[0].cliente_id as string | null) ?? null;
+  let cliente: { id: string; nombre: string | null; ruc: string | null; tiene_doc: boolean } | null = null;
+  if (clienteId) {
+    const { rows: cl } = await pool.query(
+      `SELECT id, COALESCE(NULLIF(razon_social,''), NULLIF(empresa,''), NULLIF(nombre_contacto,''), nombre) AS nombre,
+              COALESCE(NULLIF(ruc_factura,''), NULLIF(ruc,''), documento) AS ruc,
+              (COALESCE(NULLIF(ruc_factura,''), NULLIF(ruc,''), NULLIF(documento,'')) IS NOT NULL) AS tiene_doc
+         FROM neura.clientes WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+      [clienteId, empresaId]
+    );
+    cliente = cl[0] ? { id: cl[0].id, nombre: cl[0].nombre ?? null, ruc: cl[0].ruc ?? null, tiene_doc: !!cl[0].tiene_doc } : null;
+  }
   // Firma la imagen del bucket privado (en UNA llamada) para la miniatura del detalle.
   const pathsImg = items.filter((i) => !i.producto_imagen_url && i.producto_imagen_path).map((i) => i.producto_imagen_path);
   const mapaImg = pathsImg.length ? await signProductoImagenesLote(createServiceRoleClient() as unknown as AppSupabaseClient, pathsImg, 3600) : new Map<string, string>();
@@ -156,6 +177,7 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
   );
   return {
     ...fila(rows[0]),
+    cliente,
     items: items.map((i, k) => ({
       id: i.id,
       producto_id: i.producto_id,
@@ -166,6 +188,8 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
       cantidad_recibida: Math.min(i.cantidad, i.cantidad_recibida),
       costo_unitario_original: i.costo,
       costo_unitario: i.costo,
+      precio_venta: i.precio_venta != null ? Number(i.precio_venta) : null,
+      margen: i.precio_venta != null ? Math.round(Number(i.precio_venta) - i.costo) : null,
       tipo_iva: IVA_20[i.iva_tipo] ?? "10%",
       total: Math.round(i.cantidad * i.costo),
     })),
@@ -173,8 +197,8 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
   };
 }
 
-async function lineas(pool: Pool, empresaId: string, b: Record<string, unknown>) {
-  const items = (Array.isArray(b.items) ? b.items : []) as { producto_id?: string; cantidad?: number; costo_unitario?: number }[];
+async function lineas(pool: Pool, empresaId: string, b: Record<string, unknown>, exigirPrecioVenta = false) {
+  const items = (Array.isArray(b.items) ? b.items : []) as { producto_id?: string; cantidad?: number; costo_unitario?: number; precio_venta?: number }[];
   if (!items.length) throw new ErrorV2("La orden no tiene productos");
   const ids = items.map((i) => i.producto_id).filter(esUuid);
   const { rows } = await pool.query(`SELECT id, nombre FROM neura.productos WHERE id = ANY($1::uuid[]) AND empresa_id = $2::uuid`, [ids, empresaId]);
@@ -184,6 +208,8 @@ async function lineas(pool: Pool, empresaId: string, b: Record<string, unknown>)
     const cantidad = Number(i.cantidad);
     if (!(cantidad > 0)) throw new ErrorV2(`"${nombre.get(i.producto_id)}": la cantidad tiene que ser mayor a 0`);
     const costo = Number(i.costo_unitario) || 0;
+    const precioVenta = Number(i.precio_venta) || 0;
+    if (exigirPrecioVenta && !(precioVenta > 0)) throw new ErrorV2(`"${nombre.get(i.producto_id)}": cargá el precio de venta.`);
     return {
       producto_id: i.producto_id as string,
       producto_nombre: nombre.get(i.producto_id) as string,
@@ -193,6 +219,7 @@ async function lineas(pool: Pool, empresaId: string, b: Record<string, unknown>)
       costo_unitario_estimado: costo > 0 ? costo : 1,
       iva_tipo: "10" as IvaTipo,
       cuenta_contable_id: null,
+      precio_venta: precioVenta > 0 ? precioVenta : null,
     };
   });
 }
@@ -232,8 +259,28 @@ export async function crearOrden(pool: Pool, q: { empresaId: string; usuarioId: 
  * NO se auto-aprueba — espera la confirmación (Fase 2) y el pago (Fase 3) antes
  * de poder recibirse. Las líneas ya exigen producto real del inventario.
  */
-export async function crearSolicitud(pool: Pool, q: { empresaId: string; usuarioId: string; nombre: string }, b: Record<string, unknown>) {
+/**
+ * ¿Quien carga es Comercial? Regla del dueño (2-dic-2026): usuario del área "ventas"
+ * que NO es administrador (Patricio, Fernando…). Sus solicitudes son pedidos para
+ * vender: al recibirse quedan "por vender" en Órdenes de venta. Las de un administrador
+ * o de otra área son compras para stock y cierran en la recepción.
+ */
+export async function esUsuarioComercial(pool: Pool, usuarioId: string, esAdmin: boolean): Promise<boolean> {
+  if (esAdmin) return false;
+  const { rows } = await pool.query<{ area: string | null }>(`SELECT area FROM neura.usuarios WHERE id = $1::uuid`, [usuarioId]);
+  return String(rows[0]?.area ?? "").trim().toLowerCase() === "ventas";
+}
+
+export async function crearSolicitud(pool: Pool, q: { empresaId: string; usuarioId: string; nombre: string; esAdmin?: boolean }, b: Record<string, unknown>) {
+  // El tipo NO lo elige el usuario: sale de quién carga (comercial → pedido para vender).
+  const tipo = (await esUsuarioComercial(pool, q.usuarioId, !!q.esAdmin)) ? "pedido_cliente" : "directa";
   const pr = await proveedor(pool, q.empresaId, b.proveedor_id);
+  // Cliente opcional: si el comercial ya lo sabe, viaja con el pedido; si no, se elige en Caja.
+  let clienteId: string | null = null;
+  if (tipo === "pedido_cliente" && esUuid(b.cliente_id)) {
+    const { rows: cl } = await pool.query(`SELECT id FROM neura.clientes WHERE id = $1::uuid AND empresa_id = $2::uuid`, [b.cliente_id, q.empresaId]);
+    clienteId = cl[0]?.id ?? null;
+  }
   const usd = b.moneda === "USD";
   const o = await createOrden("neura", q.empresaId, {
     proveedor_id: pr.id,
@@ -243,12 +290,15 @@ export async function crearSolicitud(pool: Pool, q: { empresaId: string; usuario
     observaciones: escribirCondicion(b),
     moneda: usd ? "USD" : "PYG",
     tipo_cambio: usd ? Number(b.tipo_cambio) || 1 : 1,
+    // El precio de venta no se pide acá: sale del producto en inventario al vender.
     items: await lineas(pool, q.empresaId, b),
     idempotency_key: esUuid(b.idempotency_key) ? (b.idempotency_key as string) : null,
     created_by: q.usuarioId,
     usuario_nombre: q.nombre,
     estado: "solicitada",
     solicitada_by: q.usuarioId,
+    tipo,
+    cliente_id: clienteId,
   });
   return { id: o.id, numero_oc: o.numero };
 }
@@ -266,7 +316,7 @@ export async function confirmarSolicitud(
   b: Record<string, unknown>
 ) {
   // Si vienen líneas editadas, se revalidan (producto real + cantidad > 0) antes de tocar nada.
-  const items = Array.isArray(b.items) && (b.items as unknown[]).length ? await lineas(pool, q.empresaId, b) : null;
+  const items =Array.isArray(b.items) && (b.items as unknown[]).length ? await lineas(pool, q.empresaId, b) : null;
   return enTransaccion(pool, async (c) => {
     const { rows } = await c.query<{ estado: string }>(
       `SELECT estado FROM neura.ordenes_compra WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
@@ -279,10 +329,10 @@ export async function confirmarSolicitud(
       for (const [k, it] of items.entries()) {
         await c.query(
           `INSERT INTO neura.orden_compra_items (empresa_id, orden_id, producto_id, producto_nombre, descripcion, cantidad,
-             costo_unitario_estimado, iva_tipo, cuenta_contable_id, orden_linea)
-           VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,$7::numeric,$8,$9::uuid,$10)`,
+             costo_unitario_estimado, iva_tipo, cuenta_contable_id, orden_linea, precio_venta)
+           VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,$7::numeric,$8,$9::uuid,$10,$11::numeric)`,
           [q.empresaId, id, it.producto_id, it.producto_nombre, it.descripcion, it.cantidad,
-           it.costo_unitario_estimado, it.iva_tipo, it.cuenta_contable_id, k + 1]
+           it.costo_unitario_estimado, it.iva_tipo, it.cuenta_contable_id, k + 1, it.precio_venta]
         );
       }
       const total = items.reduce((s, it) => s + it.cantidad * it.costo_unitario_estimado, 0);
@@ -379,6 +429,8 @@ export async function miBandejaCompra(
   if (roles.confirma) out.por_confirmar = await seccion("o.empresa_id = $1::uuid AND o.estado = 'solicitada'", [q.empresaId]);
   if (roles.paga) out.por_pagar = await seccion(`o.empresa_id = $1::uuid AND ${firme} AND COALESCE(o.pago_estado, 'pendiente') = 'pendiente'`, [q.empresaId]);
   if (roles.recibe) out.por_recibir = await seccion("o.empresa_id = $1::uuid AND o.estado = ANY(ARRAY['aprobada','parcialmente_recibida']::text[])", [q.empresaId]);
+  // "Por vender": MIS pedidos de comercial ya recibidos (la lista completa vive en Órdenes de venta).
+  out.por_vender = await seccion("o.empresa_id = $1::uuid AND o.tipo = 'pedido_cliente' AND o.estado = 'recibida' AND o.solicitada_by = $2::uuid", [q.empresaId, q.usuarioId]);
   return out;
 }
 
@@ -437,18 +489,148 @@ export async function cancelarOrden(pool: Pool, q: { empresaId: string; usuarioI
   return { id: o.id, estado: "cancelada" };
 }
 
-/** Después de recibir (o anular lo recibido) con una compra: recalcula el estado de la orden. */
-export async function actualizarEstadoOrden(pool: Pool, empresaId: string, ordenId: string) {
+/**
+ * Después de recibir (o anular lo recibido) con una compra: recalcula el estado.
+ *  · pedido_cliente, todo recibido → queda 'recibida' (espera la venta de Comercial).
+ *  · directa, todo recibido       → 'cerrada' (ya entró al stock; se vende en Caja).
+ * Devuelve `quedoPorVender` = recién pasó a 'recibida' siendo pedido_cliente, para
+ * que la ruta dispare el aviso "por vender". No toca cerrada/cancelada/vendida.
+ */
+export async function actualizarEstadoOrden(
+  pool: Pool,
+  empresaId: string,
+  ordenId: string
+): Promise<{ estado: string; tipo: string; quedoPorVender: boolean } | null> {
   const { rows } = await pool.query(
-    `SELECT o.estado, COALESCE(SUM(i.cantidad), 0)::float AS pedida, COALESCE(SUM(LEAST(i.cantidad, ${SQL_RECIBIDA})), 0)::float AS recibida
+    `SELECT o.estado, o.tipo, COALESCE(SUM(i.cantidad), 0)::float AS pedida,
+            COALESCE(SUM(LEAST(i.cantidad, ${SQL_RECIBIDA})), 0)::float AS recibida
        FROM neura.ordenes_compra o LEFT JOIN neura.orden_compra_items i ON i.orden_id = o.id
-      WHERE o.id = $1::uuid AND o.empresa_id = $2::uuid GROUP BY o.estado`,
+      WHERE o.id = $1::uuid AND o.empresa_id = $2::uuid GROUP BY o.estado, o.tipo`,
     [ordenId, empresaId]
   );
   const r = rows[0];
-  if (!r || ["cerrada", "cancelada"].includes(r.estado)) return;
+  if (!r || ["cerrada", "cancelada", "vendida"].includes(r.estado)) return null;
+  const tipo = r.tipo === "pedido_cliente" ? "pedido_cliente" : "directa";
   // Si se anuló lo recibido, vuelve a quedar pendiente (aprobada).
-  const nuevo = r.recibida <= 0 ? (["parcialmente_recibida", "recibida"].includes(r.estado) ? "aprobada" : r.estado)
-    : r.recibida >= r.pedida ? "recibida" : "parcialmente_recibida";
-  if (nuevo !== r.estado) await pool.query(`UPDATE neura.ordenes_compra SET estado = $2, updated_at = now() WHERE id = $1::uuid`, [ordenId, nuevo]);
+  const nuevo = r.recibida <= 0
+    ? (["parcialmente_recibida", "recibida"].includes(r.estado) ? "aprobada" : r.estado)
+    : r.recibida >= r.pedida
+    ? (tipo === "directa" ? "cerrada" : "recibida")
+    : "parcialmente_recibida";
+  const quedoPorVender = tipo === "pedido_cliente" && nuevo === "recibida" && r.estado !== "recibida";
+  if (nuevo !== r.estado) {
+    if (nuevo === "cerrada") {
+      await pool.query(
+        `UPDATE neura.ordenes_compra SET estado = 'cerrada', cerrada_at = now(), cierre_automatico = true,
+            motivo_cierre = COALESCE(motivo_cierre, 'Cierre automático: compra directa recibida'), updated_at = now()
+          WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+        [ordenId, empresaId]
+      );
+    } else {
+      await pool.query(`UPDATE neura.ordenes_compra SET estado = $2, updated_at = now() WHERE id = $1::uuid`, [ordenId, nuevo]);
+    }
+  }
+  return { estado: nuevo, tipo, quedoPorVender };
+}
+
+/**
+ * Pedidos de cliente ya recibidos, esperando que Comercial registre la venta
+ * (bandeja "Por vender"). Solo tipo 'pedido_cliente' en estado 'recibida'.
+ */
+export type QuienVende = { empresaId: string; usuarioId: string; esAdmin: boolean };
+
+/**
+ * Bandeja "Por vender" (Órdenes de venta): pedidos de Comercial ya recibidos.
+ * El comercial ve SOLO los que él cargó; los administradores ven todos.
+ * El total se calcula con el precio de venta del producto en inventario.
+ */
+export async function listarPorVender(pool: Pool, q: QuienVende, sp: URLSearchParams) {
+  const args: unknown[] = [q.empresaId];
+  const where = ["o.empresa_id = $1::uuid", "o.tipo = 'pedido_cliente'", "o.estado = 'recibida'"];
+  if (!q.esAdmin) {
+    args.push(q.usuarioId);
+    where.push(`o.solicitada_by = $${args.length}::uuid`);
+  }
+  const busca = (sp.get("q") ?? "").trim();
+  if (busca) {
+    args.push(`%${busca}%`);
+    const a = `$${args.length}`;
+    where.push(`(o.numero ILIKE ${a} OR COALESCE(o.proveedor_nombre, '') ILIKE ${a} OR COALESCE(o.usuario_nombre, '') ILIKE ${a})`);
+  }
+  const { rows } = await pool.query(
+    `SELECT o.*,
+            COALESCE(NULLIF(cli.razon_social,''), NULLIF(cli.empresa,''), NULLIF(cli.nombre_contacto,''), cli.nombre) AS cliente_nombre,
+            (SELECT count(*) FROM neura.orden_compra_items i WHERE i.orden_id = o.id)::int AS cantidad_items,
+            COALESCE((SELECT SUM(LEAST(i.cantidad, ${SQL_RECIBIDA})) FROM neura.orden_compra_items i WHERE i.orden_id = o.id), 0)::float AS unidades,
+            COALESCE((SELECT SUM(LEAST(i.cantidad, ${SQL_RECIBIDA}) * COALESCE(p.precio_venta, 0))
+                        FROM neura.orden_compra_items i LEFT JOIN neura.productos p ON p.id = i.producto_id
+                       WHERE i.orden_id = o.id), 0)::float AS total_venta
+       FROM neura.ordenes_compra o LEFT JOIN neura.clientes cli ON cli.id = o.cliente_id
+      WHERE ${where.join(" AND ")}
+      ORDER BY o.fecha DESC, o.numero DESC LIMIT 200`,
+    args
+  );
+  return {
+    rows: rows.map((o) => ({
+      ...fila(o),
+      solicito: (o.usuario_nombre as string | null) ?? null,
+      cantidad_items: o.cantidad_items,
+      unidades: o.unidades,
+      total_venta: Number(o.total_venta) || 0,
+    })),
+  };
+}
+
+/** Pedido por vender que este usuario puede vender (dueño o administrador). */
+async function pedidoVendible(pool: Pool, q: QuienVende, ordenId: unknown) {
+  if (!esUuid(ordenId)) throw new ErrorV2("Pedido no encontrado", 404);
+  const { rows } = await pool.query(
+    `SELECT id, numero, estado, tipo, cliente_id, solicitada_by, usuario_nombre
+       FROM neura.ordenes_compra WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+    [ordenId, q.empresaId]
+  );
+  const o = rows[0];
+  if (!o || o.tipo !== "pedido_cliente") throw new ErrorV2("Pedido no encontrado", 404);
+  if (!q.esAdmin && o.solicitada_by !== q.usuarioId) throw new ErrorV2("Este pedido lo cargó otro comercial.", 403);
+  if (o.estado === "vendida") throw new ErrorV2("Este pedido ya se vendió.", 409);
+  if (o.estado !== "recibida") throw new ErrorV2("El pedido todavía no está recibido completo.", 409);
+  return o as { id: string; numero: string; cliente_id: string | null; usuario_nombre: string | null };
+}
+
+/**
+ * Datos para abrir la Caja con el pedido cargado (/caja/nueva?orden=<id>): lo recibido
+ * por producto. El precio lo pone la Caja con el producto de inventario.
+ */
+export async function pedidoParaCaja(pool: Pool, q: QuienVende, ordenId: string) {
+  const o = await pedidoVendible(pool, q, ordenId);
+  const { rows } = await pool.query(
+    `SELECT i.producto_id, i.producto_nombre, LEAST(i.cantidad, ${SQL_RECIBIDA})::float AS cantidad
+       FROM neura.orden_compra_items i WHERE i.orden_id = $1::uuid ORDER BY i.orden_linea`,
+    [o.id]
+  );
+  return {
+    id: o.id,
+    numero_oc: o.numero,
+    cliente_id: o.cliente_id,
+    solicito: o.usuario_nombre,
+    lineas: rows.filter((r) => Number(r.cantidad) > 0).map((r) => ({
+      producto_id: r.producto_id as string,
+      producto_nombre: r.producto_nombre as string,
+      cantidad: Number(r.cantidad),
+    })),
+  };
+}
+
+/** Valida ANTES de cobrar que el pedido se puede vender (así no queda una venta suelta). */
+export async function validarPedidoVendible(pool: Pool, q: QuienVende, ordenId: unknown) {
+  await pedidoVendible(pool, q, ordenId);
+}
+
+/** Después de cobrar en Caja: el pedido queda 'vendida', ligado a su venta. */
+export async function marcarPedidoVendido(pool: Pool, q: QuienVende, ordenId: string, ventaId: string) {
+  await pool.query(
+    `UPDATE neura.ordenes_compra SET estado = 'vendida', venta_id = $3::uuid, vendida_by = $4::uuid, vendida_at = now(), updated_at = now()
+      WHERE id = $1::uuid AND empresa_id = $2::uuid AND tipo = 'pedido_cliente' AND estado = 'recibida'`,
+    [ordenId, q.empresaId, ventaId, q.usuarioId]
+  );
 }

@@ -230,7 +230,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
           <span className="grid h-7 min-w-7 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-white">{solicitudes.length}</span>
           <div>
             <h3 className="text-sm font-semibold text-slate-800">Solicitudes de compra por aprobar</h3>
-            <p className="text-xs text-slate-500">Pedidos que cargó el equipo. Revisá cada uno y aprobalo (o rechazalo con motivo). Al aprobar, la orden pasa a estar lista para recibir.</p>
+            <p className="text-xs text-slate-500">Pedidos que cargó el equipo. Revisá cada uno y aprobalo (o rechazalo con motivo). Al aprobar baja a "por recibir"; si lo cargó un comercial, al recibirse pasa a Órdenes de venta.</p>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -274,8 +274,8 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
         <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
           <span className="grid h-7 min-w-7 place-items-center rounded-full bg-[var(--brand)] px-2 text-xs font-bold text-white">{porConfirmar.length}</span>
           <div>
-            <h3 className="text-sm font-semibold text-slate-800">Órdenes de compra por confirmar</h3>
-            <p className="text-xs text-slate-500">Pedidos al proveedor pendientes de recibir. Revisá cada uno y confirmá lo que llegó.</p>
+            <h3 className="text-sm font-semibold text-slate-800">Órdenes aprobadas por recibir</h3>
+            <p className="text-xs text-slate-500">Ya están aprobadas: cuando llegue la mercadería, registrá lo que llegó (entra al stock).</p>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -308,7 +308,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
                     <button onClick={() => onVer(o.id)} className="text-[var(--brand)] hover:underline">Revisar</button>
                     <Link href={`/compras/nueva?oc=${o.id}`}
                       className="ml-3 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>
-                      <PackageCheck className="h-3.5 w-3.5" /> Confirmar recepción
+                      <PackageCheck className="h-3.5 w-3.5" /> Recibir mercadería
                     </Link>
                   </td>
                 </tr>

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b) throw new ErrorV2("Faltan los datos de la solicitud");
     try {
-      const r = await crearSolicitud(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre }, b);
+      const r = await crearSolicitud(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre, esAdmin: c.esAdmin }, b);
       await notificarFlujoCompra(c.empresaId, { evento: "nueva", ordenId: r.id, actorId: c.usuarioId });
       return ok(r, 201);
     } catch (e) {

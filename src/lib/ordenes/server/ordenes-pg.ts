@@ -19,7 +19,8 @@ function pool() {
   return p;
 }
 
-export type OrdenEstado = "solicitada" | "borrador" | "aprobada" | "parcialmente_recibida" | "recibida" | "cerrada" | "cancelada" | "rechazada";
+export type OrdenEstado = "solicitada" | "borrador" | "aprobada" | "parcialmente_recibida" | "recibida" | "cerrada" | "cancelada" | "rechazada" | "vendida";
+export type OrdenTipo = "pedido_cliente" | "directa";
 export type IvaTipo = "exenta" | "5" | "10";
 
 export interface OrdenItemInput {
@@ -30,6 +31,8 @@ export interface OrdenItemInput {
   costo_unitario_estimado: number;
   iva_tipo: IvaTipo;
   cuenta_contable_id: string | null;
+  /** Precio de venta por unidad (solo pedido_cliente). */
+  precio_venta?: number | null;
 }
 
 export interface OrdenInput {
@@ -48,6 +51,10 @@ export interface OrdenInput {
   estado?: OrdenEstado;
   /** Quién solicitó (comercial). Se graba solo cuando estado = 'solicitada'. */
   solicitada_by?: string | null;
+  /** Tipo de solicitud: 'pedido_cliente' (cierra con venta) o 'directa' (cierra al recibir). */
+  tipo?: OrdenTipo;
+  /** Cliente del pedido (solo pedido_cliente). */
+  cliente_id?: string | null;
 }
 
 export interface OrdenRow {
@@ -227,16 +234,17 @@ export async function createOrden(schemaRaw: string, empresaId: string, d: Orden
     const solicitadaBy = estado === "solicitada" ? (d.solicitada_by ?? d.created_by ?? null) : null;
     let orden: OrdenRow;
     try {
+      const tipo: OrdenTipo = d.tipo === "pedido_cliente" ? "pedido_cliente" : "directa";
       const { rows } = await client.query(
         `INSERT INTO ${tO} (empresa_id, numero, proveedor_id, proveedor_nombre, fecha, fecha_estimada,
            observaciones, moneda, tipo_cambio, total_estimado, estado, idempotency_key, created_by, usuario_nombre,
-           solicitada_by, solicitada_at)
+           solicitada_by, solicitada_at, tipo, cliente_id)
          VALUES ($1::uuid,$2,$3::uuid,$4,$5::date,$6::date,$7,$8,$9::numeric,$10::numeric,$11,$12::uuid,$13::uuid,$14,
-           $15::uuid, CASE WHEN $11 = 'solicitada' THEN now() ELSE NULL END)
+           $15::uuid, CASE WHEN $11 = 'solicitada' THEN now() ELSE NULL END, $16, $17::uuid)
          RETURNING ${OC_COLS.replace(/o\./g, "")}`,
         [empresaId, num[0].numero, d.proveedor_id, d.proveedor_nombre, d.fecha, d.fecha_estimada || null,
          d.observaciones, d.moneda, d.tipo_cambio, totalEstimado(d.items), estado, d.idempotency_key,
-         d.created_by, d.usuario_nombre, solicitadaBy]
+         d.created_by, d.usuario_nombre, solicitadaBy, tipo, d.cliente_id ?? null]
       );
       orden = rows[0] as OrdenRow;
     } catch (e) {
@@ -263,10 +271,11 @@ async function insertItems(
   for (const [i, it] of items.entries()) {
     await client.query(
       `INSERT INTO ${tI} (empresa_id, orden_id, producto_id, producto_nombre, descripcion, cantidad,
-         costo_unitario_estimado, iva_tipo, cuenta_contable_id, orden_linea)
-       VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,$7::numeric,$8,$9::uuid,$10)`,
+         costo_unitario_estimado, iva_tipo, cuenta_contable_id, orden_linea, precio_venta)
+       VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,$7::numeric,$8,$9::uuid,$10,$11::numeric)`,
       [empresaId, ordenId, it.producto_id, it.producto_nombre, it.descripcion, it.cantidad,
-       it.costo_unitario_estimado, it.iva_tipo, it.cuenta_contable_id, i + 1]
+       it.costo_unitario_estimado, it.iva_tipo, it.cuenta_contable_id, i + 1,
+       it.precio_venta != null && Number(it.precio_venta) > 0 ? Number(it.precio_venta) : null]
     );
   }
 }

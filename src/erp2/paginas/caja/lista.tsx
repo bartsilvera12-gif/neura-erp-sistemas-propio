@@ -5,8 +5,9 @@
  * forma de pago, condición, IVA, estado y fechas (el producto se busca con el buscador).
  * Nueva venta y las cajas abiertas están en el panel de Caja; las ventas a crédito, en Reportes.
  */
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ShoppingBag, X } from "lucide-react";
 import { BarraFiltros, EncabezadoPagina } from "@/erp2/components/EncabezadoPagina";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -50,8 +51,74 @@ export default function CajaDashboard() {
     <div className="space-y-4 pb-10 sm:space-y-6">
       <EncabezadoPagina volver={{ href: "/caja/panel", label: "Caja" }} kicker="Caja" titulo="Órdenes de venta" subtitulo="Todas las ventas de las cajas, con su forma de pago" />
 
+      <PedidosPorVender />
+
       <Ordenes cajas={datos} onAnulada={() => { invalidarCajas(); setRecargaCajas((n) => n + 1); }} />
     </div>
+  );
+}
+
+// ── Pedidos por vender ────────────────────────────────────────────────────────
+// Pedidos que cargó Comercial y ya se recibieron (tienen stock). "Vender" abre la Caja con
+// los productos, cantidades y precio de inventario; al cobrar, el pedido queda vendido.
+// El comercial ve solo los suyos; los administradores, todos. Sin pedidos, no se muestra.
+
+type PedidoPorVender = {
+  id: string;
+  numero_oc: string;
+  fecha: string;
+  proveedor_nombre: string | null;
+  cliente_nombre: string | null;
+  solicito: string | null;
+  cantidad_items: number;
+  unidades: number;
+  total_venta: number;
+};
+
+function PedidosPorVender() {
+  const [rows, setRows] = useState<PedidoPorVender[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    apiFetch<{ rows: PedidoPorVender[] }>("/api/v2/compras/por-vender")
+      .then((d) => { if (vivo) setRows(d.rows ?? []); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+  if (rows.length === 0) return null;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+      <div className="flex items-center gap-3 border-b border-emerald-100 bg-emerald-50/60 px-4 py-3">
+        <span className="grid h-7 min-w-7 place-items-center rounded-full bg-emerald-600 px-2 text-xs font-bold text-white">{rows.length}</span>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-800">Pedidos por vender</h2>
+          <p className="text-xs text-slate-500">Pedidos de Comercial que ya llegaron y tienen stock. Tocá Vender para abrir la caja con todo cargado.</p>
+        </div>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {rows.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-slate-800">
+                <span className="font-mono">{p.numero_oc}</span>
+                {p.cliente_nombre ? <span className="font-normal text-slate-500"> · para {p.cliente_nombre}</span> : null}
+              </p>
+              <p className="text-xs text-slate-500">
+                {(p.fecha ?? "").slice(0, 10)}
+                {p.solicito ? ` · pidió ${p.solicito}` : ""}
+                {p.proveedor_nombre ? ` · ${p.proveedor_nombre}` : ""}
+                {` · ${p.cantidad_items} ${p.cantidad_items === 1 ? "producto" : "productos"}`}
+              </p>
+            </div>
+            <p className="text-sm font-bold tabular-nums text-slate-900">{p.total_venta > 0 ? formatGs(p.total_venta) : "—"}</p>
+            <Link href={`/caja/nueva?orden=${p.id}`}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white hover:brightness-95 sm:min-h-0"
+              style={{ backgroundColor: TEAL }}>
+              <ShoppingBag className="h-4 w-4" /> Vender
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -69,6 +69,7 @@ type TipoNotificacion =
   | "conversacion_mensaje"
   | "soporte_revision"
   | "compra_solicitud"
+  | "compra_por_vender"
   | "gasto_solicitud"
   | "gasto_vencimiento";
 
@@ -243,6 +244,12 @@ const ESTILO_TIPO: Record<
     icon: PackageCheck,
     wrap: "bg-amber-50 text-amber-600",
     label: "Compras",
+  },
+  compra_por_vender: {
+    icon: PackageCheck,
+    // Verde: llegó la mercadería, ya se puede vender.
+    wrap: "bg-emerald-50 text-emerald-600",
+    label: "Por vender",
   },
   gasto_solicitud: {
     icon: Banknote,
@@ -862,6 +869,8 @@ export default function NotificacionesBell() {
                   ? "/cobranzas/conciliacion"
                   : n.tipo === "compra_solicitud"
                   ? `/compras/${n.metadata?.bandeja === "por-pagar" ? "por-pagar" : "solicitudes"}`
+                  : n.tipo === "compra_por_vender"
+                  ? "/caja"
                   : n.tipo === "gasto_solicitud" || n.tipo === "gasto_vencimiento"
                   ? (n.metadata?.link ?? "/gastos")
                   : n.tipo === "comentario_proyecto" && n.proyecto_id

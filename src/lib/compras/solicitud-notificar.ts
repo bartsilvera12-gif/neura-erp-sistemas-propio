@@ -17,7 +17,7 @@ import { destinatariosFlujo } from "@/lib/erp2/compras-roles";
  * (migración 20261126_notificaciones_compra_solicitud). El alta va con
  * service-role (fuera de RLS).
  */
-export type EventoCompra = "nueva" | "confirmada" | "rechazada" | "pagada";
+export type EventoCompra = "nueva" | "confirmada" | "rechazada" | "pagada" | "por_vender";
 
 const gs = (v: unknown) => `Gs. ${Math.round(Number(v) || 0).toLocaleString("es-PY")}`;
 
@@ -60,6 +60,17 @@ export async function notificarFlujoCompra(
     } else if (ev.evento === "pagada") {
       add(solicitante, "por-pagar", "Pago confirmado", `${numero} · ${resumen} — pagada, lista para recibir.`);
       for (const a of dest.recibe) add(a, "por-pagar", "Pago confirmado", `${numero} · ${resumen} — lista para recibir.`);
+    }
+
+    // Pedido de Comercial recibido: le avisa a quien lo cargó que ya puede venderlo
+    // (aviso propio 'compra_por_vender', que abre Órdenes de venta).
+    if (ev.evento === "por_vender" && solicitante && solicitante !== ev.actorId) {
+      rows.push({
+        empresa_id: empresaId, usuario_id: solicitante, tipo: "compra_por_vender",
+        titulo: "Tu pedido llegó: listo para vender",
+        cuerpo: `${numero} · ${resumen} — ya tiene stock. Abrilo en Órdenes de venta.`,
+        actor_id: ev.actorId, metadata: { orden_id: ev.ordenId, bandeja: "por-vender" },
+      });
     }
 
     if (rows.length) await sb.from("usuario_notificaciones").insert(rows);

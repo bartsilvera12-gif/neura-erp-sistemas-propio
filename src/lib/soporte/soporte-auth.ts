@@ -11,6 +11,10 @@ import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-cli
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
 import { SOPORTE_SLUG, puedeConfigurarSoporte, puedeUsarSoporte, puedeVerDashboardSoporte } from "@/lib/soporte/permisos";
 import { memoriaSesion, type SesionSoporte } from "@/lib/soporte/cache";
+import {
+  getAgentIdentity, hasSuspiciousUserMetadataAgentClaim,
+  isAtencionIaSecurityEnabled, type AgentKind,
+} from "@/lib/auth/agent-identity";
 
 export type SoporteContexto = {
   ok: true;
@@ -22,6 +26,18 @@ export type SoporteContexto = {
   veDashboard: boolean;
   /** Cliente del schema de datos de la empresa (service role). */
   sb: AppSupabaseClient;
+  /**
+   * Identidad server-side del "kind" del usuario (Atención IA — I7).
+   *   - `null` = humano por default (comportamiento legacy).
+   *   - "agente_atencion" | "agente_tecnico" | "bot_interno" = agente,
+   *      resuelto contra `neura.soporte_identidades_servicio`.
+   *
+   * Chequeado ÚNICAMENTE server-side; no se lee `user_metadata.agent_kind`
+   * (modificable por el propio usuario). Si el feature flag
+   * `NEURA_ATENCION_IA_SECURITY_ENABLED` NO está activado, SIEMPRE es `null`
+   * para preservar la operativa actual.
+   */
+  agentKind: AgentKind | null;
 };
 
 export type SoporteAuth = SoporteContexto | { ok: false; status: number; message: string };
@@ -94,6 +110,8 @@ async function contexto(sesion: SesionSoporte | null): Promise<SoporteAuth> {
     es_tecnico: sesion.dev,
   };
   if (!puedeUsarSoporte(sujeto)) return { ok: false, status: 403, message: "Sin acceso al módulo Soporte" };
+  const sb = await getChatServiceClientForEmpresa(sesion.empresaId);
+  const agentKind = await resolveAgentKind(sesion);
   return {
     ok: true,
     empresaId: sesion.empresaId,
@@ -101,8 +119,36 @@ async function contexto(sesion: SesionSoporte | null): Promise<SoporteAuth> {
     rol: sesion.rol,
     puedeConfigurar: puedeConfigurarSoporte(sujeto),
     veDashboard: puedeVerDashboardSoporte(sujeto),
-    sb: await getChatServiceClientForEmpresa(sesion.empresaId),
+    sb,
+    agentKind,
   };
+}
+
+/**
+ * Resuelve el `agent_kind` del usuario autenticado contra la tabla
+ * `neura.soporte_identidades_servicio`. Devuelve null si:
+ *  - El feature flag `NEURA_ATENCION_IA_SECURITY_ENABLED` NO está activo.
+ *  - El usuario no tiene fila en esa tabla (= humano).
+ *  - La tabla no existe o hay un error (fallback silencioso a humano).
+ *
+ * Ayudante que loguea un intento sospechoso si el usuario tiene algo
+ * en `user_metadata.agent_kind` (dato NO confiable; se ignora
+ * deliberadamente — ver docs/SECURITY_V3.md §1.1).
+ */
+async function resolveAgentKind(sesion: SesionSoporte): Promise<AgentKind | null> {
+  if (!isAtencionIaSecurityEnabled()) return null;
+  // Log de tentativa de suplantación vía user_metadata.
+  if (hasSuspiciousUserMetadataAgentClaim((sesion as unknown as { user?: { user_metadata?: unknown } }).user)) {
+    console.warn("[soporte-auth] user_metadata.agent_kind presente — IGNORADO por diseño", { usuarioId: sesion.usuarioId });
+  }
+  try {
+    const svc = createServiceRoleClient();
+    const id = await getAgentIdentity(svc as unknown as Parameters<typeof getAgentIdentity>[0], sesion.usuarioId);
+    return id?.agent_kind ?? null;
+  } catch (err) {
+    console.warn("[soporte-auth] resolveAgentKind excepción → null", { err: String((err as any)?.message || err) });
+    return null;
+  }
 }
 
 /**
@@ -114,6 +160,8 @@ export async function requireCargaSoporteApi(request: Request): Promise<SoporteA
   const token = extractBearerTokenFromRequest(request);
   const sesion = await sesionDe(token ? `bearer:${token}` : "", () => getAuthUserForApiRoute(request));
   if (sesion?.pm) {
+    const sb = await getChatServiceClientForEmpresa(sesion.empresaId);
+    const agentKind = await resolveAgentKind(sesion);
     return {
       ok: true,
       empresaId: sesion.empresaId,
@@ -121,7 +169,8 @@ export async function requireCargaSoporteApi(request: Request): Promise<SoporteA
       rol: sesion.rol,
       puedeConfigurar: false,
       veDashboard: false,
-      sb: await getChatServiceClientForEmpresa(sesion.empresaId),
+      sb,
+      agentKind,
     };
   }
   return contexto(sesion);

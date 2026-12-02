@@ -161,12 +161,21 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
       [empresaId]
     ),
     db.query(
-      `SELECT f.id, f.numero_factura, f.fecha_vencimiento::text AS vence, f.saldo,
-              CASE WHEN cl.id IS NULL THEN '—' ELSE ${clienteDisplayNameSql("cl")} END AS cliente
-         FROM ${t("facturas")} f
-         LEFT JOIN ${t("clientes")} cl ON cl.id = f.cliente_id
-        WHERE f.empresa_id = $1::uuid AND f.saldo > 0 AND f.estado <> 'Anulado' AND COALESCE(cl.estado, '') <> 'inactivo'
-        ORDER BY f.saldo DESC, f.fecha_vencimiento ASC NULLS LAST LIMIT 8`,
+      `WITH d AS (
+         SELECT f.cliente_id, f.saldo,
+                COALESCE(NULLIF(lower(btrim(cl.tipo_servicio_cliente)), ''), 'sin tipo') AS tipo,
+                (now() AT TIME ZONE '${TZ}')::date - f.fecha_vencimiento AS dias
+           FROM ${t("facturas")} f
+           LEFT JOIN ${t("clientes")} cl ON cl.id = f.cliente_id
+          WHERE f.empresa_id = $1::uuid AND f.saldo > 0 AND f.estado <> 'Anulado' AND COALESCE(cl.estado, '') <> 'inactivo'
+       )
+       SELECT 'tipo' AS dim, tipo AS clave, COUNT(*) AS facturas, COUNT(DISTINCT cliente_id) AS clientes,
+              SUM(saldo) AS total, COALESCE(SUM(saldo) FILTER (WHERE dias > 0), 0) AS vencido
+         FROM d GROUP BY tipo
+       UNION ALL
+       SELECT 'antiguedad', CASE WHEN dias IS NULL OR dias <= 0 THEN '0' WHEN dias <= 30 THEN '1' WHEN dias <= 60 THEN '2' WHEN dias <= 90 THEN '3' ELSE '4' END AS clave,
+              COUNT(*), COUNT(DISTINCT cliente_id), SUM(saldo), COALESCE(SUM(saldo) FILTER (WHERE dias > 0), 0)
+         FROM d GROUP BY 2`,
       [empresaId]
     ),
     db.query(
@@ -224,7 +233,13 @@ export async function getEstadoCuentaPrueba(schemaRaw: string, empresaId: string
   })).filter((r) => r.saldo > 0);
 
   const porCobrar = { total: n(cobrarQ.rows[0]?.total), cantidad: n(cobrarQ.rows[0]?.cantidad), vencido: n(cobrarQ.rows[0]?.vencido), vencidas: n(cobrarQ.rows[0]?.vencidas),
-    top: cobrarTopQ.rows.map((r) => ({ id: String(r.id), numero: String(r.numero_factura ?? "—"), cliente: String(r.cliente ?? "—"), vence: r.vence ? ymd(r.vence) : null, saldo: n(r.saldo) })) };
+    por_tipo: cobrarTopQ.rows.filter((r) => r.dim === "tipo")
+      .map((r) => ({ tipo: String(r.clave), facturas: n(r.facturas), clientes: n(r.clientes), total: n(r.total), vencido: n(r.vencido) }))
+      .sort((a, b) => b.total - a.total),
+    por_antiguedad: ["0", "1", "2", "3", "4"].map((k) => {
+      const r = cobrarTopQ.rows.find((x) => x.dim === "antiguedad" && String(x.clave) === k);
+      return { tramo: k, facturas: n(r?.facturas), total: n(r?.total) };
+    }) };
   const porPagar = { total: porPagarFilas.reduce((s, r) => s + r.saldo, 0), cantidad: porPagarFilas.length, top: porPagarFilas.slice(0, 8) };
   const gastosPorAprobar = { total: n(gastosPendQ.rows[0]?.total), cantidad: n(gastosPendQ.rows[0]?.cantidad), en_directorio: n(gastosPendQ.rows[0]?.en_directorio) };
   const gastosMensuales = { total: n(mensualesQ.rows[0]?.total), cantidad: n(mensualesQ.rows[0]?.cantidad) };

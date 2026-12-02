@@ -31,7 +31,7 @@ type Reporte = {
   movimientos: Mov[];
   truncado: boolean;
   comprometido: {
-    por_cobrar: { total: number; cantidad: number; vencido: number; vencidas: number; top: { id: string; numero: string; cliente: string; vence: string | null; saldo: number }[] };
+    por_cobrar: { total: number; cantidad: number; vencido: number; vencidas: number; por_tipo: { tipo: string; facturas: number; clientes: number; total: number; vencido: number }[]; por_antiguedad: { tramo: string; facturas: number; total: number }[] };
     por_pagar: { total: number; cantidad: number; top: { id: string; numero: string | null; proveedor: string; fecha: string; saldo: number }[] };
     gastos_por_aprobar: { total: number; cantidad: number; en_directorio: number };
     gastos_mensuales: { total: number; cantidad: number };
@@ -56,6 +56,14 @@ function fFecha(s: string | null): string {
   return d ? `${d}/${m}/${y}` : s;
 }
 
+const TIPO_CLIENTE: Record<string, string> = { saas: "SaaS", web: "Web", mixto: "Mixto", marketing: "Marketing", otro: "Otro", "sin tipo": "Sin tipo" };
+const TRAMO: Record<string, { label: string; barra: string }> = {
+  "0": { label: "Todavía no vencido", barra: "bg-emerald-400" },
+  "1": { label: "Atrasado 1 a 30 días", barra: "bg-amber-400" },
+  "2": { label: "Atrasado 31 a 60 días", barra: "bg-orange-400" },
+  "3": { label: "Atrasado 61 a 90 días", barra: "bg-rose-400" },
+  "4": { label: "Atrasado más de 90 días", barra: "bg-rose-600" },
+};
 const ICONO: Record<Cuenta, React.ReactNode> = {
   Banco: <Landmark className="h-4 w-4" />, Efectivo: <Banknote className="h-4 w-4" />,
   Tarjeta: <CreditCard className="h-4 w-4" />, Otros: <Wallet className="h-4 w-4" />,
@@ -244,20 +252,60 @@ export default function EstadoCuentaPruebaPage() {
           {/* 3 · Comprometido */}
           {c ? (
             <Seccion titulo="Lo que todavía no se movió" ayuda="Es la foto de hoy, no depende del período elegido.">
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-                <div className={`${CARD} p-4`}>
-                  <p className={LABEL_CLS}>Me deben (facturas por cobrar)</p>
-                  <p className="text-xl font-semibold tabular-nums text-emerald-700">{gs(c.por_cobrar.total)}</p>
-                  <p className="text-xs text-slate-500">{c.por_cobrar.cantidad} factura(s) · vencido {gs(c.por_cobrar.vencido)} ({c.por_cobrar.vencidas})</p>
-                  <ul className="mt-3 space-y-1.5">
-                    {c.por_cobrar.top.map((f) => (
-                      <li key={f.id} className="flex items-baseline justify-between gap-3 text-xs">
-                        <Link href={`/facturas/${f.id}`} className="min-w-0 truncate text-slate-700 hover:text-[#3F8E91] hover:underline">{f.cliente} <span className="text-slate-400">· {f.numero}</span></Link>
-                        <span className="shrink-0 tabular-nums text-slate-800">{gs(f.saldo)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {c.por_cobrar.cantidad > c.por_cobrar.top.length ? <p className="mt-2 text-[11px] text-slate-400">Se muestran las {c.por_cobrar.top.length} más grandes.</p> : null}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <div className={`${CARD} p-4 lg:col-span-2`}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <div>
+                      <p className={LABEL_CLS}>Me deben (facturas por cobrar)</p>
+                      <p className="text-xl font-semibold tabular-nums text-emerald-700">{gs(c.por_cobrar.total)}</p>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {c.por_cobrar.cantidad} facturas · atrasado <b className="tabular-nums text-rose-700">{gs(c.por_cobrar.vencido)}</b> ({c.por_cobrar.vencidas})
+                    </p>
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
+                    <div>
+                      <p className="mb-1.5 text-xs font-semibold text-slate-700">Por tipo de cliente</p>
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-left text-[10px] uppercase tracking-wider text-slate-400">
+                            <th className="py-1 font-semibold">Tipo</th><th className="py-1 text-right font-semibold">Fact.</th>
+                            <th className="py-1 text-right font-semibold">Deben</th><th className="py-1 text-right font-semibold">Atrasado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {c.por_cobrar.por_tipo.map((t) => (
+                            <tr key={t.tipo} className="border-t border-slate-100">
+                              <td className="py-1.5 text-slate-700">{TIPO_CLIENTE[t.tipo] ?? t.tipo} <span className="text-slate-400">· {t.clientes} cliente{t.clientes === 1 ? "" : "s"}</span></td>
+                              <td className="py-1.5 text-right tabular-nums text-slate-500">{t.facturas}</td>
+                              <td className="py-1.5 text-right tabular-nums text-slate-800">{gs(t.total)}</td>
+                              <td className={`py-1.5 text-right tabular-nums ${t.vencido > 0 ? "text-rose-700" : "text-slate-400"}`}>{gs(t.vencido)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div>
+                      <p className="mb-1.5 text-xs font-semibold text-slate-700">Desde cuándo deben</p>
+                      <ul className="space-y-2">
+                        {c.por_cobrar.por_antiguedad.map((a) => {
+                          const pct = c.por_cobrar.total > 0 ? Math.round((a.total / c.por_cobrar.total) * 100) : 0;
+                          const meta = TRAMO[a.tramo];
+                          return (
+                            <li key={a.tramo}>
+                              <div className="flex items-baseline justify-between gap-3 text-xs">
+                                <span className="text-slate-700">{meta.label} <span className="text-slate-400">· {a.facturas}</span></span>
+                                <span className="tabular-nums text-slate-800">{gs(a.total)}</span>
+                              </div>
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                                <div className={`h-full rounded-full ${meta.barra}`} style={{ width: `${pct}%` }} />
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
                 <div className={`${CARD} p-4`}>
                   <p className={LABEL_CLS}>Debo</p>

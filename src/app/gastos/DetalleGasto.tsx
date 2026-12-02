@@ -74,13 +74,14 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
 
           {g.estado === "rechazado" && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-              <p className="font-semibold">Rechazado{g.rechazado_por ? ` por ${g.rechazado_por}` : ""}{g.rechazado_at ? ` · ${fechaHora(g.rechazado_at)}` : ""}</p>
+              <p className="font-semibold">Rechazado{g.rechazado_por ? ` por ${g.rechazado_por}${g.preaprobado_por ? " (Directorio)" : ""}` : ""}{g.rechazado_at ? ` · ${fechaHora(g.rechazado_at)}` : ""}</p>
               <p className="mt-0.5 text-xs"><b>Motivo:</b> {g.motivo_rechazo || "—"}</p>
+              {g.preaprobado_por ? <p className="mt-0.5 text-xs">Visto bueno de {g.preaprobado_por}{g.preaprobado_at ? ` · ${fechaHora(g.preaprobado_at)}` : ""}</p> : null}
             </div>
           )}
           {g.estado === "aprobado" && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-              <p className="font-semibold">Aprobado{g.aprobado_por ? ` por ${g.aprobado_por}` : ""}{g.aprobado_at ? ` · ${fechaHora(g.aprobado_at)}` : ""}</p>
+              <p className="font-semibold">Aprobado{g.aprobado_por ? ` por ${g.aprobado_por}${g.preaprobado_por ? " (Directorio)" : ""}` : ""}{g.aprobado_at ? ` · ${fechaHora(g.aprobado_at)}` : ""}</p>
               {g.preaprobado_por ? <p className="mt-0.5 text-xs">Visto bueno de {g.preaprobado_por}{g.preaprobado_at ? ` · ${fechaHora(g.preaprobado_at)}` : ""}</p> : null}
             </div>
           )}

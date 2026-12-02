@@ -69,7 +69,7 @@ export default function ReporteGastosPage() {
       if (desde && f && f < desde) return false;
       if (hasta && f && f > hasta) return false;
       if (!palabras.length) return true;
-      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.cliente_nombre, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
+      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.preaprobado_por, g.aprobado_por, g.rechazado_por, g.cliente_nombre, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
       return palabras.every((p) => texto.includes(p));
     });
   }, [resueltos, q, desde, hasta, tipo, recurrencia]);
@@ -189,12 +189,12 @@ export default function ReporteGastosPage() {
       {/* Tabla */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left text-sm">
+          <table className="w-full min-w-[1040px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-5 py-3">Gasto</th>
                 <th className="px-4 py-3">Solicitó</th>
-                <th className="px-4 py-3">Resolvió</th>
+                <th className="px-4 py-3">Aprobaciones</th>
                 <th className="px-4 py-3 text-center">Recurrencia</th>
                 <th className="px-4 py-3 text-right">Total</th>
                 <th className="px-5 py-3">Estado</th>
@@ -225,8 +225,15 @@ export default function ReporteGastosPage() {
                       <p className="mt-0.5 tabular-nums text-slate-400">{dia(g.created_at)}</p>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
-                      <p>{quien || "—"}</p>
-                      <p className="mt-0.5 tabular-nums text-slate-400">{cuando ? fechaHora(cuando) : ""}</p>
+                      {/* Las dos firmas: visto bueno del encargado y decisión de Directorio. */}
+                      {g.preaprobado_por ? (
+                        <p><span className="text-slate-400">Visto bueno:</span> {g.preaprobado_por}{g.preaprobado_at ? <span className="tabular-nums text-slate-400"> · {fechaHora(g.preaprobado_at)}</span> : null}</p>
+                      ) : null}
+                      <p className={g.preaprobado_por ? "mt-0.5" : ""}>
+                        <span className="text-slate-400">{g.preaprobado_por ? "Directorio:" : rechazado ? "Rechazó:" : "Aprobó:"}</span>{" "}
+                        <span className="font-semibold text-slate-700">{quien || "—"}</span>
+                        {cuando ? <span className="tabular-nums text-slate-400"> · {fechaHora(cuando)}</span> : null}
+                      </p>
                     </td>
                     <td className="px-4 py-3 text-center">
                       {g.recurrente

@@ -79,10 +79,12 @@ await test("A7. action desconocida rechazada en build y verify", () => {
   assert.throws(() => auths.buildSignedAssertion({ empresa_id: "E1", ticket_id: "T1", usuario_autorizante_id: "U1", action: "cosa_mala" }));
 });
 
-await test("A8. scopeCovers OK y mismatch", () => {
+await test("A8. scopeCovers OK, mismatch, y RECHAZA claves no autorizadas (Fase 6)", () => {
   assert.equal(auths.scopeCovers({ repo: "demo/sv" }, { repo: "demo/sv" }), true);
   assert.equal(auths.scopeCovers({ repo: "demo/sv" }, { repo: "otro" }), false);
-  assert.equal(auths.scopeCovers({ repo: "demo/sv" }, { otra_clave: "libre" }), true);  // sin restricción
+  // Fase 6 / hallazgo 6: antes esto pasaba (true); ahora debe ser false.
+  assert.equal(auths.scopeCovers({ repo: "demo/sv" }, { otra_clave: "libre" }), false);
+  assert.equal(auths.scopeCovers({ repo: "demo/sv" }, {}), true);  // scope vacío ok
 });
 
 await test("A9. secreto <32 bytes falla", () => {
@@ -94,46 +96,48 @@ await test("A9. secreto <32 bytes falla", () => {
 
 // ===== dedupe =====
 
+// Fase 6: store alineado con la migración real (sin fila NULL en vuelo;
+// INSERT atómico post-operación; 23505 → raced).
 function makeStore() {
-  const rows = new Map();  // key → row
+  const rows = new Map();
   const keyOf = (i) => `${i.empresa_id}|${i.actor_usuario_id}|${i.method}|${i.endpoint}|${i.client_request_id}`;
   return {
     rows,
-    insertOrGet: async (input) => {
-      const k = keyOf(input);
-      if (rows.has(k)) return { inserted: false, row: rows.get(k) };
-      const row = { id: `row-${rows.size + 1}`, ...input, status: null, response_body: null, created_at: new Date().toISOString() };
-      rows.set(k, row);
-      return { inserted: true, row };
-    },
-    updateResponse: async (id, status, body) => {
-      for (const r of rows.values()) if (r.id === id) { r.status = status; r.response_body = body; }
+    findByPk: async (input) => rows.get(keyOf(input)) ?? null,
+    insert: async (row) => {
+      const k = keyOf(row);
+      if (rows.has(k)) return { inserted: false, raced: true };
+      rows.set(k, { payload_hash: row.payload_hash, response_status: row.response_status, response_body: row.response_body });
+      return { inserted: true, raced: false };
     },
   };
 }
 
-await test("D1. primer POST con crid procede", async () => {
+await test("D1. primer POST con crid: checkReplay=proceed, finalize=stored", async () => {
   const s = makeStore();
-  const r = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-1234", body: { a: 1 } });
+  const r = await dedupe.checkReplay(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-1234", body: { a: 1 } });
   assert.equal(r.outcome, "proceed");
+  const f = await dedupe.finalize(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-1234", body: { a: 1 } }, r.payload_hash, 200, { ok: true });
+  assert.equal(f.outcome, "stored");
 });
 
-await test("D2. replay con mismo crid+payload trae response guardada", async () => {
+await test("D2. 2° intento mismo crid+payload: checkReplay devuelve response guardada", async () => {
   const s = makeStore();
-  const r1 = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-aaaa", body: { a: 1 } });
-  assert.equal(r1.outcome, "proceed");
-  await dedupe.finalize(s, r1.row_id, 200, { ok: true });
-  const r2 = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-aaaa", body: { a: 1 } });
+  const ctx = { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-aaaa", body: { a: 1 } };
+  const r1 = await dedupe.checkReplay(s, ctx);
+  await dedupe.finalize(s, ctx, r1.payload_hash, 201, { id: "t1" });
+  const r2 = await dedupe.checkReplay(s, ctx);
   assert.equal(r2.outcome, "replay");
-  assert.equal(r2.status, 200);
-  assert.deepEqual(r2.response_body, { ok: true });
+  assert.equal(r2.status, 201);
+  assert.deepEqual(r2.body, { id: "t1" });
 });
 
-await test("D3. mismo crid con payload distinto → conflict payload_mismatch", async () => {
+await test("D3. mismo crid con payload distinto → checkReplay=conflict payload_mismatch", async () => {
   const s = makeStore();
-  const r1 = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-bbbb", body: { a: 1 } });
-  await dedupe.finalize(s, r1.row_id, 201, {});
-  const r2 = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-bbbb", body: { a: 2 } });
+  const ctx1 = { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-bbbb", body: { a: 1 } };
+  const r1 = await dedupe.checkReplay(s, ctx1);
+  await dedupe.finalize(s, ctx1, r1.payload_hash, 201, {});
+  const r2 = await dedupe.checkReplay(s, { ...ctx1, body: { a: 2 } });
   assert.equal(r2.outcome, "conflict");
   assert.equal(r2.reason, "payload_mismatch");
 });
@@ -144,12 +148,31 @@ await test("D4. canonicalHashBody estable ante orden de keys", () => {
   assert.equal(h1, h2);
 });
 
-await test("D5. en vuelo (sin finalize) con mismo crid+payload → conflict in_flight", async () => {
+await test("D5. race condition: segundo worker INSERT 23505 → finalize=raced con body del ganador", async () => {
   const s = makeStore();
-  await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-cccc", body: { a: 1 } });
-  const r2 = await dedupe.checkAndReserve(s, { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-cccc", body: { a: 1 } });
-  assert.equal(r2.outcome, "conflict");
-  assert.equal(r2.reason, "in_flight_same_crid");
+  const ctx = { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-race", body: { a: 1 } };
+  // Dos workers: ambos pasan checkReplay (no hay fila).
+  const r1 = await dedupe.checkReplay(s, ctx);
+  const r2 = await dedupe.checkReplay(s, ctx);
+  assert.equal(r1.outcome, "proceed");
+  assert.equal(r2.outcome, "proceed");
+  // Worker1 finalize OK; worker2 pierde la carrera y recupera el body del ganador.
+  const f1 = await dedupe.finalize(s, ctx, r1.payload_hash, 201, { id: "t-winner" });
+  assert.equal(f1.outcome, "stored");
+  const f2 = await dedupe.finalize(s, ctx, r2.payload_hash, 201, { id: "t-loser" });
+  assert.equal(f2.outcome, "raced");
+  assert.deepEqual(f2.body, { id: "t-winner" });
+});
+
+await test("D6. race recovery con payload distinto → finalize=conflict", async () => {
+  const s = makeStore();
+  const ctx1 = { empresa_id: "E1", actor_usuario_id: "U1", method: "POST", endpoint: "/api/x", client_request_id: "crid-race2", body: { a: 1 } };
+  const ctx2 = { ...ctx1, body: { a: 2 } };
+  const r1 = await dedupe.checkReplay(s, ctx1);
+  const r2 = await dedupe.checkReplay(s, ctx2);
+  await dedupe.finalize(s, ctx1, r1.payload_hash, 201, {});
+  const f2 = await dedupe.finalize(s, ctx2, r2.payload_hash, 201, {});
+  assert.equal(f2.outcome, "conflict");
 });
 
 // ===== actor-kind =====

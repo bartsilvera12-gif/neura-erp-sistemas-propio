@@ -53,13 +53,23 @@ export async function POST(request: Request) {
   if (selErr) return falla(`lookup falló: ${selErr.message}`);
   if (!row || row.signature !== a.signature) return falla("assertion no reconocida", 403);
 
-  // INSERT atómico — UNIQUE(assertion_id) hace que el 2.º caiga como duplicado.
+  // INSERT atómico — PK(assertion_id) hace que el 2.º caiga como duplicado.
+  // Columnas reales (migración 20261202140002):
+  //   assertion_id PK, consumed_at (default now), consumed_by NOT NULL,
+  //   result ('success'|'failure') NOT NULL, outcome_detail jsonb nullable.
+  const result_value = typeof body?.result === "string" && (body.result === "success" || body.result === "failure")
+    ? body.result : "success";
+  const outcome_detail = {
+    scope_req,
+    agent_kind: auth.agentIdentity.status === "verified_agent" ? auth.agentIdentity.agent_kind : null,
+    caller_detail: body?.outcome_detail ?? null,
+  };
   const { error: cErr } = await (svc as any).schema("neura")
     .from("soporte_authorization_consumptions").insert({
       assertion_id: a.id,
-      empresa_id: auth.empresaId,
       consumed_by: auth.usuarioId,
-      scope_req,
+      result: result_value,
+      outcome_detail,
     });
 
   if (cErr) {

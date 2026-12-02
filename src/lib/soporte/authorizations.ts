@@ -139,17 +139,18 @@ export function buildSignedAssertion(input: AssertionInput): AssertionRow {
 }
 
 /**
- * Chequeo de scope. El scope es un objeto arbitrario asociado a la
- * assertion; el handler que ejecuta la operación debe garantizar que el
- * `scopeReq` solicitado está CUBIERTO por el `scopeAssert`. Para cada
- * clave en scopeReq, el valor debe coincidir exactamente con el de
- * scopeAssert (o la assertion debe no tener restricción en esa clave).
+ * Chequeo de scope (Fase 6, hallazgo 6): el `scopeReq` sólo es válido si
+ * TODAS sus claves están en `scopeAssert` Y los valores coinciden
+ * exactamente. Parámetros adicionales no autorizados → rechazo.
+ *
+ * Antes (Fase 5.3): se ignoraban claves no presentes en la assertion — una
+ * assertion para {repo:"demo"} permitía pedir también {tabla:"X"}. CORREGIDO.
  *
  * Diseñado para: {"repo": "demo/sistema-ventas"} o {"tabla": "facturas"}.
  */
 export function scopeCovers(scopeAssert: Record<string, unknown> = {}, scopeReq: Record<string, unknown>): boolean {
   for (const [k, v] of Object.entries(scopeReq)) {
-    if (!(k in scopeAssert)) continue;  // sin restricción en la assertion
+    if (!(k in scopeAssert)) return false;  // Fase 6: clave no autorizada
     if (JSON.stringify(scopeAssert[k]) !== JSON.stringify(v)) return false;
   }
   return true;

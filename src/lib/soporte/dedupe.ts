@@ -1,23 +1,30 @@
 /**
- * Soporte · idempotencia server-side (Fase 5.3 / I14).
+ * Soporte · idempotencia server-side (Fase 5.3 / I14 — contrato Fase 6).
  *
- * Tabla `neura.soporte_request_dedupe` con PK compuesta:
- *   (empresa_id, actor_usuario_id, method, endpoint, client_request_id)
- * + `payload_hash` para detectar RE-uso del mismo client_request_id con
- *   payload distinto (409 idempotency_conflict).
+ * Alineado BIT-A-BIT con la migración 20261202140005_atencion_ia_request_dedupe.sql.
  *
- * Contrato:
- *   - checkAndReserve(): primer intento → { outcome: "proceed" }.
- *                        mismo crid + mismo payload → { outcome: "replay", response }
- *                        mismo crid + payload distinto → { outcome: "conflict" }
- *   - finalize(): guarda la response hash + body para que el replay devuelva
- *                 lo mismo. Si no se llama, la fila queda "en vuelo" y el
- *                 próximo intento con mismo crid+payload re-espera; el gc de
- *                 la tabla barre filas abandonadas tras `inFlightTtlMs`.
+ * Columnas reales de `neura.soporte_request_dedupe`:
+ *   empresa_id, actor_usuario_id, method, endpoint, client_request_id (PK),
+ *   payload_hash, response_status (NOT NULL int), response_body (NOT NULL jsonb),
+ *   created_at, expires_at.
  *
- * Nota: la atomicidad real requiere PG (ON CONFLICT DO NOTHING + SELECT
- * dentro de la misma TX). Los tests aquí lo mockean para el camino lógico;
- * el commit incluye la migración 20261202140005_... que crea la tabla.
+ * El diseño de la migración NO soporta estado "en vuelo": la operación real se
+ * ejecuta en la MISMA TX que el INSERT final. Dedupe contract:
+ *
+ *   1. checkReplay(ctx): SELECT por PK + payload_hash.
+ *      - MATCH exacto (PK + payload_hash) → `{ outcome: "replay", status, body }`
+ *      - MATCH PK pero payload_hash distinto → `{ outcome: "conflict", reason: "payload_mismatch" }`
+ *      - NO MATCH → `{ outcome: "proceed" }`
+ *   2. caller ejecuta la operación real.
+ *   3. finalize(): INSERT con response_status + response_body. Si otro worker
+ *      insertó primero (PK colisiona), el INSERT falla — el caller debe
+ *      re-leer con checkReplay y devolver lo guardado (race-recovery).
+ *
+ * Sin filas NULL, sin estado en vuelo. Si dos workers ejecutan la misma op
+ * en paralelo: ambos ven NO MATCH, ambos ejecutan, el segundo falla al INSERT
+ * (PK violation) y entra en race-recovery (lee la respuesta del ganador).
+ * Esto es aceptable para operaciones idempotentes a nivel ERP (pero el caller
+ * puede no serlo — por eso el 2° worker RE-LEE y sirve la misma respuesta).
  */
 
 import { createHash } from "node:crypto";
@@ -27,29 +34,39 @@ export interface DedupeContext {
   empresa_id: string;
   actor_usuario_id: string;
   method: "POST" | "PATCH" | "PUT" | "DELETE";
-  endpoint: string;              // p.ej. "/api/soporte/tickets/:id/comentarios"
-  client_request_id: string;     // header `idempotency-key` del cliente
-  body: unknown;                 // payload JSON (se hashea canónicamente)
+  endpoint: string;
+  client_request_id: string;
+  body: unknown;
 }
 
-export type ReserveOutcome =
-  | { outcome: "proceed"; row_id: string }
-  | { outcome: "replay"; status: number; response_body: unknown }
-  | { outcome: "conflict"; reason: "payload_mismatch" | "in_flight_same_crid" };
+export type ReplayOutcome =
+  | { outcome: "proceed"; payload_hash: string }
+  | { outcome: "replay"; status: number; body: unknown }
+  | { outcome: "conflict"; reason: "payload_mismatch" };
+
+export type FinalizeOutcome =
+  | { outcome: "stored" }
+  | { outcome: "raced"; status: number; body: unknown }
+  | { outcome: "conflict"; reason: "payload_mismatch" };
 
 export interface SoporteDedupeStore {
   /**
-   * INSERT ... ON CONFLICT (pk) DO NOTHING RETURNING *.
-   * Devuelve la fila insertada (first-writer) o la existente.
+   * SELECT exacto por PK compuesta.
+   * - devuelve la fila si existe; null si no.
    */
-  insertOrGet(input: {
+  findByPk(input: {
     empresa_id: string; actor_usuario_id: string; method: string;
-    endpoint: string; client_request_id: string; payload_hash: string;
-  }): Promise<{ inserted: boolean; row: {
-    id: string; payload_hash: string; status: number | null; response_body: unknown | null;
-    created_at: string;
-  }}>;
-  updateResponse(id: string, status: number, body: unknown): Promise<void>;
+    endpoint: string; client_request_id: string;
+  }): Promise<{ payload_hash: string; response_status: number; response_body: unknown } | null>;
+
+  /**
+   * INSERT. Falla con `23505 unique_violation` si alguien ganó la carrera.
+   */
+  insert(row: {
+    empresa_id: string; actor_usuario_id: string; method: string; endpoint: string;
+    client_request_id: string; payload_hash: string;
+    response_status: number; response_body: unknown;
+  }): Promise<{ inserted: boolean; raced: boolean }>;
 }
 
 export function canonicalHashBody(body: unknown): string {
@@ -57,84 +74,93 @@ export function canonicalHashBody(body: unknown): string {
     if (x === null || typeof x !== "object") return JSON.stringify(x);
     if (Array.isArray(x)) return "[" + x.map(sortedStr).join(",") + "]";
     const obj = x as Record<string, unknown>;
-    const keys = Object.keys(obj).sort();
-    return "{" + keys.map(k => JSON.stringify(k) + ":" + sortedStr(obj[k])).join(",") + "}";
+    return "{" + Object.keys(obj).sort().map(k => JSON.stringify(k) + ":" + sortedStr(obj[k])).join(",") + "}";
   };
   return createHash("sha256").update(sortedStr(body)).digest("hex");
 }
 
-const DEFAULT_IN_FLIGHT_TTL_MS = 60_000;
-
-export async function checkAndReserve(
+/**
+ * Chequeo pre-op. Si devuelve `replay` el caller DEBE responder lo guardado
+ * sin ejecutar nada. Si devuelve `conflict` el caller DEBE responder 409.
+ * Si devuelve `proceed`, el `payload_hash` ya viene calculado para el INSERT.
+ */
+export async function checkReplay(
   store: SoporteDedupeStore,
   ctx: DedupeContext,
-  opts: { inFlightTtlMs?: number } = {},
-): Promise<ReserveOutcome> {
+): Promise<ReplayOutcome> {
   if (!ctx.client_request_id || ctx.client_request_id.length < 8) {
-    // Sin idempotency key: no dedupe server-side.
-    return { outcome: "proceed", row_id: "" };
+    return { outcome: "proceed", payload_hash: "" };  // sin crid: no dedupe
   }
   const payload_hash = canonicalHashBody(ctx.body ?? null);
-  const { inserted, row } = await store.insertOrGet({
+  const row = await store.findByPk({
     empresa_id: ctx.empresa_id,
     actor_usuario_id: ctx.actor_usuario_id,
     method: ctx.method,
     endpoint: ctx.endpoint,
     client_request_id: ctx.client_request_id,
-    payload_hash,
   });
-  if (inserted) return { outcome: "proceed", row_id: row.id };
+  if (!row) return { outcome: "proceed", payload_hash };
   if (row.payload_hash !== payload_hash) return { outcome: "conflict", reason: "payload_mismatch" };
-  if (row.status === null) {
-    // En vuelo: ¿expirado?
-    const ttl = opts.inFlightTtlMs ?? DEFAULT_IN_FLIGHT_TTL_MS;
-    if (Date.now() - new Date(row.created_at).getTime() > ttl) {
-      // GC pasivo: lo tratamos como abandonado, re-reservamos con proceed.
-      return { outcome: "proceed", row_id: row.id };
-    }
-    return { outcome: "conflict", reason: "in_flight_same_crid" };
-  }
-  return { outcome: "replay", status: row.status, response_body: row.response_body };
-}
-
-export async function finalize(
-  store: SoporteDedupeStore,
-  row_id: string,
-  status: number,
-  response_body: unknown,
-): Promise<void> {
-  if (!row_id) return;
-  await store.updateResponse(row_id, status, response_body);
+  return { outcome: "replay", status: row.response_status, body: row.response_body };
 }
 
 /**
- * Store real contra Supabase (service role). Opera SIEMPRE sobre schema `neura`.
- * Fail-closed: el caller se encarga del gate; aquí sólo encapsulamos SQL.
+ * Persiste la respuesta final. Si otra request ganó la carrera (23505), se
+ * re-lee la respuesta del ganador y se devuelve como `raced` para que el
+ * caller la sirva en lugar de la que ejecutó aquí.
  */
+export async function finalize(
+  store: SoporteDedupeStore,
+  ctx: DedupeContext,
+  payload_hash: string,
+  response_status: number,
+  response_body: unknown,
+): Promise<FinalizeOutcome> {
+  if (!ctx.client_request_id || ctx.client_request_id.length < 8) {
+    return { outcome: "stored" };  // sin crid: nada que persistir
+  }
+  const r = await store.insert({
+    empresa_id: ctx.empresa_id, actor_usuario_id: ctx.actor_usuario_id,
+    method: ctx.method, endpoint: ctx.endpoint,
+    client_request_id: ctx.client_request_id,
+    payload_hash, response_status, response_body,
+  });
+  if (r.inserted) return { outcome: "stored" };
+  if (r.raced) {
+    const winner = await store.findByPk({
+      empresa_id: ctx.empresa_id, actor_usuario_id: ctx.actor_usuario_id,
+      method: ctx.method, endpoint: ctx.endpoint, client_request_id: ctx.client_request_id,
+    });
+    if (!winner) throw new Error("race-recovery: INSERT falló pero SELECT no encontró fila");
+    if (winner.payload_hash !== payload_hash) return { outcome: "conflict", reason: "payload_mismatch" };
+    return { outcome: "raced", status: winner.response_status, body: winner.response_body };
+  }
+  throw new Error("insert devolvió estado inconsistente");
+}
+
+/** Store real contra Supabase (service role), schema `neura`. */
 export function createSoporteDedupeStore(sb: SupabaseClient): SoporteDedupeStore {
-  const tbl = () => sb.schema("neura" as unknown as "public").from("soporte_request_dedupe");
+  const tbl = () => (sb as any).schema("neura").from("soporte_request_dedupe");
   return {
-    async insertOrGet(input) {
-      // Paso 1: intentar INSERT. PG usa ON CONFLICT DO NOTHING vía la unique PK.
-      const { data: inserted, error: insErr } = await tbl()
-        .insert({ ...input, status: null, response_body: null })
-        .select("id, payload_hash, status, response_body, created_at")
-        .maybeSingle();
-      if (!insErr && inserted) return { inserted: true, row: inserted as any };
-      // Paso 2: ya existía → SELECT por PK.
-      const { data: existing, error: selErr } = await tbl()
-        .select("id, payload_hash, status, response_body, created_at")
+    async findByPk(input) {
+      const { data, error } = await tbl()
+        .select("payload_hash, response_status, response_body")
         .eq("empresa_id", input.empresa_id)
         .eq("actor_usuario_id", input.actor_usuario_id)
         .eq("method", input.method)
         .eq("endpoint", input.endpoint)
         .eq("client_request_id", input.client_request_id)
         .maybeSingle();
-      if (selErr || !existing) throw selErr ?? new Error("dedupe lookup failed");
-      return { inserted: false, row: existing as any };
+      if (error) throw error;
+      return data ?? null;
     },
-    async updateResponse(id, status, body) {
-      await tbl().update({ status, response_body: body, completed_at: new Date().toISOString() }).eq("id", id);
+    async insert(row) {
+      const { error } = await tbl().insert(row);
+      if (!error) return { inserted: true, raced: false };
+      const code = String((error as any).code || "");
+      const msg = String((error as any).message || "");
+      if (code === "23505" || /duplicate/i.test(msg)) return { inserted: false, raced: true };
+      throw error;
     },
   };
 }

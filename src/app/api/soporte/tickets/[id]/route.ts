@@ -264,6 +264,44 @@ export async function PATCH(request: Request, { params }: Params) {
       }
       patch.cerrado_at = hacia.codigo === "cerrado" || hacia.codigo === "cancelado" ? ahora : null;
       eventos.push({ tipo_evento: evento, valor_anterior: actual.estado_codigo, valor_nuevo: hacia.codigo });
+
+      // Fase 6 / hallazgo 5: CIERRE AUTOMÁTICO por agente requiere evidencia
+      // efectiva de verificación técnica. Un agente (atencion_ia/agente_tecnico)
+      // NO puede cerrar un ticket sin:
+      //   (a) un comentario del agente_tecnico con la marca `verificacion_ok`
+      //       en metadatos (o texto equivalente), Y
+      //   (b) confirmación del cliente registrada por atencion_ia.
+      // Los humanos con `puedeConfigurar` o PM siguen cerrando sin restricción
+      // — el gate aplica SOLO al cierre automático de agentes.
+      if (hacia.codigo === "cerrado" && auth.agentIdentity.status === "verified_agent") {
+        const { data: verif, error: vErr } = await auth.sb
+          .from("soporte_comentarios")
+          .select("id, metadatos, contenido, created_by")
+          .eq("ticket_id", id)
+          .eq("empresa_id", auth.empresaId)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        if (vErr) return falla("No se pudo verificar evidencias de cierre: " + vErr.message);
+        const list = (verif ?? []) as Array<{ metadatos: any; contenido: string }>;
+        const tieneVerifTecnica = list.some(c =>
+          c?.metadatos?.verificacion_ok === true ||
+          c?.metadatos?.evento === "verificacion_tecnica_ok" ||
+          /\bverificaci[oó]n[\s_-]*(?:t[eé]cnica)?[\s_-]*ok\b/i.test(c?.contenido ?? "")
+        );
+        const tieneConfirmCliente = list.some(c =>
+          c?.metadatos?.confirmacion_cliente === true ||
+          c?.metadatos?.evento === "confirmacion_cliente_ok" ||
+          /\bcliente[_\s]+confirmo?\b|confirmado por el cliente/i.test(c?.contenido ?? "")
+        );
+        if (!tieneVerifTecnica || !tieneConfirmCliente) {
+          return falla(
+            "Cierre automático bloqueado: falta " +
+            [!tieneVerifTecnica && "verificación técnica", !tieneConfirmCliente && "confirmación del cliente"]
+              .filter(Boolean).join(" y "),
+            422,
+          );
+        }
+      }
     }
 
     if (Object.keys(patch).length === 0) return ok({ sin_cambios: true });

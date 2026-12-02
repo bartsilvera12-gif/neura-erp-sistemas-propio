@@ -1,6 +1,6 @@
 "use client";
 
-import GastosDelCliente from "@/app/clientes/components/GastosDelCliente";
+import { ModalGastosCliente } from "@/components/gestion-clientes/ModalGastosCliente";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -736,6 +736,7 @@ function GestionClientesPageInner() {
   const [modalCambioPlan, setModalCambioPlan] = useState(false);
   const [modalFacturarVenta, setModalFacturarVenta] = useState(false);
   const [modalHistorialCliente, setModalHistorialCliente] = useState(false);
+  const [modalGastos, setModalGastos] = useState(false);
   const [modalProyectos, setModalProyectos] = useState(false);
   const [modalContactos, setModalContactos] = useState(false);
   // Se bumpea al cerrar el modal para que la ficha vuelva a leer los contactos.
@@ -1169,6 +1170,7 @@ function GestionClientesPageInner() {
                     activo
                     onClick={() => setModalHistorialCliente(true)}
                   />
+                  <BotonOperativo label="Gastos asociados" icon="💸" activo onClick={() => setModalGastos(true)} />
                   <BotonOperativo
                     label="Proyectos"
                     icon="📁"
@@ -1177,8 +1179,6 @@ function GestionClientesPageInner() {
                   />
                   <AccesoSistemaCliente clienteId={selected.id} />
                 </div>
-
-                <GastosDelCliente key={selected.id} clienteId={selected.id} />
               </section>
 
               <section>
@@ -1423,6 +1423,13 @@ function GestionClientesPageInner() {
             setModalContactos(false);
             setContactosRev((n) => n + 1);
           }}
+        />
+      )}
+      {modalGastos && selected && (
+        <ModalGastosCliente
+          clienteId={selected.id}
+          clienteNombre={clienteNombre(selected)}
+          onClose={() => setModalGastos(false)}
         />
       )}
       {modalHistorialCliente && selected && (

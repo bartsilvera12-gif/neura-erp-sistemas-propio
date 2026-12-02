@@ -80,15 +80,22 @@ export default function SolicitudesGastoTab() {
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Solicitudes de gasto</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Pedidos de gasto con su estado. {puedeAprobar ? "Revisá los pendientes y aprobalos o rechazalos (con motivo)." : "Los aprueba o rechaza Guillermo."} El reporte completo, con filtros, está en{" "}
-            <Link href="/reportes/gastos" className="font-semibold text-[#3F8E91] hover:underline">Reportes → Gastos</Link>.
+            Pedidos de gasto con su estado. {puedeAprobar ? "Revisá los pendientes y aprobalos o rechazalos (con motivo)." : "Los aprueba o rechaza Guillermo."}
           </p>
         </div>
-        <button onClick={() => setModal({ mode: "nuevo", id: null })}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105">
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-          Nueva solicitud de gasto
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {/* ?desde=solicitudes: el reporte muestra "Volver a solicitudes" solo si se llegó por acá. */}
+          <Link href="/reportes/gastos?desde=solicitudes"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#4FAEB2]/40 bg-white px-4 py-2.5 text-sm font-semibold text-[#3F8E91] shadow-sm transition hover:bg-[#4FAEB2]/10">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18" /><path d="M7 15v-4M12 15V8M17 15v-6" /></svg>
+            Ver reporte de gastos
+          </Link>
+          <button onClick={() => setModal({ mode: "nuevo", id: null })}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4FAEB2] to-[#3F8E91] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#4FAEB2]/25 transition hover:brightness-105">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Nueva solicitud de gasto
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">

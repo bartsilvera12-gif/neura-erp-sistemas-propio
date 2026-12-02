@@ -38,6 +38,15 @@ export default function ReporteGastosPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  // Si se llegó desde el botón "Ver reporte de gastos" de la bandeja, "volver" lleva a solicitudes.
+  const [desdeSolicitudes, setDesdeSolicitudes] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (new URLSearchParams(window.location.search).get("desde") === "solicitudes") setDesdeSolicitudes(true);
+    } catch { /* noop */ }
+  }, []);
+
   // Solo lo resuelto: aprobados y rechazados. Más recientes primero (por fecha de resolución).
   const resueltos = useMemo(() => {
     const cuando = (g: Gasto) => String(g.aprobado_at ?? g.rechazado_at ?? g.created_at ?? "");
@@ -93,11 +102,17 @@ export default function ReporteGastosPage() {
       {/* Encabezado */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <nav className="mb-1.5 text-xs text-slate-400">
-            <Link href="/reportes" className="transition hover:text-[#3F8E91]">Reportes</Link>
-            <span className="mx-1.5">/</span>
-            <span className="font-semibold text-slate-600">Gastos</span>
-          </nav>
+          {desdeSolicitudes ? (
+            <Link href="/gastos" className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-[#4FAEB2]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#3F8E91] shadow-sm transition hover:bg-[#4FAEB2]/10">
+              <span aria-hidden="true">←</span> Volver a solicitudes de gasto
+            </Link>
+          ) : (
+            <nav className="mb-1.5 text-xs text-slate-400">
+              <Link href="/reportes" className="transition hover:text-[#3F8E91]">Reportes</Link>
+              <span className="mx-1.5">/</span>
+              <span className="font-semibold text-slate-600">Gastos</span>
+            </nav>
+          )}
           <div className="flex items-center gap-2">
             <span className="inline-block h-2 w-2 rounded-full bg-[#4FAEB2] shadow-[0_0_0_3px_rgba(79,174,178,0.18)]" />
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4FAEB2]">Finanzas · Reporte</p>

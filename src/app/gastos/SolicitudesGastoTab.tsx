@@ -65,7 +65,8 @@ export default function SolicitudesGastoTab() {
       if (!q) return true;
       return (g.categoria ?? "").toLowerCase().includes(q)
         || (g.descripcion ?? "").toLowerCase().includes(q)
-        || (g.solicitado_por ?? "").toLowerCase().includes(q);
+        || (g.solicitado_por ?? "").toLowerCase().includes(q)
+        || (g.cliente_nombre ?? "").toLowerCase().includes(q);
     });
   }, [todas, busqueda, filtro]);
   const totalPendiente = pendientes.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
@@ -101,7 +102,7 @@ export default function SolicitudesGastoTab() {
       <div className="rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">
         <div className="relative">
           <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por tipo, descripción o quién la pidió…"
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por tipo, descripción, cliente o quién la pidió…"
             className="w-full rounded-xl border border-[#4FAEB2]/25 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25" />
         </div>
       </div>
@@ -144,7 +145,10 @@ export default function SolicitudesGastoTab() {
               ) : solicitudes.map((g) => (
                 <tr key={g.id} onClick={() => (g.estado === "borrador" ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>
-                  <td className="px-4 py-3 text-xs text-slate-500">{g.descripcion || "—"}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500">
+                    {g.descripcion || "—"}
+                    {g.cliente_nombre ? <span className="mt-0.5 block text-[11px] font-medium text-[#3F8E91]">Cliente: {g.cliente_nombre}</span> : null}
+                  </td>
                   <td className="px-4 py-3 text-xs text-slate-600">{g.solicitado_por || "—"}</td>
                   <td className="px-4 py-3 text-center">
                     {g.recurrente

@@ -1,6 +1,7 @@
 import "server-only";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
+import { clienteDisplayNameSql } from "@/lib/clientes/display-name";
 import {
   getConfigContable, construirLineasDocumento, generarAsientoEnTx, getAsientoConDetalles, ContabilidadError,
 } from "@/lib/contabilidad/asientos-pg";
@@ -138,6 +139,8 @@ export interface GastoRow {
   dia_vencimiento: number | null;
   solicitado_by: string | null;
   solicitado_por: string | null;
+  cliente_id: string | null;
+  cliente_nombre: string | null;
   aprobado_por: string | null;
   rechazado_por: string | null;
   rechazado_at: string | null;
@@ -162,8 +165,12 @@ const HEADER_COLS = `
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
   g.created_at, g.updated_at,
-  p.nombre AS proveedor_nombre, p.ruc AS proveedor_ruc
+  p.nombre AS proveedor_nombre, p.ruc AS proveedor_ruc,
+  g.cliente_id, CASE WHEN cl.id IS NULL THEN NULL ELSE ${clienteDisplayNameSql("cl")} END AS cliente_nombre
 `;
+
+/** JOIN al cliente asociado (opcional) para resolver su nombre junto a la cabecera. */
+const joinCliente = (schema: string) => `LEFT JOIN ${quoteSchemaTable(schema, "clientes")} cl ON cl.id = g.cliente_id`;
 
 // IVA INCLUIDO (Paraguay): el monto ingresado es el total (con IVA); el IVA se DEDUCE.
 const IVA_FACTOR_INCL: Record<IvaTipo, number> = { exenta: 0, "5": 5 / 105, "10": 10 / 110 };
@@ -227,7 +234,7 @@ export async function listGastos(schemaRaw: string, empresaId: string, f: GastoF
   if (f.desde) { params.push(f.desde); where.push(`COALESCE(g.fecha_comprobante, g.fecha) >= $${params.length}::date`); }
   if (f.hasta) { params.push(f.hasta); where.push(`COALESCE(g.fecha_comprobante, g.fecha) <= $${params.length}::date`); }
   const { rows } = await pool().query<GastoRow>(
-    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id
+    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
       WHERE ${where.join(" AND ")}
       ORDER BY COALESCE(g.fecha_comprobante, g.fecha, g.created_at::date) DESC, g.created_at DESC
       LIMIT 1000`,
@@ -243,7 +250,7 @@ export async function getGasto(schemaRaw: string, empresaId: string, id: string)
   const tI = quoteSchemaTable(schema, "gasto_items");
   const tPC = quoteSchemaTable(schema, "plan_cuentas");
   const { rows: hRows } = await pool().query<GastoRow>(
-    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id
+    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
       WHERE g.empresa_id = $1::uuid AND g.id = $2::uuid`,
     [empresaId, id]
   );
@@ -599,7 +606,10 @@ export interface SolicitudGastoInput {
   fecha_vencimiento: string | null; // (solo solicitudes viejas) fecha puntual
   dia_vencimiento: number | null; // día del mes (1-31): obligatorio si recurrencia = mensual
   hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
+  cliente_id: string | null; // opcional: cliente al que se asocia el gasto
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -617,6 +627,7 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     fecha_vencimiento: txt(b.fecha_vencimiento),
     dia_vencimiento: (() => { const d = Math.trunc(Number(b.dia_vencimiento)); return d >= 1 && d <= 31 ? d : null; })(),
     hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
+    cliente_id: (() => { const c = txt(b.cliente_id); return c && UUID_RE.test(c) ? c : null; })(),
   };
 }
 
@@ -671,20 +682,22 @@ export async function crearSolicitudGasto(
   const mensual = h.recurrencia === "mensual";
   const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
   const horaAviso = mensual ? (h.hora_aviso ?? "08:00") : null;
+  const tC = quoteSchemaTable(schema, "clientes");
   const { rows } = await pool().query<{ id: string }>(
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
-        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento)
+        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento, cliente_id)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
              CASE WHEN $18::int IS NULL THEN $12::date ELSE ${sqlProximoVencimiento("$18")} END,
-             $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int)
+             $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int,
+             (SELECT c.id FROM ${tC} c WHERE c.id = $19::uuid AND c.empresa_id = $1::uuid))
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null,
+      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null, h.cliente_id,
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -699,6 +712,7 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
   const mensual = h.recurrencia === "mensual";
   const venc = h.fecha_vencimiento && FECHA_RE.test(h.fecha_vencimiento) ? h.fecha_vencimiento : null;
   const horaAviso = mensual ? (h.hora_aviso ?? "08:00") : null;
+  const tC = quoteSchemaTable(schema, "clientes");
   const client = await pool().connect();
   try {
     await client.query("BEGIN");
@@ -713,12 +727,13 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
          metodo_pago=$8, moneda=$9, tipo_cambio=$10::numeric, internacional=$11, monto_origen=$12::numeric,
          fecha_vencimiento = CASE WHEN $16::int IS NULL THEN $13::date ELSE ${sqlProximoVencimiento("$16")} END,
          subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
-         hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL
+         hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL,
+         cliente_id = (SELECT c.id FROM ${tC} c WHERE c.id = $17::uuid AND c.empresa_id = $2::uuid)
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-        h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null,
+        h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null, h.cliente_id,
       ]
     );
     await client.query("COMMIT");
@@ -729,6 +744,46 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
   } finally {
     client.release();
   }
+}
+
+export interface ClienteGastoOpcion { id: string; nombre: string; ruc: string | null }
+
+/**
+ * Buscador de clientes para asociar a un gasto: sin tildes, cada palabra en cualquier
+ * orden, sobre nombre, empresa, razón social y RUC. Sin texto devuelve los primeros por nombre.
+ */
+export async function buscarClientesGasto(schemaRaw: string, empresaId: string, q: string): Promise<ClienteGastoOpcion[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tC = quoteSchemaTable(schema, "clientes");
+  const palabras = q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const params: unknown[] = [empresaId];
+  const where = ["cl.empresa_id = $1::uuid", "cl.deleted_at IS NULL"];
+  const texto = `unaccent(lower(concat_ws(' ', cl.empresa, cl.nombre_contacto, cl.nombre, cl.razon_social, cl.ruc)))`;
+  for (const w of palabras) {
+    params.push(`%${w.replace(/[%_\\]/g, "\\$&")}%`);
+    where.push(`${texto} LIKE unaccent(lower($${params.length}))`);
+  }
+  const { rows } = await pool().query<ClienteGastoOpcion>(
+    `SELECT cl.id, ${clienteDisplayNameSql("cl")} AS nombre, NULLIF(btrim(cl.ruc), '') AS ruc
+       FROM ${tC} cl WHERE ${where.join(" AND ")}
+      ORDER BY 2 ASC LIMIT 12`,
+    params
+  );
+  return rows;
+}
+
+/** Gastos asociados a un cliente (para su ficha). No incluye anulados. */
+export async function listGastosDeCliente(schemaRaw: string, empresaId: string, clienteId: string): Promise<GastoRow[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const tP = quoteSchemaTable(schema, "proveedores");
+  const { rows } = await pool().query<GastoRow>(
+    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
+      WHERE g.empresa_id = $1::uuid AND g.cliente_id = $2::uuid AND g.estado IN ('borrador', 'aprobado', 'rechazado')
+      ORDER BY g.created_at DESC LIMIT 200`,
+    [empresaId, clienteId]
+  );
+  return rows;
 }
 
 /** Aprueba una solicitud (borrador → aprobado). SIN asiento contable (decisión del dueño). */

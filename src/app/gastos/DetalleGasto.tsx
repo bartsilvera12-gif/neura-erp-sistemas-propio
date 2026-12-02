@@ -84,6 +84,7 @@ export function DetalleGasto({ g, onClose }: { g: Gasto; onClose: () => void }) 
             <Dato l="Cargado" v={fechaHora(g.created_at)} />
             <Dato l="Fecha del gasto" v={dia(g.fecha)} />
             <Dato l="Método de pago" v={g.metodo_pago || "—"} />
+            {g.cliente_id ? <Dato l="Cliente" v={g.cliente_nombre || "—"} /> : null}
             {g.recurrente ? <Dato l="Vencimiento" v={g.dia_vencimiento ? `Día ${g.dia_vencimiento} de cada mes (próximo: ${dia(g.fecha_vencimiento)})` : dia(g.fecha_vencimiento)} /> : null}
             {g.recurrente ? <Dato l="Hora del aviso" v={g.hora_aviso ? String(g.hora_aviso).slice(0, 5) : "—"} /> : null}
             {g.numero ? <Dato l="Número" v={g.numero} /> : null}

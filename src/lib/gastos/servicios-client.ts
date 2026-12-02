@@ -105,6 +105,9 @@ export interface SolicitudGastoForm {
   /** Día del mes (1-31) en que vence un gasto mensual. */
   dia_vencimiento: number | null;
   hora_aviso: string | null;
+  /** Cliente asociado (opcional): el gasto queda en el historial de ese cliente. */
+  cliente_id: string | null;
+  cliente_nombre: string | null;
 }
 
 /** Crea una solicitud de gasto simple (borrador) y avisa a Guillermo. */
@@ -125,6 +128,11 @@ export const rechazarSolicitudGasto = (id: string, motivo: string) =>
 
 /** ¿El usuario actual puede aprobar/rechazar solicitudes de gasto? (Guillermo o administradores). */
 export const getPermisosGasto = () => call<{ puede_aprobar: boolean; usuario_id: string }>(`/api/gastos/solicitud/permisos`);
+
+export interface ClienteGastoOpcion { id: string; nombre: string; ruc: string | null }
+/** Buscador de clientes para asociar a un gasto. */
+export const buscarClientesGasto = (q: string) =>
+  call<{ clientes: ClienteGastoOpcion[] }>(`/api/gastos/clientes?q=${encodeURIComponent(q)}`);
 
 export interface CotizacionMercado { venta: number; fuente: string; fecha: string; stale?: boolean }
 /** Cotización USD→Gs de mercado (≈ Google). */

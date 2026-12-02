@@ -1,5 +1,6 @@
 "use client";
 
+import GastosDelCliente from "@/app/clientes/components/GastosDelCliente";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1176,6 +1177,8 @@ function GestionClientesPageInner() {
                   />
                   <AccesoSistemaCliente clienteId={selected.id} />
                 </div>
+
+                <GastosDelCliente key={selected.id} clienteId={selected.id} />
               </section>
 
               <section>

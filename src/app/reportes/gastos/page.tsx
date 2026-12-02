@@ -69,7 +69,7 @@ export default function ReporteGastosPage() {
       if (desde && f && f < desde) return false;
       if (hasta && f && f > hasta) return false;
       if (!palabras.length) return true;
-      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
+      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.cliente_nombre, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
       return palabras.every((p) => texto.includes(p));
     });
   }, [resueltos, q, desde, hasta, tipo, recurrencia]);
@@ -155,7 +155,7 @@ export default function ReporteGastosPage() {
             <label className={ETIQUETA}>Buscar</label>
             <div className="relative">
               <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tipo, descripción, persona, motivo…" className={`${CAMPO} pl-9`} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tipo, descripción, cliente, persona…" className={`${CAMPO} pl-9`} />
             </div>
           </div>
           <div className="lg:col-span-2">
@@ -218,6 +218,7 @@ export default function ReporteGastosPage() {
                     <td className="px-5 py-3">
                       <p className="font-semibold text-slate-800">{g.categoria || "—"}</p>
                       <p className="mt-0.5 max-w-[26rem] truncate text-xs text-slate-500">{g.descripcion || "Sin descripción"}</p>
+                      {g.cliente_nombre ? <p className="mt-0.5 max-w-[26rem] truncate text-[11px] font-medium text-[#3F8E91]">Cliente: {g.cliente_nombre}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <p>{g.solicitado_por || "—"}</p>

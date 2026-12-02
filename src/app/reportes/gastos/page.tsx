@@ -1,20 +1,22 @@
 "use client";
 
 /**
- * Reportes → Gastos. Todos los gastos (aprobados, rechazados, pendientes y anteriores) con
- * filtros, buscador y el detalle completo de cada uno: quién lo pidió, quién lo aprobó o
- * rechazó, el motivo del rechazo, moneda, cotización, interés internacional y vencimiento.
+ * Reportes → Gastos. Gastos ya RESUELTOS (aprobados y rechazados) con filtros, buscador y
+ * el detalle completo de cada uno. Los pendientes de aprobación viven en la bandeja (/gastos).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getGastos, type Gasto } from "@/lib/gastos/actions";
 import { FechaSelect } from "@/components/ui/FechaSelect";
-import { DetalleGasto, dia, estadoDe, gs } from "@/app/gastos/DetalleGasto";
+import { DetalleGasto, dia, estadoDe, fechaHora, gs, usd } from "@/app/gastos/DetalleGasto";
 
 /** Buscador sin tildes ni mayúsculas, con las palabras en cualquier orden. */
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
-const SEL = "mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm";
+const CAMPO = "w-full rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25";
+const ETIQUETA = "mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400";
+
+type FiltroEstado = "" | "aprobado" | "rechazado";
 
 export default function ReporteGastosPage() {
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -23,7 +25,7 @@ export default function ReporteGastosPage() {
   const [q, setQ] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
-  const [estado, setEstado] = useState("");
+  const [estado, setEstado] = useState<FiltroEstado>("");
   const [tipo, setTipo] = useState("");
   const [recurrencia, setRecurrencia] = useState("");
   const [viendo, setViendo] = useState<Gasto | null>(null);
@@ -36,12 +38,21 @@ export default function ReporteGastosPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const tipos = useMemo(() => Array.from(new Set(gastos.map((g) => g.categoria).filter(Boolean))).sort(), [gastos]);
+  // Solo lo resuelto: aprobados y rechazados. Más recientes primero (por fecha de resolución).
+  const resueltos = useMemo(() => {
+    const cuando = (g: Gasto) => String(g.aprobado_at ?? g.rechazado_at ?? g.created_at ?? "");
+    return gastos
+      .filter((g) => g.estado === "aprobado" || g.estado === "rechazado")
+      .sort((a, b) => cuando(b).localeCompare(cuando(a)));
+  }, [gastos]);
+  const pendientes = useMemo(() => gastos.filter((g) => g.estado === "borrador").length, [gastos]);
 
-  const filtrados = useMemo(() => {
+  const tipos = useMemo(() => Array.from(new Set(resueltos.map((g) => g.categoria).filter(Boolean))).sort(), [resueltos]);
+
+  // Todo menos el filtro de estado (así los contadores de las pestañas no dependen de él).
+  const base = useMemo(() => {
     const palabras = norm(q.trim()).split(/\s+/).filter(Boolean);
-    return gastos.filter((g) => {
-      if (estado && (g.estado ?? "") !== estado) return false;
+    return resueltos.filter((g) => {
       if (tipo && g.categoria !== tipo) return false;
       if (recurrencia === "mensual" && !g.recurrente) return false;
       if (recurrencia === "unico" && g.recurrente) return false;
@@ -52,109 +63,185 @@ export default function ReporteGastosPage() {
       const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
       return palabras.every((p) => texto.includes(p));
     });
-  }, [gastos, q, desde, hasta, estado, tipo, recurrencia]);
+  }, [resueltos, q, desde, hasta, tipo, recurrencia]);
+  const filtrados = useMemo(() => (estado ? base.filter((g) => g.estado === estado) : base), [base, estado]);
 
-  const kpi = useMemo(() => {
-    const de = (e: string) => filtrados.filter((g) => g.estado === e);
+  const resumen = useMemo(() => {
+    const de = (e: string) => base.filter((g) => g.estado === e);
     const suma = (l: Gasto[]) => l.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
-    return { cantidad: filtrados.length, aprobado: suma(de("aprobado")), pendiente: suma(de("borrador")), rechazado: suma(de("rechazado")) };
-  }, [filtrados]);
+    const ap = de("aprobado"), re = de("rechazado");
+    return {
+      aprobados: ap.length, montoAprobado: suma(ap),
+      rechazados: re.length, montoRechazado: suma(re),
+      mensual: suma(ap.filter((g) => g.recurrente)),
+    };
+  }, [base]);
+  // El total al pie suma solo lo aprobado: un rechazo no es plata gastada.
+  const totalLista = filtrados.filter((g) => g.estado === "aprobado").reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
 
-  const hayFiltros = !!(q || desde || hasta || estado || tipo || recurrencia);
-  function limpiar() { setQ(""); setDesde(""); setHasta(""); setEstado(""); setTipo(""); setRecurrencia(""); }
+  const hayFiltros = !!(q || desde || hasta || tipo || recurrencia);
+  function limpiar() { setQ(""); setDesde(""); setHasta(""); setTipo(""); setRecurrencia(""); }
+
+  const PESTANAS: { k: FiltroEstado; l: string; n: number }[] = [
+    { k: "", l: "Todos", n: base.length },
+    { k: "aprobado", l: "Aprobados", n: resumen.aprobados },
+    { k: "rechazado", l: "Rechazados", n: resumen.rechazados },
+  ];
 
   return (
-    <div className="w-full min-w-0 space-y-5">
-      <div>
-        <nav className="mb-1 text-xs text-slate-500">
-          <Link href="/reportes" className="hover:text-[#4FAEB2]">Reportes</Link> / <span className="font-semibold text-slate-700">Gastos</span>
-        </nav>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Gastos</h1>
-        <p className="mt-1 text-sm text-slate-500">Todos los gastos con su estado. Tocá una fila para ver el detalle completo: quién lo pidió, quién lo aprobó o rechazó y por qué.</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Kpi label="Gastos" valor={String(kpi.cantidad)} />
-        <Kpi label="Aprobado" valor={gs(kpi.aprobado)} clase="border-emerald-100 bg-emerald-50" texto="text-emerald-700" />
-        <Kpi label="Pendiente de aprobar" valor={gs(kpi.pendiente)} clase="border-amber-100 bg-amber-50" texto="text-amber-700" />
-        <Kpi label="Rechazado" valor={gs(kpi.rechazado)} clase="border-rose-100 bg-rose-50" texto="text-rose-700" />
-      </div>
-
-      <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="relative">
-          <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por tipo, descripción, quién lo pidió o aprobó, motivo…"
-            className="w-full rounded-xl border border-[#4FAEB2]/25 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25" />
+    <div className="w-full min-w-0 space-y-5 pb-10">
+      {/* Encabezado */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <nav className="mb-1.5 text-xs text-slate-400">
+            <Link href="/reportes" className="transition hover:text-[#3F8E91]">Reportes</Link>
+            <span className="mx-1.5">/</span>
+            <span className="font-semibold text-slate-600">Gastos</span>
+          </nav>
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#4FAEB2] shadow-[0_0_0_3px_rgba(79,174,178,0.18)]" />
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4FAEB2]">Finanzas · Reporte</p>
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Gastos</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Gastos ya aprobados o rechazados. Tocá una fila para ver quién lo pidió, quién lo resolvió y por qué.</p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <label className="text-xs font-semibold text-slate-500">Desde
-            <FechaSelect value={desde} onChange={(e) => setDesde(e.target.value)} className={SEL} /></label>
-          <label className="text-xs font-semibold text-slate-500">Hasta
-            <FechaSelect value={hasta} onChange={(e) => setHasta(e.target.value)} className={SEL} /></label>
-          <label className="text-xs font-semibold text-slate-500">Estado
-            <select value={estado} onChange={(e) => setEstado(e.target.value)} className={SEL}>
-              <option value="">Todos</option>
-              <option value="borrador">Pendientes</option>
-              <option value="aprobado">Aprobados</option>
-              <option value="rechazado">Rechazados</option>
-              <option value="anulado">Anulados</option>
-            </select></label>
-          <label className="text-xs font-semibold text-slate-500">Tipo de gasto
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} className={SEL}>
+        {pendientes > 0 ? (
+          <Link href="/gastos" className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-100">
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white">{pendientes}</span>
+            {pendientes === 1 ? "solicitud por aprobar" : "solicitudes por aprobar"}
+            <span aria-hidden="true">→</span>
+          </Link>
+        ) : null}
+      </div>
+
+      {/* Resumen: una sola franja */}
+      <div className="grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <Resumen etiqueta="Aprobado" valor={gs(resumen.montoAprobado)} nota={`${resumen.aprobados} ${resumen.aprobados === 1 ? "gasto" : "gastos"}`} punto="bg-emerald-500" />
+        <Resumen etiqueta="De eso, mensual" valor={gs(resumen.mensual)} nota="se repite cada mes" punto="bg-amber-500" />
+        <Resumen etiqueta="Rechazado" valor={gs(resumen.montoRechazado)} nota={`${resumen.rechazados} ${resumen.rechazados === 1 ? "solicitud" : "solicitudes"}`} punto="bg-rose-500" />
+      </div>
+
+      {/* Filtros */}
+      <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          {PESTANAS.map((t) => (
+            <button key={t.k} onClick={() => setEstado(t.k)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${estado === t.k ? "bg-[#3F8E91] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+              {t.l}
+              <span className={`rounded-full px-1.5 text-[10px] ${estado === t.k ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{t.n}</span>
+            </button>
+          ))}
+          {hayFiltros ? (
+            <button onClick={limpiar} className="ml-auto rounded-lg px-2.5 py-1 text-xs font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10">Limpiar filtros</button>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-12">
+          <div className="col-span-2 lg:col-span-4">
+            <label className={ETIQUETA}>Buscar</label>
+            <div className="relative">
+              <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tipo, descripción, persona, motivo…" className={`${CAMPO} pl-9`} />
+            </div>
+          </div>
+          <div className="lg:col-span-2">
+            <label className={ETIQUETA}>Desde</label>
+            <FechaSelect value={desde} onChange={(e) => setDesde(e.target.value)} className={CAMPO} />
+          </div>
+          <div className="lg:col-span-2">
+            <label className={ETIQUETA}>Hasta</label>
+            <FechaSelect value={hasta} onChange={(e) => setHasta(e.target.value)} className={CAMPO} />
+          </div>
+          <div className="lg:col-span-2">
+            <label className={ETIQUETA}>Tipo de gasto</label>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)} className={CAMPO}>
               <option value="">Todos</option>
               {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select></label>
-          <label className="text-xs font-semibold text-slate-500">Recurrencia
-            <select value={recurrencia} onChange={(e) => setRecurrencia(e.target.value)} className={SEL}>
+            </select>
+          </div>
+          <div className="lg:col-span-2">
+            <label className={ETIQUETA}>Recurrencia</label>
+            <select value={recurrencia} onChange={(e) => setRecurrencia(e.target.value)} className={CAMPO}>
               <option value="">Todas</option>
               <option value="unico">Único</option>
               <option value="mensual">Mensual</option>
-            </select></label>
-          <div className="flex items-end">
-            <button onClick={limpiar} disabled={!hayFiltros} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-50 disabled:opacity-40">Limpiar filtros</button>
+            </select>
           </div>
         </div>
       </div>
 
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[980px] text-left text-sm">
-          <thead className="border-b bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-3 py-2.5 pl-5">Fecha</th>
-              <th className="px-3 py-2.5">Tipo de gasto</th>
-              <th className="px-3 py-2.5">Descripción</th>
-              <th className="px-3 py-2.5">Solicitó</th>
-              <th className="px-3 py-2.5">Resolvió</th>
-              <th className="px-3 py-2.5 text-center">Recurrencia</th>
-              <th className="px-3 py-2.5 text-right">Total</th>
-              <th className="px-3 py-2.5 pr-5">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
-            ) : filtrados.length === 0 ? (
-              <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">{hayFiltros ? "Ningún gasto coincide con los filtros." : "Todavía no hay gastos cargados."}</td></tr>
-            ) : filtrados.map((g) => {
-              const e = estadoDe(g.estado);
-              return (
-                <tr key={g.id} onClick={() => setViendo(g)} title="Ver detalle del gasto"
-                  className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-[#4FAEB2]/[0.06]">
-                  <td className="whitespace-nowrap py-3 pl-5 text-xs tabular-nums text-slate-600">{dia(g.fecha)}</td>
-                  <td className="px-3 py-3 font-semibold text-slate-800">{g.categoria || "—"}</td>
-                  <td className="px-3 py-3 text-xs text-slate-500">{g.descripcion || "—"}</td>
-                  <td className="px-3 py-3 text-xs text-slate-600">{g.solicitado_por || "—"}</td>
-                  <td className="px-3 py-3 text-xs text-slate-600">{g.estado === "rechazado" ? g.rechazado_por || "—" : g.estado === "aprobado" ? g.aprobado_por || "—" : "—"}</td>
-                  <td className="px-3 py-3 text-center text-xs text-slate-600">{g.recurrente ? "Mensual" : "Único"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{gs(g.total ?? g.monto ?? 0)}</td>
-                  <td className="py-3 pr-5"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${e.cls}`}>{e.label}</span></td>
+      {/* Tabla */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[960px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-5 py-3">Gasto</th>
+                <th className="px-4 py-3">Solicitó</th>
+                <th className="px-4 py-3">Resolvió</th>
+                <th className="px-4 py-3 text-center">Recurrencia</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-5 py-3">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-slate-400">Cargando…</td></tr>
+              ) : filtrados.length === 0 ? (
+                <tr><td colSpan={6} className="px-5 py-14 text-center">
+                  <p className="text-sm font-medium text-slate-500">{hayFiltros || estado ? "Ningún gasto coincide con los filtros." : "Todavía no hay gastos aprobados ni rechazados."}</p>
+                  {!hayFiltros && !estado && pendientes > 0 ? <p className="mt-1 text-xs text-slate-400">Hay {pendientes} por aprobar en <Link href="/gastos" className="font-semibold text-[#3F8E91] hover:underline">Gastos</Link>.</p> : null}
+                </td></tr>
+              ) : filtrados.map((g) => {
+                const e = estadoDe(g.estado);
+                const rechazado = g.estado === "rechazado";
+                const quien = rechazado ? g.rechazado_por : g.aprobado_por;
+                const cuando = rechazado ? g.rechazado_at : g.aprobado_at;
+                return (
+                  <tr key={g.id} onClick={() => setViendo(g)} title="Ver detalle del gasto" className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
+                    <td className="px-5 py-3">
+                      <p className="font-semibold text-slate-800">{g.categoria || "—"}</p>
+                      <p className="mt-0.5 max-w-[26rem] truncate text-xs text-slate-500">{g.descripcion || "Sin descripción"}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      <p>{g.solicitado_por || "—"}</p>
+                      <p className="mt-0.5 tabular-nums text-slate-400">{dia(g.created_at)}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      <p>{quien || "—"}</p>
+                      <p className="mt-0.5 tabular-nums text-slate-400">{cuando ? fechaHora(cuando) : ""}</p>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {g.recurrente
+                        ? <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual{g.dia_vencimiento ? ` · día ${g.dia_vencimiento}` : ""}</span>
+                        : <span className="text-xs text-slate-400">Único</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <p className={`font-bold tabular-nums ${rechazado ? "text-slate-400 line-through" : "text-slate-900"}`}>{gs(g.total ?? g.monto ?? 0)}</p>
+                      {g.moneda === "USD" && g.monto_origen ? <p className="mt-0.5 text-[11px] tabular-nums text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</p> : null}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${e.cls}`}>{e.label}</span>
+                      {rechazado && g.motivo_rechazo ? <p className="mt-1 max-w-[14rem] truncate text-[11px] text-slate-400" title={g.motivo_rechazo}>{g.motivo_rechazo}</p> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            {!loading && filtrados.length > 0 ? (
+              <tfoot className="border-t border-slate-200 bg-slate-50/70 text-sm">
+                <tr>
+                  <td className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500" colSpan={4}>
+                    {filtrados.length} {filtrados.length === 1 ? "gasto listado" : "gastos listados"} · total aprobado
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[#2f6f72]">{gs(totalLista)}</td>
+                  <td />
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
       </div>
 
       {viendo && <DetalleGasto g={viendo} onClose={() => setViendo(null)} />}
@@ -162,11 +249,15 @@ export default function ReporteGastosPage() {
   );
 }
 
-function Kpi({ label, valor, clase = "border-slate-100 bg-slate-50", texto = "text-slate-800" }: { label: string; valor: string; clase?: string; texto?: string }) {
+function Resumen({ etiqueta, valor, nota, punto }: { etiqueta: string; valor: string; nota: string; punto: string }) {
   return (
-    <div className={`rounded-xl border px-4 py-3 ${clase}`}>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-lg font-bold tabular-nums ${texto}`}>{valor}</p>
+    <div className="px-5 py-4">
+      <div className="flex items-center gap-1.5">
+        <span className={`h-1.5 w-1.5 rounded-full ${punto}`} />
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{etiqueta}</p>
+      </div>
+      <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-slate-900">{valor}</p>
+      <p className="text-xs text-slate-400">{nota}</p>
     </div>
   );
 }

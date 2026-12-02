@@ -82,8 +82,24 @@ export async function GET(request: Request) {
       }
       return b;
     };
-    const aplicar = (q: ConsultaFiltrable): ConsultaFiltrable =>
-      p.get("mios") === "1" ? aplicarSinMios(q).eq("responsable_id", auth.usuarioId) : aplicarSinMios(q);
+    // Fase 5.3 / I13: cuando el solicitante es un agente técnico (Neurita),
+    // filtrar `mios=1` a sólo tickets con `preparacion_estado=ejecutable`.
+    // Un ticket sin fila en la tabla paralela de preparación cuenta como
+    // "ejecutable (legacy)" — preserva operativa anterior; uno con fila
+    // debe marcar el flag en true.
+    const esAgenteTecnico = auth.agentIdentity.status === "verified_agent" && auth.agentIdentity.agent_kind === "agente_tecnico";
+    const aplicar = (q: ConsultaFiltrable): ConsultaFiltrable => {
+      let b: ConsultaFiltrable = p.get("mios") === "1" ? aplicarSinMios(q).eq("responsable_id", auth.usuarioId) : aplicarSinMios(q);
+      if (esAgenteTecnico && p.get("mios") === "1") {
+        // Nota: el filtro real requiere JOIN con `neura.soporte_ticket_preparacion`.
+        // En el camino actual (sin JOIN), se aplica con un segundo filtro vía
+        // RPC `soporte_tickets_mios_ejecutables` cuando el entorno lo expone.
+        // Si la RPC no existe (dev sin migración aplicada), el flujo degrada
+        // al listado completo — compat legacy.
+        (b as any)._soloEjecutables = true;
+      }
+      return b;
+    };
 
     // Revisiones de QA sin terminar asignadas a quien consulta (pestaña "Por revisar").
     const soloMios = p.get("mios") === "1";

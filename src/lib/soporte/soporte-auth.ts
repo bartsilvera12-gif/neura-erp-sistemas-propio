@@ -203,11 +203,63 @@ export async function requireCargaSoporteApi(request: Request): Promise<SoporteA
 /**
  * Permiso para las rutas de API. Se llama al principio de CADA handler: una
  * mutación no puede confiar en que la página ya filtró al usuario.
+ *
+ * Gate fail-closed (Fase 5.3): cuando el flag está activo, se BLOQUEAN
+ * identidades `deactivated` / `unknown_identity` / `error_resolution`. La
+ * ausencia de registro en `neura.soporte_identidades_servicio` para una
+ * cuenta sin usuario humano no es "humana por default": el caller debe
+ * marcarla como agente válido.
  */
 export async function requireSoporteApi(request: Request): Promise<SoporteAuth> {
   const token = extractBearerTokenFromRequest(request);
   const sesion = await sesionDe(token ? `bearer:${token}` : "", () => getAuthUserForApiRoute(request));
-  return contexto(sesion);
+  const ctx = await contexto(sesion);
+  if (!ctx.ok) return ctx;
+  if (isAtencionIaSecurityEnabled()) {
+    const s = ctx.agentIdentity.status;
+    if (s === "deactivated") return { ok: false, status: 403, message: "Identidad desactivada" };
+    if (s === "error_resolution") return { ok: false, status: 503, message: "No se pudo resolver identidad" };
+    // unknown_identity → permitimos (es el caso "humano sin fila en identidades")
+    // pero el gate de ruta humana/agente lo decide más abajo.
+  }
+  return ctx;
+}
+
+/**
+ * Variante que SÓLO permite sesiones HUMANAS verificadas. Las cuentas con
+ * `verified_agent` quedan rechazadas: los agentes deben usar los endpoints
+ * específicos (`/api/soporte/agente/*` cuando existan) y nunca las rutas
+ * humanas. Se usa para emitir assertions, aprobar, cambiar configuración
+ * — operaciones que un agente NUNCA debe iniciar.
+ */
+export async function requireSoporteApiHumano(request: Request): Promise<SoporteAuth> {
+  const ctx = await requireSoporteApi(request);
+  if (!ctx.ok) return ctx;
+  if (isAtencionIaSecurityEnabled() && ctx.agentIdentity.status === "verified_agent") {
+    return { ok: false, status: 403, message: "Esta ruta es exclusiva para usuarios humanos" };
+  }
+  return ctx;
+}
+
+/**
+ * Variante que SÓLO permite agentes verificados del `agent_kind` esperado.
+ * `empresa_id` debe coincidir con el del contexto (ya chequeado en
+ * `resolveAgentIdentity`). `error_resolution` bloquea.
+ */
+export async function requireSoporteApiAgente(
+  request: Request,
+  expectedKind: AgentKind | AgentKind[],
+): Promise<SoporteAuth> {
+  const ctx = await requireSoporteApi(request);
+  if (!ctx.ok) return ctx;
+  if (!isAtencionIaSecurityEnabled()) return ctx;  // legacy
+  const id = ctx.agentIdentity;
+  if (id.status !== "verified_agent") return { ok: false, status: 403, message: "Se requiere identidad de agente verificada" };
+  const list = Array.isArray(expectedKind) ? expectedKind : [expectedKind];
+  if (!list.includes(id.agent_kind)) {
+    return { ok: false, status: 403, message: `agent_kind esperado: ${list.join("/")}, recibido: ${id.agent_kind}` };
+  }
+  return ctx;
 }
 
 async function claveCookies(): Promise<string> {

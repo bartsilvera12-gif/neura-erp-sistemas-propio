@@ -102,6 +102,8 @@ export interface SolicitudGastoForm {
   internacional: boolean;
   monto_origen: number;
   fecha_vencimiento: string | null;
+  /** Día del mes (1-31) en que vence un gasto mensual. */
+  dia_vencimiento: number | null;
   hora_aviso: string | null;
 }
 

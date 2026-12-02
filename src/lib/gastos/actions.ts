@@ -41,6 +41,7 @@ export type Gasto = {
   fecha_vencimiento?: string | null;
   aprobado_at?: string | null;
   hora_aviso?: string | null;
+  dia_vencimiento?: number | null;
   solicitado_por?: string | null;
   aprobado_por?: string | null;
   rechazado_por?: string | null;
@@ -88,6 +89,7 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     fecha_vencimiento: (r.fecha_vencimiento as string | null) ?? null,
     aprobado_at: (r.aprobado_at as string | null) ?? null,
     hora_aviso: (r.hora_aviso as string | null) ?? null,
+    dia_vencimiento: r.dia_vencimiento != null ? n(r.dia_vencimiento) : null,
     solicitado_por: (r.solicitado_por as string | null) ?? null,
     aprobado_por: (r.aprobado_por as string | null) ?? null,
     rechazado_por: (r.rechazado_por as string | null) ?? null,

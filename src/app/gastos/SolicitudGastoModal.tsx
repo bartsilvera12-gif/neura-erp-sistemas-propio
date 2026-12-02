@@ -9,7 +9,6 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import MontoInput from "@/components/ui/MontoInput";
-import { FechaSelect } from "@/components/ui/FechaSelect";
 import {
   crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, rechazarSolicitudGasto, getGastoDetalle, getCotizacionMercado,
   type SolicitudGastoForm,
@@ -32,7 +31,7 @@ const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFra
 function emptyForm(): SolicitudGastoForm {
   return {
     tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
-    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, hora_aviso: "08:00",
+    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, dia_vencimiento: null, hora_aviso: "08:00",
   };
 }
 
@@ -87,6 +86,9 @@ export default function SolicitudGastoModal({
         internacional: Boolean(h.internacional),
         monto_origen: h.monto_origen != null ? Number(h.monto_origen) : Number(h.total) || 0,
         fecha_vencimiento: h.fecha_vencimiento ? String(h.fecha_vencimiento).slice(0, 10) : null,
+        // Día del mes: el guardado, o (solicitudes viejas) el día de su fecha de vencimiento.
+        dia_vencimiento: h.dia_vencimiento != null ? Number(h.dia_vencimiento)
+          : h.fecha_vencimiento ? Number(String(h.fecha_vencimiento).slice(8, 10)) : null,
         hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
       });
       setSolicito((h.solicitado_por as string | null) ?? null);
@@ -114,7 +116,7 @@ export default function SolicitudGastoModal({
     if (!(Number(form.monto_origen) > 0)) return false;
     if (capDominio != null && Number(form.monto_origen) > capDominio) return false;
     if (esUSD && !(Number(form.tipo_cambio) > 0)) return false;
-    if (form.recurrencia === "mensual" && !form.fecha_vencimiento) return false;
+    if (form.recurrencia === "mensual" && !(Number(form.dia_vencimiento) >= 1 && Number(form.dia_vencimiento) <= 31)) return false;
     return true;
   }, [form, esUSD, capDominio]);
 
@@ -249,28 +251,35 @@ export default function SolicitudGastoModal({
                   <Field label={`Monto ${esUSD ? "(US$)" : "(₲)"} *`}>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">{esUSD ? "US$" : "₲"}</span>
-                      <MontoInput value={form.monto_origen} onChange={(n) => set("monto_origen", capDominio != null ? Math.min(n, capDominio) : n)} decimals={esUSD} placeholder="0" className={`${INPUT} ${esUSD ? "pl-11" : "pl-7"} text-right font-semibold tabular-nums`} />
+                      {esUSD ? (
+                        <MontoDecimal value={form.monto_origen} max={capDominio} onChange={(n) => set("monto_origen", n)} placeholder="0,00" className={`${INPUT} pl-11 text-right font-semibold tabular-nums`} />
+                      ) : (
+                        <MontoInput value={form.monto_origen} onChange={(n) => set("monto_origen", capDominio != null ? Math.min(n, capDominio) : n)} decimals={false} placeholder="0" className={`${INPUT} pl-7 text-right font-semibold tabular-nums`} />
+                      )}
                     </div>
                     {esDominio && <p className="mt-1 text-[11px] font-medium text-[#3F8E91]">Tope: {esComPy ? "₲ 150.000" : "US$ 15"} para dominios{esComPy ? " .com.py" : ""}.</p>}
                   </Field>
                 </div>
 
                 {esUSD && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Cotización del día (₲ por US$ 1)">
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">₲</span>
-                        <MontoInput value={form.tipo_cambio ?? 0} onChange={(n) => set("tipo_cambio", n)} decimals={false} placeholder="0" className={`${INPUT} pl-7 text-right font-semibold tabular-nums`} />
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="truncate text-[11px] text-slate-400">{cotizInfo ? (cotizInfo.stale ? "Sin conexión — ajustala a mano." : `Fuente: ${cotizInfo.fuente}`) : "Cotización de mercado"}</p>
-                        <button type="button" onClick={() => cargarCotiz(true)} className="shrink-0 rounded-md bg-[#4FAEB2]/10 px-2 py-0.5 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/20">Usar mercado</button>
-                      </div>
-                    </Field>
-                    <div className="flex items-end">
-                      <div className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 ring-1 ring-slate-200">
-                        {usd(Number(form.monto_origen) || 0)} × {gs(Number(form.tipo_cambio) || 0).replace("₲ ", "")} = <b className="text-slate-800 tabular-nums">{gs(baseGs)}</b>
-                      </div>
+                  <div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="Cotización del día (₲ por US$ 1)">
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">₲</span>
+                          <MontoInput value={form.tipo_cambio ?? 0} onChange={(n) => set("tipo_cambio", n)} decimals={false} placeholder="0" className={`${INPUT} pl-7 text-right font-semibold tabular-nums`} />
+                        </div>
+                      </Field>
+                      <Field label="Equivale a">
+                        <div className="flex min-h-[42px] items-center justify-end rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 ring-1 ring-slate-200">
+                          <span className="truncate">{usd(Number(form.monto_origen) || 0)} × {gs(Number(form.tipo_cambio) || 0).replace("₲ ", "")} =&nbsp;</span>
+                          <b className="shrink-0 tabular-nums text-slate-800">{gs(baseGs)}</b>
+                        </div>
+                      </Field>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <p className="truncate text-[11px] text-slate-400">{cotizInfo ? (cotizInfo.stale ? "Sin conexión con el mercado: ajustala a mano." : `Fuente: ${cotizInfo.fuente}`) : "Cotización de mercado"}</p>
+                      <button type="button" onClick={() => cargarCotiz(true)} className="shrink-0 rounded-md bg-[#4FAEB2]/10 px-2 py-0.5 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/20">Usar mercado</button>
                     </div>
                   </div>
                 )}
@@ -298,14 +307,17 @@ export default function SolicitudGastoModal({
               {form.recurrencia === "mensual" && (
                 <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Fecha de vencimiento *">
-                      <FechaSelect className={INPUT} value={form.fecha_vencimiento ?? ""} onChange={(e) => set("fecha_vencimiento", e.target.value || null)} />
+                    <Field label="Día de vencimiento *">
+                      <Select value={form.dia_vencimiento != null ? String(form.dia_vencimiento) : ""} onChange={(e) => set("dia_vencimiento", e.target.value ? Number(e.target.value) : null)}>
+                        <option value="">(Elegir día del mes)</option>
+                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Día {d} de cada mes</option>)}
+                      </Select>
                     </Field>
                     <Field label="Hora del aviso">
                       <input type="time" className={INPUT} value={form.hora_aviso ?? "08:00"} onChange={(e) => set("hora_aviso", e.target.value || "08:00")} />
                     </Field>
                   </div>
-                  <p className="mt-2 text-xs text-amber-700">Dos días antes del vencimiento, a la hora que elijas, se avisa a Guillermo y Juliana. El día del vencimiento aparece un recordatorio al iniciar sesión.</p>
+                  <p className="mt-2 text-xs text-amber-700">Vence ese día todos los meses (si el mes no tiene ese día, el último). Dos días antes, a la hora que elijas, se avisa a Guillermo y Juliana; el día del vencimiento aparece un recordatorio al iniciar sesión.</p>
                 </section>
               )}
 
@@ -378,6 +390,43 @@ export default function SolicitudGastoModal({
 }
 
 const INPUT = "w-full rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25";
+
+/**
+ * Monto con decimales (dólares): permite escribir "54,50" o "54.50". El input común de
+ * montos reformatea en cada tecla y se come la coma, por eso este guarda el texto tal cual.
+ */
+function MontoDecimal({ value, onChange, max, className, placeholder }: {
+  value: number; onChange: (n: number) => void; max?: number | null; className?: string; placeholder?: string;
+}) {
+  const aTexto = (n: number) => (n ? String(Math.round(n * 100) / 100).replace(".", ",") : "");
+  const [txt, setTxt] = useState(() => aTexto(Number(value) || 0));
+  // Si el valor cambia desde afuera (ej. al elegir "Dominio" o cargar la solicitud), se refleja.
+  useEffect(() => {
+    const actual = parseFloat(txt.replace(",", ".")) || 0;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Math.abs(actual - (Number(value) || 0)) > 0.0001) setTxt(aTexto(Number(value) || 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={txt}
+      placeholder={placeholder}
+      className={className}
+      onChange={(e) => {
+        // Solo dígitos y UN separador decimal (coma o punto), con hasta 2 decimales.
+        let t = e.target.value.replace(/[^\d.,]/g, "").replace(/\./g, ",");
+        const i = t.indexOf(",");
+        if (i !== -1) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/,/g, "").slice(0, 2);
+        let n = parseFloat(t.replace(",", ".")) || 0;
+        if (max != null && n > max) { n = max; t = aTexto(max); }
+        setTxt(t);
+        onChange(n);
+      }}
+    />
+  );
+}
 
 function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   const { className, children, ...rest } = props;

@@ -127,7 +127,7 @@ export default function SolicitudesGastoTab() {
                       ? <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual</span>
                       : <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">Único</span>}
                   </td>
-                  <td className="px-4 py-3 text-xs tabular-nums text-slate-500">{g.recurrente ? fecha(g.fecha_vencimiento) : "—"}</td>
+                  <td className="px-4 py-3 text-xs tabular-nums text-slate-500">{g.recurrente ? (g.dia_vencimiento ? `Día ${g.dia_vencimiento} · próx. ${fecha(g.fecha_vencimiento)}` : fecha(g.fecha_vencimiento)) : "—"}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
                     {gs(g.total ?? g.monto ?? 0)}
                     {g.moneda === "USD" && g.monto_origen ? <span className="block text-[11px] font-normal text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</span> : null}

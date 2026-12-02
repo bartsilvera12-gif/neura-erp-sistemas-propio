@@ -135,6 +135,7 @@ export interface GastoRow {
   monto_origen: string | number | null;
   aprobado_at: string | null;
   hora_aviso: string | null;
+  dia_vencimiento: number | null;
   solicitado_by: string | null;
   solicitado_por: string | null;
   aprobado_por: string | null;
@@ -156,7 +157,7 @@ const HEADER_COLS = `
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
   g.moneda, g.tipo_cambio, g.subtotal, g.monto_iva, g.total, g.monto, g.fecha,
-  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at, g.hora_aviso,
+  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at, g.hora_aviso, g.dia_vencimiento,
   g.solicitado_by, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.rechazado_at, g.motivo_rechazo,
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
@@ -595,7 +596,8 @@ export interface SolicitudGastoInput {
   tipo_cambio: number | null; // cotización USD→Gs (solo si moneda USD)
   internacional: boolean;
   monto_origen: number; // monto en la moneda elegida, ANTES del +10%
-  fecha_vencimiento: string | null; // obligatorio si recurrencia = mensual
+  fecha_vencimiento: string | null; // (solo solicitudes viejas) fecha puntual
+  dia_vencimiento: number | null; // día del mes (1-31): obligatorio si recurrencia = mensual
   hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
 }
 
@@ -613,6 +615,7 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     internacional: b.internacional === true || String(b.internacional) === "true",
     monto_origen: Number(b.monto_origen) || 0,
     fecha_vencimiento: txt(b.fecha_vencimiento),
+    dia_vencimiento: (() => { const d = Math.trunc(Number(b.dia_vencimiento)); return d >= 1 && d <= 31 ? d : null; })(),
     hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
   };
 }
@@ -630,7 +633,7 @@ function validarSolicitud(h: SolicitudGastoInput): void {
   if (!h.descripcion) throw new GastoError("Agregá una descripción.");
   if (!(Number(h.monto_origen) > 0)) throw new GastoError("El monto debe ser mayor que cero.");
   if (h.moneda === "USD" && !(Number(h.tipo_cambio) > 0)) throw new GastoError("Falta la cotización del dólar.");
-  if (h.recurrencia === "mensual" && !h.fecha_vencimiento) throw new GastoError("Un gasto mensual necesita fecha de vencimiento.");
+  if (h.recurrencia === "mensual" && !h.dia_vencimiento) throw new GastoError("Un gasto mensual necesita el día del mes en que vence.");
   // Dominio: tope US$ 15 (internacional) o ₲ 150.000 si es .com.py (moneda PYG).
   if (h.tipo_gasto === "Dominio") {
     if (h.moneda === "USD" && Number(h.monto_origen) > 15) throw new GastoError("Un dominio no puede superar US$ 15.");
@@ -639,6 +642,18 @@ function validarSolicitud(h: SolicitudGastoInput): void {
 }
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * SQL: próxima fecha (de hoy en adelante, hora PY) en que cae el día del mes `dia`.
+ * Si el mes no tiene ese día (ej. 31 en febrero) toma el último día del mes.
+ */
+function sqlProximoVencimiento(dia: string): string {
+  const hoy = `(now() AT TIME ZONE 'America/Asuncion')::date`;
+  const enMes = (ms: string) => `(${ms} + (LEAST(z.d, EXTRACT(day FROM (${ms} + interval '1 month' - interval '1 day'))::int) - 1))::date`;
+  return `(SELECT CASE WHEN ${enMes("z.ms")} >= z.h THEN ${enMes("z.ms")} ELSE ${enMes("z.ms2")} END
+             FROM (SELECT ${hoy} AS h, date_trunc('month', ${hoy})::date AS ms,
+                          (date_trunc('month', ${hoy}) + interval '1 month')::date AS ms2, (${dia})::int AS d) z)`;
+}
 function hoyYmd(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -660,15 +675,16 @@ export async function crearSolicitudGasto(
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
-        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por)
+        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
-             $12::date, $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17)
+             CASE WHEN $18::int IS NULL THEN $12::date ELSE ${sqlProximoVencimiento("$18")} END,
+             $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int)
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre,
+      h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null,
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -695,13 +711,14 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
     await client.query(
       `UPDATE ${tG} SET tipo=$3, recurrente=$4, frecuencia=$5, categoria=$6, descripcion=$7,
          metodo_pago=$8, moneda=$9, tipo_cambio=$10::numeric, internacional=$11, monto_origen=$12::numeric,
-         fecha_vencimiento=$13::date, subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
-         hora_aviso=$15::time, vencimiento_aviso_at=NULL
+         fecha_vencimiento = CASE WHEN $16::int IS NULL THEN $13::date ELSE ${sqlProximoVencimiento("$16")} END,
+         subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
+         hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
-        h.internacional, h.monto_origen, venc, totalGs, horaAviso,
+        h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null,
       ]
     );
     await client.query("COMMIT");
@@ -809,6 +826,16 @@ export async function marcarYListarVencimientos(schemaRaw: string, empresaId: st
     AND vencimiento_aviso_at IS NULL
     AND fecha_vencimiento >= ${HOY_PY}
     AND ((fecha_vencimiento - 2) + COALESCE(hora_aviso, '08:00'::time)) <= ${AHORA_PY}`;
+  // Gastos mensuales por día del mes: cuando el vencimiento ya pasó, se corre al mes
+  // siguiente y se rearma el aviso (así avisa TODOS los meses, no una sola vez).
+  if (!dryRun) {
+    await pool().query(
+      `UPDATE ${tG} SET fecha_vencimiento = ${sqlProximoVencimiento("dia_vencimiento")}, vencimiento_aviso_at = NULL
+        WHERE empresa_id = $1::uuid AND estado IN ('aprobado','borrador') AND recurrente = true
+          AND dia_vencimiento IS NOT NULL AND fecha_vencimiento < ${HOY_PY}`,
+      [empresaId]
+    );
+  }
   if (dryRun) {
     const { rows } = await pool().query<GastoVencimientoRow>(
       `SELECT id, categoria, descripcion, total, fecha_vencimiento, estado FROM ${tG} WHERE ${filtro} ORDER BY fecha_vencimiento ASC`,

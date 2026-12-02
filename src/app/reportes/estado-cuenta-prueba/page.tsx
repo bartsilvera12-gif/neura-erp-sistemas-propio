@@ -137,9 +137,11 @@ export default function EstadoCuentaPruebaPage() {
       {data && !cargando ? (
         <>
           {/* 1 · Saldos */}
-          <Seccion titulo="Resultado del período" ayuda="Solo lo que entró y salió entre las fechas elegidas.">
+          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual es la suma de los gastos aprobados marcados como mensuales.">
             <div className={`${CARD} overflow-hidden`}>
-              <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-4 lg:divide-y-0">
+                <Cifra l="Costo mensual de la empresa" v={gs(data.comprometido.gastos_mensuales.total)}
+                  sub={`${data.comprometido.gastos_mensuales.cantidad} gasto${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "s"} mensual${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "es"} aprobado${data.comprometido.gastos_mensuales.cantidad === 1 ? "" : "s"}`} />
                 <Cifra l="Entró" v={gs(data.total.ingresos)} cls="text-emerald-700" icono={<ArrowDownLeft className="h-3.5 w-3.5" />} />
                 <Cifra l="Salió" v={gs(data.total.egresos)} cls="text-rose-700" icono={<ArrowUpRight className="h-3.5 w-3.5" />} />
                 <Cifra l="Neto del período" v={gs(neto)} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub={`${fFecha(data.periodo.desde)} — ${fFecha(data.periodo.hasta)}`} destacado />

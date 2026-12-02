@@ -18,6 +18,8 @@ import {
   Music2,
   PackageCheck,
   Play,
+  Receipt,
+  ShieldCheck,
   TimerOff,
   Ticket,
   MoveRight,
@@ -254,20 +256,26 @@ const ESTILO_TIPO: Record<
     wrap: "bg-emerald-50 text-emerald-600",
     label: "Por vender",
   },
+  // Gastos: recibo violeta, para no confundirlo con los avisos de pago (billete ámbar).
   gasto_solicitud: {
-    icon: Banknote,
-    wrap: "bg-amber-50 text-amber-600",
+    icon: Receipt,
+    wrap: "bg-violet-50 text-violet-600",
     label: "Gastos",
   },
   gasto_vencimiento: {
-    icon: Banknote,
+    icon: Receipt,
     // Rojo: vencimiento inminente, requiere atención.
     wrap: "bg-rose-50 text-rose-600",
     label: "Vencimiento",
   },
 };
 
+/** Aviso a Directorio (aprobación final de un gasto): escudo índigo, distinto del resto. */
+const ESTILO_GASTO_DIRECTORIO = { icon: ShieldCheck, wrap: "bg-indigo-50 text-indigo-600", label: "Directorio" };
+
 export default function NotificacionesBell() {
+  /** Avisos de Directorio ya anunciados al aviso emergente (para no repetir). */
+  const directorioVistos = useRef<Set<string>>(new Set());
   const [abierto, setAbierto] = useState(false);
   const [items, setItems] = useState<Notificacion[]>([]);
   /** Bandeja visible: Soporte va aparte para que un ticket no se pierda entre comentarios. */
@@ -329,6 +337,16 @@ export default function NotificacionesBell() {
       if (res.ok && j?.success && j.data) {
         setItems(j.data.notificaciones);
         setNoLeidas(j.data.no_leidas);
+        // Llegó un gasto para Directorio: que el aviso emergente (y la bandeja de Gastos,
+        // si está abierta) se actualicen ya, sin esperar su próxima consulta.
+        const nuevosDir = j.data.notificaciones.filter(
+          (n) => n.tipo === "gasto_solicitud" && n.metadata?.etapa === "directorio" && !directorioVistos.current.has(n.id)
+        );
+        if (nuevosDir.length > 0) {
+          for (const n of nuevosDir) directorioVistos.current.add(n.id);
+          window.dispatchEvent(new Event("neura:gasto-directorio"));
+          window.dispatchEvent(new Event("neura:gasto-resuelto"));
+        }
         // La pestaña suma esto a su contador. Se publica desde acá y no con
         // otro pedido: la campanita ya tiene el dato, preguntarlo dos veces
         // sería pagar dos veces por lo mismo.
@@ -815,7 +833,10 @@ export default function NotificacionesBell() {
               </li>
             ) : (
               itemsBandeja.map((n) => {
-                const estilo = ESTILO_TIPO[n.tipo] ?? ESTILO_TIPO.qa_novedad;
+                const estilo =
+                  n.tipo === "gasto_solicitud" && n.metadata?.etapa === "directorio"
+                    ? ESTILO_GASTO_DIRECTORIO
+                    : ESTILO_TIPO[n.tipo] ?? ESTILO_TIPO.qa_novedad;
                 const Icono = estilo.icon;
                 const noLeida = n.leida_at == null;
                 // Los avisos derivados no tienen fila: mandar su id a

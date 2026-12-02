@@ -7,6 +7,7 @@
  * Aprobar / Rechazar. Para quien no es de Directorio no muestra nada ni vuelve a consultar.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getGastosDirectorio, type GastoDirectorio } from "@/lib/gastos/servicios-client";
 import AccionesDirectorioGasto from "./AccionesDirectorioGasto";
 
@@ -25,6 +26,7 @@ export default function GastoDirectorioToast() {
   const [cerrados, setCerrados] = useState<string[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const esDirectorio = useRef<boolean | null>(null);
+  const [montado, setMontado] = useState(false);
 
   const cargar = useCallback(async () => {
     if (esDirectorio.current === false) return;
@@ -37,6 +39,7 @@ export default function GastoDirectorioToast() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCerrados(leerCerrados());
+    setMontado(true);
     void cargar();
     const t = setInterval(() => { if (document.visibilityState === "visible") void cargar(); }, CADA_MS);
     // Otra parte de la pantalla (campanita, bandeja) resolvió un gasto: refrescar.
@@ -61,9 +64,11 @@ export default function GastoDirectorioToast() {
   }
 
   const visibles = gastos.filter((g) => !cerrados.includes(g.id));
-  if (visibles.length === 0 && !aviso) return null;
+  if (!montado || (visibles.length === 0 && !aviso)) return null;
 
-  return (
+  // Portal al <body>: la barra superior usa desenfoque/recorte y, dibujado adentro, el
+  // aviso quedaba atrapado en ella y no se veía.
+  return createPortal(
     <div className="pointer-events-none fixed right-3 top-[76px] z-[115] flex w-[min(19rem,calc(100vw-1.5rem))] flex-col gap-2">
       {aviso ? (
         <div className="pointer-events-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg">{aviso}</div>
@@ -96,6 +101,7 @@ export default function GastoDirectorioToast() {
       {visibles.length > MAX_VISIBLES ? (
         <p className="pointer-events-auto rounded-lg bg-white/90 px-2 py-1 text-center text-[11px] font-medium text-slate-500 shadow">y {visibles.length - MAX_VISIBLES} más en Gastos</p>
       ) : null}
-    </div>
+    </div>,
+    document.body
   );
 }

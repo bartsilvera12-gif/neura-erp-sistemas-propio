@@ -38,12 +38,18 @@ type Reporte = {
     proyeccion: number;
   };
 };
+type Comisiones = { estado: "cargando" | "ok" | "sin_datos"; mes: string; total: number; vendedores: { nombre: string; comision: number }[] };
 type TxBanco = { fecha: string | null; monto: number; tipo: "credito" | "debito"; referencia: string | null; descripcion: string | null };
 type Lado = { sistema: number; banco: number; diferencia: number; conciliados: number; monto_conciliado: number; solo_sistema: Mov[]; solo_banco: TxBanco[] };
 type Cruce = { archivo: string; via: string; banco: string | null; moneda: string | null; fuera_de_rango: number; ingresos: Lado; egresos: Lado };
 
 const gs = (v: number) => `₲ ${Math.round(Number(v) || 0).toLocaleString("es-PY")}`;
 const gsSigno = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}${gs(Math.abs(v))}`;
+function mesLargo(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  const nombres = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  return m ? `${nombres[m - 1]} ${y}` : ym;
+}
 function fFecha(s: string | null): string {
   if (!s) return "—";
   const [y, m, d] = s.split("-");
@@ -67,9 +73,30 @@ export default function EstadoCuentaPruebaPage() {
   const [subiendo, setSubiendo] = useState(false);
   const [errorCruce, setErrorCruce] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Comisiones estimadas del mes: se toman de la vista previa del módulo Comisiones (no se recalculan acá).
+  const [comis, setComis] = useState<Comisiones | null>(null);
+
+  const cargarComisiones = useCallback(async (mesYm: string) => {
+    setComis({ estado: "cargando", mes: mesYm, total: 0, vendedores: [] });
+    try {
+      const res = await fetchWithSupabaseSession(`/api/comisiones/preview?mes=${mesYm}`, { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      const d = json?.data;
+      if (!res.ok || !json?.success || d?.estado !== "ok" || d?.meta?.alcance !== "empresa") {
+        setComis({ estado: "sin_datos", mes: mesYm, total: 0, vendedores: [] });
+        return;
+      }
+      const vendedores = ((d.por_vendedor ?? []) as Record<string, unknown>[])
+        .map((v) => ({ nombre: String(v.vendedor_nombre ?? "—"), comision: Math.round(Number(v.comision_estimada) || 0) }))
+        .filter((v) => v.comision > 0)
+        .sort((a, b) => b.comision - a.comision);
+      setComis({ estado: "ok", mes: mesYm, total: Math.round(Number(d.kpis?.comision_estimada_total) || 0), vendedores });
+    } catch { setComis({ estado: "sin_datos", mes: mesYm, total: 0, vendedores: [] }); }
+  }, []);
 
   const cargar = useCallback(async (d: string, h: string) => {
     setCargando(true); setError(null); setCruce(null); setErrorCruce(null);
+    void cargarComisiones(h.slice(0, 7));
     try {
       const res = await fetchWithSupabaseSession(`/api/reportes/estado-cuenta-prueba?desde=${d}&hasta=${h}`, { cache: "no-store" });
       const json = await res.json().catch(() => null);
@@ -77,7 +104,7 @@ export default function EstadoCuentaPruebaPage() {
       else { setData(null); setError(json?.error ?? "No se pudo cargar el estado de cuenta."); }
     } catch { setData(null); setError("No se pudo cargar el estado de cuenta."); }
     finally { setCargando(false); }
-  }, []);
+  }, [cargarComisiones]);
 
   useEffect(() => {
     void cargar(mes.inicioYmd, mes.finYmd);
@@ -99,6 +126,7 @@ export default function EstadoCuentaPruebaPage() {
   }
 
   const c = data?.comprometido;
+  const comisTotal = comis?.estado === "ok" ? comis.total : 0;
   const neto = data ? data.total.ingresos - data.total.egresos : 0;
   const proyeccion = c ? neto + c.por_cobrar.total - c.por_pagar.total - c.gastos_por_aprobar.total : 0;
 
@@ -138,19 +166,35 @@ export default function EstadoCuentaPruebaPage() {
       {data && !cargando ? (
         <>
           {/* 1 · Saldos */}
-          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual suma el salario base de los usuarios activos y los gastos aprobados marcados como mensuales.">
+          <Seccion titulo="Resultado del período" ayuda="Lo que entró y salió entre las fechas elegidas. El costo mensual suma salarios, gastos mensuales aprobados y las comisiones de venta estimadas del mes.">
             <div className={`${CARD} overflow-hidden`}>
               <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-4 lg:divide-y-0">
-                <Cifra l="Costo mensual de la empresa" v={gs(data.costo_mensual.total)}
-                  sub={`Salarios ${gs(data.costo_mensual.salarios.total)} (${data.costo_mensual.salarios.con_salario}) + gastos mensuales ${gs(data.costo_mensual.gastos_mensuales.total)}`} />
+                <Cifra l="Costo mensual de la empresa" v={gs(data.costo_mensual.total + comisTotal)}
+                  sub={`Fijo ${gs(data.costo_mensual.total)}${comis?.estado === "ok" ? ` + comisiones ${gs(comisTotal)}` : comis?.estado === "cargando" ? " · calculando comisiones…" : ""}`} />
                 <Cifra l="Entró" v={gs(data.total.ingresos)} cls="text-emerald-700" icono={<ArrowDownLeft className="h-3.5 w-3.5" />} />
                 <Cifra l="Salió" v={gs(data.total.egresos)} cls="text-rose-700" icono={<ArrowUpRight className="h-3.5 w-3.5" />} />
                 <Cifra l="Neto del período" v={gs(neto)} cls={neto >= 0 ? "text-[#3F8E91]" : "text-rose-700"} sub={`${fFecha(data.periodo.desde)} — ${fFecha(data.periodo.hasta)}`} destacado />
               </div>
             </div>
-            {data.costo_mensual.salarios.sin_salario > 0 ? (
-              <p className="mt-2 text-xs text-amber-700">{data.costo_mensual.salarios.sin_salario} usuario(s) activo(s) no tienen salario cargado en su ficha: el costo mensual puede estar incompleto.</p>
-            ) : null}
+            <div className={`${CARD} mt-3 p-4`}>
+              <p className={LABEL_CLS}>Cómo se compone el costo mensual</p>
+              <dl className="max-w-xl space-y-1 text-sm text-slate-600">
+                <Renglon l={`Salarios fijos (${data.costo_mensual.salarios.con_salario} personas)`} v={gs(data.costo_mensual.salarios.total)} />
+                <Renglon l={`Gastos mensuales aprobados (${data.costo_mensual.gastos_mensuales.cantidad})`} v={gs(data.costo_mensual.gastos_mensuales.total)} />
+                <Renglon l={`Comisiones de venta estimadas · ${mesLargo(comis?.mes ?? data.periodo.hasta.slice(0, 7))}`}
+                  v={comis?.estado === "ok" ? gs(comisTotal) : comis?.estado === "cargando" ? "calculando…" : "sin datos"} cls="text-amber-700" />
+                {comis?.estado === "ok" ? comis.vendedores.map((v) => (
+                  <div key={v.nombre} className="flex items-baseline justify-between gap-3 pl-4 text-xs text-slate-500">
+                    <dt className="min-w-0 truncate">{v.nombre}</dt><dd className="shrink-0 tabular-nums">{gs(v.comision)}</dd>
+                  </div>
+                )) : null}
+              </dl>
+              <p className="mt-2 text-[11px] text-slate-400">
+                {comis?.estado === "sin_datos"
+                  ? "No se pudieron leer las comisiones (hace falta acceso de administrador al módulo Comisiones): el costo mostrado es solo el fijo."
+                  : "Las comisiones salen de la vista previa del módulo Comisiones: son una estimación que cambia con los cobros del mes."}
+              </p>
+            </div>
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
               {data.cuentas.map((s) => (
                 <div key={s.cuenta} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

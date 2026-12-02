@@ -17,7 +17,11 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type AgentKind = "agente_atencion" | "agente_tecnico" | "bot_interno";
+// Fase 6 canonical: valores alineados con migración 20261202140007 y
+// con los otros dos repos (neura-agente-soporte, neura-agente-atencion).
+// Antes el ERP definía "agente_atencion"; se renombró a "atencion_ia" para
+// unificar.
+export type AgentKind = "atencion_ia" | "agente_tecnico" | "bot_interno";
 
 /**
  * Enum discriminado de resolución de identidad. Mutuamente excluyente.

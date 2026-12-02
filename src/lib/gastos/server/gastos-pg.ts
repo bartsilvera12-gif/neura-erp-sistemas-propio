@@ -777,15 +777,15 @@ export async function buscarClientesGasto(schemaRaw: string, empresaId: string, 
   return rows;
 }
 
-/** Gastos asociados a un cliente (para su ficha). No incluye anulados. */
+/** Gastos APROBADOS asociados a un cliente (Gestión Clientes). Los pendientes y rechazados no figuran. */
 export async function listGastosDeCliente(schemaRaw: string, empresaId: string, clienteId: string): Promise<GastoRow[]> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");
   const tP = quoteSchemaTable(schema, "proveedores");
   const { rows } = await pool().query<GastoRow>(
     `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
-      WHERE g.empresa_id = $1::uuid AND g.cliente_id = $2::uuid AND g.estado IN ('borrador', 'aprobado', 'rechazado')
-      ORDER BY g.created_at DESC LIMIT 200`,
+      WHERE g.empresa_id = $1::uuid AND g.cliente_id = $2::uuid AND g.estado = 'aprobado'
+      ORDER BY COALESCE(g.aprobado_at, g.created_at) DESC LIMIT 200`,
     [empresaId, clienteId]
   );
   return rows;

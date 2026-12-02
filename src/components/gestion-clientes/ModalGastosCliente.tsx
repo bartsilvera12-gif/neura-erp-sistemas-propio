@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Gestión Clientes → botón "Gastos asociados": historial de los gastos en los que se
- * eligió a este cliente, con el mismo diseño de línea de tiempo que "Historial cliente".
+ * Gestión Clientes → botón "Gastos asociados": historial de los gastos APROBADOS en los
+ * que se eligió a este cliente (por fecha de aprobación), con el mismo diseño de línea de tiempo que "Historial cliente".
  * Tocar un gasto abre su detalle completo.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -39,18 +39,18 @@ export function ModalGastosCliente({ clienteId, clienteNombre, onClose }: { clie
     <>
       <LineaTiempoModal
         titulo="Gastos asociados" clienteNombre={clienteNombre} subtitulo="Historial de gastos"
-        extra={gastos.length > 0 ? <>Aprobado: <b className="tabular-nums text-slate-800">{gs(aprobado)}</b></> : null}
+        extra={gastos.length > 0 ? <>Total: <b className="tabular-nums text-slate-800">{gs(aprobado)}</b></> : null}
         cargando={loading} error={error} onActualizar={() => void cargar()} onClose={onClose}
-        vacio={gastos.length === 0 ? "Este cliente todavía no tiene gastos asociados." : null}
+        vacio={gastos.length === 0 ? "Este cliente todavía no tiene gastos aprobados." : null}
       >
-        {agruparPorDia(gastos, (g) => g.created_at).map((grupo) => (
+        {agruparPorDia(gastos, (g) => g.aprobado_at ?? g.created_at).map((grupo) => (
           <GrupoDia key={grupo.dia} titulo={grupo.titulo}>
             {grupo.items.map((g) => {
               const e = estadoGasto(g);
               const rechazado = g.estado === "rechazado";
               return (
                 <TarjetaLinea key={g.id} etiqueta={e.label} etiquetaCls={e.cls} punto={g.preaprobado_at && g.estado === "borrador" ? "bg-sky-200" : PUNTO[g.estado ?? ""] ?? "bg-slate-300"}
-                  hora={horaCorta(g.created_at)} onClick={() => setViendo(g)}
+                  hora={horaCorta(g.aprobado_at ?? g.created_at)} onClick={() => setViendo(g)}
                   derecha={<span className={`text-sm font-bold tabular-nums ${rechazado ? "text-slate-400 line-through" : "text-slate-900"}`}>{gs(g.total ?? g.monto ?? 0)}</span>}>
                   <p className="text-sm font-semibold text-slate-800">{g.categoria || "Gasto"}{g.recurrente ? <span className="ml-2 text-xs font-medium text-amber-700">Mensual</span> : null}</p>
                   {g.descripcion ? <p className="text-sm text-slate-600">{g.descripcion}</p> : null}

@@ -53,7 +53,16 @@ export async function GET(request: Request) {
     const pestana = PESTANAS_TICKETS.find((x) => x.id === p.get("pestana")) ?? PESTANAS_TICKETS[0];
     const pagina = Math.max(1, Number(p.get("pagina") ?? "1") || 1);
     const porPagina = Math.min(POR_PAGINA_MAX, Math.max(5, Number(p.get("por_pagina") ?? "20") || 20));
-    const texto = (p.get("q") ?? "").trim();
+    // Los tickets se muestran como "#0779" pero el número guardado es 779: a cada palabra que
+    // sea un número se le saca el "#" y los ceros de adelante ("#0779", "0779" → "779").
+    const texto = (p.get("q") ?? "")
+      .trim()
+      .split(/\s+/)
+      .map((w) => {
+        const m = w.match(/^(?:#|n[°º]?|nro\.?)?0*(\d+)$/i);
+        return m ? m[1] : w;
+      })
+      .join(" ");
     const estadosParam = (p.get("estados") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     const desde = (pagina - 1) * porPagina;
 

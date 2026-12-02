@@ -11,6 +11,7 @@ import Link from "next/link";
 import { getGastos, type Gasto } from "@/lib/gastos/actions";
 import { getPermisosGasto } from "@/lib/gastos/servicios-client";
 import SolicitudGastoModal from "./SolicitudGastoModal";
+import { DetalleGasto, estadoDe } from "./DetalleGasto";
 
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -23,6 +24,8 @@ export default function SolicitudesGastoTab() {
   const [busqueda, setBusqueda] = useState("");
   const [puedeAprobar, setPuedeAprobar] = useState(false);
   const [modal, setModal] = useState<{ mode: "nuevo" | "revisar"; id: string | null } | null>(null);
+  const [filtro, setFiltro] = useState<"" | "borrador" | "aprobado" | "rechazado">("");
+  const [viendo, setViendo] = useState<Gasto | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -43,15 +46,28 @@ export default function SolicitudesGastoTab() {
     } catch { /* noop */ }
   }, []);
 
-  const pendientes = useMemo(() => gastos.filter((g) => g.estado === "borrador"), [gastos]);
+  // La bandeja muestra las solicitudes del flujo nuevo: pendientes primero, después las
+  // ya resueltas (aprobadas o rechazadas), cada una con su estado.
+  const ORDEN: Record<string, number> = { borrador: 0, aprobado: 1, rechazado: 2 };
+  const todas = useMemo(
+    () => gastos
+      .filter((g) => g.estado === "borrador" || g.estado === "aprobado" || g.estado === "rechazado")
+      .sort((x, y) => (ORDEN[x.estado ?? ""] ?? 9) - (ORDEN[y.estado ?? ""] ?? 9)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gastos]
+  );
+  const pendientes = useMemo(() => todas.filter((g) => g.estado === "borrador"), [todas]);
+  const cuenta = (e: string) => todas.filter((g) => g.estado === e).length;
   const solicitudes = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return pendientes;
-    return pendientes.filter((g) =>
-      (g.categoria ?? "").toLowerCase().includes(q)
-      || (g.descripcion ?? "").toLowerCase().includes(q)
-      || (g.solicitado_por ?? "").toLowerCase().includes(q));
-  }, [pendientes, busqueda]);
+    return todas.filter((g) => {
+      if (filtro && g.estado !== filtro) return false;
+      if (!q) return true;
+      return (g.categoria ?? "").toLowerCase().includes(q)
+        || (g.descripcion ?? "").toLowerCase().includes(q)
+        || (g.solicitado_por ?? "").toLowerCase().includes(q);
+    });
+  }, [todas, busqueda, filtro]);
   const totalPendiente = pendientes.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
 
   return (
@@ -64,7 +80,7 @@ export default function SolicitudesGastoTab() {
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Solicitudes de gasto</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Bandeja de pedidos de gasto por aprobar. {puedeAprobar ? "Revisá cada uno y aprobalo o rechazalo (con motivo)." : "Los aprueba o rechaza Guillermo."} Todos los gastos, con su detalle, están en{" "}
+            Pedidos de gasto con su estado. {puedeAprobar ? "Revisá los pendientes y aprobalos o rechazalos (con motivo)." : "Los aprueba o rechaza Guillermo."} El reporte completo, con filtros, está en{" "}
             <Link href="/reportes/gastos" className="font-semibold text-[#3F8E91] hover:underline">Reportes → Gastos</Link>.
           </p>
         </div>
@@ -96,11 +112,21 @@ export default function SolicitudesGastoTab() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {([["", "Todas", todas.length], ["borrador", "Por aprobar", cuenta("borrador")], ["aprobado", "Aprobadas", cuenta("aprobado")], ["rechazado", "Rechazadas", cuenta("rechazado")]] as const).map(([k, l, n]) => (
+          <button key={k} onClick={() => setFiltro(k)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filtro === k ? "bg-[#3F8E91] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {l}
+            <span className={`rounded-full px-1.5 text-[10px] ${filtro === k ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{n}</span>
+          </button>
+        ))}
+      </div>
+
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-sm">
+          <table className="w-full min-w-[940px] text-sm">
             <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3 text-left">Tipo de gasto</th>
@@ -109,16 +135,17 @@ export default function SolicitudesGastoTab() {
                 <th className="px-4 py-3 text-center">Recurrencia</th>
                 <th className="px-4 py-3 text-left">Vencimiento</th>
                 <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-center">Estado</th>
                 <th className="px-4 py-3 text-right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
               ) : solicitudes.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda ? "Ninguna solicitud coincide." : "No hay solicitudes de gasto por aprobar."}</td></tr>
+                <tr><td colSpan={8} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
               ) : solicitudes.map((g) => (
-                <tr key={g.id} onClick={() => setModal({ mode: "revisar", id: g.id })} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
+                <tr key={g.id} onClick={() => (g.estado === "borrador" ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>
                   <td className="px-4 py-3 text-xs text-slate-500">{g.descripcion || "—"}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">{g.solicitado_por || "—"}</td>
@@ -132,8 +159,14 @@ export default function SolicitudesGastoTab() {
                     {gs(g.total ?? g.monto ?? 0)}
                     {g.moneda === "USD" && g.monto_origen ? <span className="block text-[11px] font-normal text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</span> : null}
                   </td>
+                  <td className="px-4 py-3 text-center">
+                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoDe(g.estado).cls}`}>{estadoDe(g.estado).label}</span>
+                    {g.estado === "rechazado" && g.motivo_rechazo ? <span className="mx-auto mt-0.5 block max-w-[14rem] truncate text-[11px] text-slate-400" title={g.motivo_rechazo}>{g.motivo_rechazo}</span> : null}
+                  </td>
                   <td className="px-4 py-3 text-right">
-                    <span className="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm">{puedeAprobar ? "Revisar" : "Ver"}</span>
+                    {g.estado === "borrador" && puedeAprobar
+                      ? <span className="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm">Revisar</span>
+                      : <span className="inline-block rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">Ver</span>}
                   </td>
                 </tr>
               ))}
@@ -141,6 +174,8 @@ export default function SolicitudesGastoTab() {
           </table>
         </div>
       </div>
+
+      {viendo && <DetalleGasto g={viendo} onClose={() => setViendo(null)} />}
 
       {modal && (
         <SolicitudGastoModal

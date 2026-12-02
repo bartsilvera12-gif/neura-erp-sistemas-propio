@@ -22,6 +22,7 @@ export const METODOS_PAGO = ["Efectivo", "Transferencia", "Tarjeta de crédito",
 const INTERES = 0.10;
 // Dominio: tope US$ 15 (internacional) o ₲ 150.000 si es .com.py (se distingue por la moneda).
 const DOMINIO = "Dominio";
+const OTROS = "Otros";
 const MAX_DOM_USD = 15;
 const MAX_DOM_PYG = 150000;
 
@@ -105,6 +106,9 @@ export default function SolicitudGastoModal({
 
   const esUSD = form.moneda === "USD";
   const esDominio = form.tipo_gasto === DOMINIO;
+  // "Otros" pide aclarar qué es: se guarda como "Otros: <detalle>" en el tipo de gasto.
+  const esOtros = (form.tipo_gasto ?? "").startsWith(OTROS);
+  const otroDetalle = esOtros ? (form.tipo_gasto ?? "").slice(OTROS.length).replace(/^:\s?/, "") : "";
   const esComPy = esDominio && form.moneda === "PYG";
   const capDominio = esDominio ? (esComPy ? MAX_DOM_PYG : MAX_DOM_USD) : null;
   const { baseGs, totalGs, interes } = useMemo(() => {
@@ -116,13 +120,14 @@ export default function SolicitudGastoModal({
 
   const canSubmit = useMemo(() => {
     if (!form.tipo_gasto) return false;
+    if (esOtros && !otroDetalle.trim()) return false;
     if (!form.descripcion || !form.descripcion.trim()) return false;
     if (!(Number(form.monto_origen) > 0)) return false;
     if (capDominio != null && Number(form.monto_origen) > capDominio) return false;
     if (esUSD && !(Number(form.tipo_cambio) > 0)) return false;
     if (form.recurrencia === "mensual" && !(Number(form.dia_vencimiento) >= 1 && Number(form.dia_vencimiento) <= 31)) return false;
     return true;
-  }, [form, esUSD, capDominio]);
+  }, [form, esUSD, capDominio, esOtros, otroDetalle]);
 
   async function crear() {
     if (busy || !canSubmit) return;
@@ -207,7 +212,7 @@ export default function SolicitudGastoModal({
               {/* Tipo + recurrencia */}
               <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
                 <Field label="Tipo de gasto *">
-                  <Select value={form.tipo_gasto ?? ""} onChange={(e) => {
+                  <Select value={esOtros ? OTROS : form.tipo_gasto ?? ""} onChange={(e) => {
                     const t = e.target.value || null;
                     if (t === DOMINIO) setForm((f) => ({ ...f, tipo_gasto: t, moneda: "USD", monto_origen: MAX_DOM_USD }));
                     else set("tipo_gasto", t);
@@ -223,6 +228,14 @@ export default function SolicitudGastoModal({
                     options={[{ v: "unico", l: "Único" }, { v: "mensual", l: "Mensual" }]}
                   />
                 </Field>
+                {esOtros && (
+                  <div className="sm:col-span-2">
+                    <Field label="¿Qué tipo de gasto es? *">
+                      <input autoFocus className={INPUT} placeholder="Ej: regalo para un cliente, trámite municipal…" maxLength={80}
+                        value={otroDetalle} onChange={(e) => set("tipo_gasto", e.target.value ? `${OTROS}: ${e.target.value}` : OTROS)} />
+                    </Field>
+                  </div>
+                )}
                 <div className="sm:col-span-2">
                   <Field label="Descripción *">
                     <input className={INPUT} placeholder="¿Qué gasto es? (ej. Netflix, alquiler oficina, pago de luz)"

@@ -134,6 +134,32 @@ export async function vincularQaDesdeCrm(
       if (!upd) throw new Error("No se pudo actualizar el proyecto QA existente");
       return id;
     }
+    // Adopción: si existe un proyecto QA con el mismo repo_url pero SIN
+    // source_project_id (creado antes de este flujo o manualmente),
+    // adoptarlo en lugar de crear uno nuevo. Esto desbloquea la
+    // sincronización de observaciones al CRM para proyectos "huérfanos".
+    const adoptable = await client.query(
+      `SELECT id FROM qa_center.projects
+        WHERE lower(repo_url) = lower($1) AND source_project_id IS NULL
+          AND archived_at IS NULL
+        LIMIT 1`,
+      [repoUrlFinal]
+    );
+    if (adoptable.rowCount && adoptable.rowCount > 0) {
+      const id = adoptable.rows[0].id as string;
+      await client.query(
+        `UPDATE qa_center.projects SET source_project_id = $1, updated_at = now() WHERE id = $2`,
+        [input.source_project_id, id]
+      );
+      const upd = await repo.updateProject(id, {
+        name,
+        target_base_url: rawTargetUrl,
+        repo_url: repoUrlFinal,
+        tipo_proyecto: input.tipo_proyecto,
+      });
+      if (!upd) throw new Error("No se pudo actualizar el proyecto QA adoptado");
+      return id;
+    }
     created = true;
     let slug = slugFromName(name);
     for (let i = 0; i < 3; i++) {

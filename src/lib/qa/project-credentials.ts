@@ -116,18 +116,36 @@ export async function upsertCredencial(
     notas: input.payload.notas ?? null,
   });
 
-  const r = await client.query(
-    `INSERT INTO qa_center.project_credentials
-       (project_id, label, rol, payload_cifrado, created_by)
-     VALUES ($1, $2, $3, extensions.pgp_sym_encrypt($4, $5), $6)
-     ON CONFLICT (project_id, label) DO UPDATE SET
-       rol             = EXCLUDED.rol,
-       payload_cifrado = EXCLUDED.payload_cifrado,
-       active          = true,
-       updated_at      = now()
-     RETURNING id, label, rol, active, created_at, last_used_at, updated_at`,
-    [input.project_id, input.label, input.rol, payloadJson, key, input.created_by]
-  );
+  // El created_by apunta a qa_center.users por FK. Cuando el usuario viene
+  // del CRM (Supabase auth) y no existe todavía en qa_center.users, la FK
+  // explota con project_credentials_created_by_fkey. Como created_by es
+  // sólo auditoría — no gate de seguridad — degradamos a NULL cuando el
+  // usuario no está, en vez de abortar la vinculación entera.
+  async function intentarInsertar(createdBy: string | null) {
+    return await client.query(
+      `INSERT INTO qa_center.project_credentials
+         (project_id, label, rol, payload_cifrado, created_by)
+       VALUES ($1, $2, $3, extensions.pgp_sym_encrypt($4, $5), $6)
+       ON CONFLICT (project_id, label) DO UPDATE SET
+         rol             = EXCLUDED.rol,
+         payload_cifrado = EXCLUDED.payload_cifrado,
+         active          = true,
+         updated_at      = now()
+       RETURNING id, label, rol, active, created_at, last_used_at, updated_at`,
+      [input.project_id, input.label, input.rol, payloadJson, key, createdBy]
+    );
+  }
+  let r;
+  try {
+    r = await intentarInsertar(input.created_by);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/project_credentials_created_by_fkey/i.test(msg)) {
+      r = await intentarInsertar(null);
+    } else {
+      throw err;
+    }
+  }
   const row = r.rows[0];
   if (!row) throw new Error("upsertCredencial: insert no devolvió fila");
 

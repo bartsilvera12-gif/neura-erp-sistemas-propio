@@ -110,6 +110,11 @@ export async function vincularQaDesdeCrm(
   if (!targetV.ok) {
     return { ok: false, status: 400, code: "validation", field: "target_base_url", error: targetV.reason };
   }
+  // PR #34 agregó https:// SOLO para validar — sin normalizar el valor que
+  // se guarda. Resultado: runs quedaban con target_base_url sin protocolo
+  // y el runner no podía navegar. Fix: usar siempre la URL con protocolo
+  // en los UPDATE/INSERT de qa_center.projects.
+  const targetUrlFinal = /^https?:\/\//i.test(rawTargetUrl) ? rawTargetUrl : `https://${rawTargetUrl}`;
 
   const repo = buildQaRepo();
   if (!repo) {
@@ -127,7 +132,7 @@ export async function vincularQaDesdeCrm(
       const id = existing.rows[0].id as string;
       const upd = await repo.updateProject(id, {
         name,
-        target_base_url: rawTargetUrl,
+        target_base_url: targetUrlFinal,
         repo_url: repoUrlFinal,
         tipo_proyecto: input.tipo_proyecto,
       });
@@ -153,7 +158,7 @@ export async function vincularQaDesdeCrm(
       );
       const upd = await repo.updateProject(id, {
         name,
-        target_base_url: rawTargetUrl,
+        target_base_url: targetUrlFinal,
         repo_url: repoUrlFinal,
         tipo_proyecto: input.tipo_proyecto,
       });
@@ -172,7 +177,7 @@ export async function vincularQaDesdeCrm(
          (slug, name, target_base_url, target_env, default_branch, owner_user_id, repo_url, tipo_proyecto, source_project_id)
        VALUES ($1, $2, $3, $4, 'main', $5, $6, $7, $8)
        RETURNING id`,
-      [slug, name, rawTargetUrl, target_env, input.usuario_id, repoUrlFinal, input.tipo_proyecto, input.source_project_id]
+      [slug, name, targetUrlFinal, target_env, input.usuario_id, repoUrlFinal, input.tipo_proyecto, input.source_project_id]
     );
     return insRes.rows[0].id as string;
   });

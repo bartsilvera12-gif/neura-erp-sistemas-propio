@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Botón pequeño que dispara el endpoint /api/qa/interactuar-agente/<id>
+ * Botón pequeño que dispara el endpoint /api/qa/analizar-erp/<id>
+ * (ai-discovery: bateria completa).
  * para un proyecto puntual. Reemplaza EjecutarQaButton (que requiere
  * selector de suite) cuando ya sabemos exactamente qué proyecto correr.
  */
@@ -41,7 +42,10 @@ export default function BotonEjecutarRapido({ projectId, projectSlug }: { projec
         // corresponde.
       }
 
-      const res = await fetch(`/api/qa/interactuar-agente/${projectId}`, {
+      // Fix: usamos analizar-erp (ai-discovery, bateria completa: clone +
+      // descubrir + plan + ejecutar todas las assertions con Claude), no
+      // interactuar-agente (ai-direct, solo 2 chequeos de solo-lectura).
+      const res = await fetch(`/api/qa/analizar-erp/${projectId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientRequestId: `ejec-${Date.now()}` }),

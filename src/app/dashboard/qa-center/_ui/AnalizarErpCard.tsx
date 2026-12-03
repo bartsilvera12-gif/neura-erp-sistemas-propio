@@ -59,7 +59,9 @@ export default function AnalizarErpCard(props: AnalizarErpCardProps) {
   async function ejecutarSandbox(): Promise<void> {
     setCargando(true); setErr(null); setOk(null);
     try {
-      const res = await fetch(`/api/qa/interactuar-agente/${props.projectId}`, {
+      // Fix: analizar-erp (ai-discovery, bateria completa) en vez de
+      // interactuar-agente (ai-direct, solo 2 chequeos de solo-lectura).
+      const res = await fetch(`/api/qa/analizar-erp/${props.projectId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientRequestId: `ui-${Date.now()}` }),

@@ -607,12 +607,26 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
     autorizado_hasta: string;
   }): Promise<QaProject | null> {
     return this.run(async (c) => {
-      await c.query(
-        `INSERT INTO qa_center.project_autorizaciones
-           (project_id, usuario_id, declaraciones, autorizado_hasta)
-         VALUES ($1, $2, $3::jsonb, $4)`,
-        [input.project_id, input.usuario_id, JSON.stringify(input.declaraciones), input.autorizado_hasta]
-      );
+      // Mismo patrón que upsertCredencial: si el usuario del CRM no existe
+      // en qa_center.users, la FK project_autorizaciones_usuario_id_fkey
+      // explota. Degradamos a NULL (usuario_id es sólo auditoría).
+      const insertAutorizacion = async (uid: string | null) =>
+        c.query(
+          `INSERT INTO qa_center.project_autorizaciones
+             (project_id, usuario_id, declaraciones, autorizado_hasta)
+           VALUES ($1, $2, $3::jsonb, $4)`,
+          [input.project_id, uid, JSON.stringify(input.declaraciones), input.autorizado_hasta]
+        );
+      try {
+        await insertAutorizacion(input.usuario_id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/project_autorizaciones_usuario_id_fkey/i.test(msg)) {
+          await insertAutorizacion(null);
+        } else {
+          throw err;
+        }
+      }
       const r = await c.query(
         `UPDATE qa_center.projects
             SET estado_entrega = 'en_qa',

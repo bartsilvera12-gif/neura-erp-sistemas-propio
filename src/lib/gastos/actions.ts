@@ -45,6 +45,12 @@ export type Gasto = {
   solicitado_por?: string | null;
   cliente_id?: string | null;
   cliente_nombre?: string | null;
+  /** Datos para transferir (cuando el método de pago es Transferencia). */
+  transf_banco?: string | null;
+  transf_cuenta?: string | null;
+  transf_titular?: string | null;
+  transf_documento?: string | null;
+  transf_alias?: string | null;
   /** Visto bueno del encargado: con esto el gasto espera a Directorio. */
   preaprobado_at?: string | null;
   preaprobado_por?: string | null;
@@ -98,6 +104,11 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     solicitado_por: (r.solicitado_por as string | null) ?? null,
     cliente_id: (r.cliente_id as string | null) ?? null,
     cliente_nombre: (r.cliente_nombre as string | null) ?? null,
+    transf_banco: (r.transf_banco as string | null) ?? null,
+    transf_cuenta: (r.transf_cuenta as string | null) ?? null,
+    transf_titular: (r.transf_titular as string | null) ?? null,
+    transf_documento: (r.transf_documento as string | null) ?? null,
+    transf_alias: (r.transf_alias as string | null) ?? null,
     preaprobado_at: (r.preaprobado_at as string | null) ?? null,
     preaprobado_por: (r.preaprobado_por as string | null) ?? null,
     aprobado_por: (r.aprobado_por as string | null) ?? null,

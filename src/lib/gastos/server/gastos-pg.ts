@@ -141,6 +141,11 @@ export interface GastoRow {
   solicitado_por: string | null;
   cliente_id: string | null;
   cliente_nombre: string | null;
+  transf_banco: string | null;
+  transf_cuenta: string | null;
+  transf_titular: string | null;
+  transf_documento: string | null;
+  transf_alias: string | null;
   preaprobado_at: string | null;
   preaprobado_by: string | null;
   preaprobado_por: string | null;
@@ -170,6 +175,7 @@ const HEADER_COLS = `
   g.created_at, g.updated_at,
   p.nombre AS proveedor_nombre, p.ruc AS proveedor_ruc,
   g.preaprobado_at, g.preaprobado_by, g.preaprobado_por,
+  g.transf_banco, g.transf_cuenta, g.transf_titular, g.transf_documento, g.transf_alias,
   g.cliente_id, CASE WHEN cl.id IS NULL THEN NULL ELSE ${clienteDisplayNameSql("cl")} END AS cliente_nombre
 `;
 
@@ -611,6 +617,20 @@ export interface SolicitudGastoInput {
   dia_vencimiento: number | null; // día del mes (1-31): obligatorio si recurrencia = mensual
   hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
   cliente_id: string | null; // opcional: cliente al que se asocia el gasto
+  // Datos para transferir (opcionales; solo se guardan si el método es Transferencia).
+  transf_banco: string | null;
+  transf_cuenta: string | null;
+  transf_titular: string | null;
+  transf_documento: string | null; // RUC o CI del titular
+  transf_alias: string | null;
+}
+
+/** Texto corto opcional (datos de transferencia): recortado a 120 caracteres. */
+function corto(v: unknown): string | null { const t = txt(v); return t ? t.slice(0, 120) : null; }
+/** Datos de transferencia en orden de columnas; vacíos si el método no es Transferencia. */
+function datosTransf(h: SolicitudGastoInput): (string | null)[] {
+  if (h.metodo_pago !== "Transferencia") return [null, null, null, null, null];
+  return [h.transf_banco, h.transf_cuenta, h.transf_titular, h.transf_documento, h.transf_alias];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -632,6 +652,11 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     dia_vencimiento: (() => { const d = Math.trunc(Number(b.dia_vencimiento)); return d >= 1 && d <= 31 ? d : null; })(),
     hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
     cliente_id: (() => { const c = txt(b.cliente_id); return c && UUID_RE.test(c) ? c : null; })(),
+    transf_banco: corto(b.transf_banco),
+    transf_cuenta: corto(b.transf_cuenta),
+    transf_titular: corto(b.transf_titular),
+    transf_documento: corto(b.transf_documento),
+    transf_alias: corto(b.transf_alias),
   };
 }
 
@@ -691,17 +716,20 @@ export async function crearSolicitudGasto(
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
-        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento, cliente_id)
+        fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento, cliente_id,
+        transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
              CASE WHEN $18::int IS NULL THEN $12::date ELSE ${sqlProximoVencimiento("$18")} END,
              $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int,
-             (SELECT c.id FROM ${tC} c WHERE c.id = $19::uuid AND c.empresa_id = $1::uuid))
+             (SELECT c.id FROM ${tC} c WHERE c.id = $19::uuid AND c.empresa_id = $1::uuid),
+             $20, $21, $22, $23, $24)
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
       h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null, h.cliente_id,
+      ...datosTransf(h),
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -733,12 +761,14 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
          fecha_vencimiento = CASE WHEN $16::int IS NULL THEN $13::date ELSE ${sqlProximoVencimiento("$16")} END,
          subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
          hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL,
-         cliente_id = (SELECT c.id FROM ${tC} c WHERE c.id = $17::uuid AND c.empresa_id = $2::uuid)
+         cliente_id = (SELECT c.id FROM ${tC} c WHERE c.id = $17::uuid AND c.empresa_id = $2::uuid),
+         transf_banco=$18, transf_cuenta=$19, transf_titular=$20, transf_documento=$21, transf_alias=$22
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
         h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null, h.cliente_id,
+        ...datosTransf(h),
       ]
     );
     await client.query("COMMIT");

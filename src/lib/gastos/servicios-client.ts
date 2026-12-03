@@ -108,6 +108,12 @@ export interface SolicitudGastoForm {
   /** Cliente asociado (opcional): el gasto queda en el historial de ese cliente. */
   cliente_id: string | null;
   cliente_nombre: string | null;
+  /** Datos para transferir (opcionales; solo con método Transferencia). */
+  transf_banco: string | null;
+  transf_cuenta: string | null;
+  transf_titular: string | null;
+  transf_documento: string | null;
+  transf_alias: string | null;
 }
 
 /** Crea una solicitud de gasto simple (borrador) y avisa a Guillermo. */

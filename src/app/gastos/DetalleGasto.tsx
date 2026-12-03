@@ -114,6 +114,19 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
             {g.numero ? <Dato l="Número" v={g.numero} /> : null}
           </dl>
 
+          {g.metodo_pago === "Transferencia" && (g.transf_banco || g.transf_cuenta || g.transf_titular || g.transf_documento || g.transf_alias) ? (
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Datos para la transferencia</p>
+              <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
+                {g.transf_banco ? <Dato l="Banco" v={g.transf_banco} /> : null}
+                {g.transf_cuenta ? <Dato l="N.º de cuenta" v={g.transf_cuenta} /> : null}
+                {g.transf_titular ? <Dato l="Titular" v={g.transf_titular} /> : null}
+                {g.transf_documento ? <Dato l="RUC o CI" v={g.transf_documento} /> : null}
+                {g.transf_alias ? <Dato l="Alias" v={g.transf_alias} /> : null}
+              </dl>
+            </div>
+          ) : null}
+
           <div className="space-y-1.5 rounded-2xl border border-[#4FAEB2]/25 bg-gradient-to-br from-[#4FAEB2]/[0.07] to-transparent p-4 text-sm">
             {esUSD && g.monto_origen != null ? (
               <>

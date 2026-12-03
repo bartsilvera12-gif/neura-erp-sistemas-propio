@@ -51,7 +51,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
 
     if (!res.ok) {
-      return NextResponse.json(errorResponse(res.error ?? "fallo de vinculación"), { status: 500 });
+      // Loggear a stdout para que se vea en Coolify.
+      console.error("[auto-vincular] sync fallo", { proyectoId, empresaId: auth.empresaId, error: res.error });
+      // Devolver 200 con vinculado:false + reason detallado — así el frontend
+      // del kanban abre el modal legacy (como antes del fix) en vez de un 500
+      // que bloquea toda la UI.
+      return NextResponse.json(
+        successResponse({ vinculado: false, reason: `sync_error: ${res.error}` })
+      );
     }
 
     if (res.vinculado) {
@@ -96,6 +103,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Error";
-    return NextResponse.json(errorResponse(msg), { status: 500 });
+    console.error("[auto-vincular] excepcion", { proyectoId, error: msg, stack: err instanceof Error ? err.stack : null });
+    // 200 con reason para que el frontend no quede roto por un 500 opaco —
+    // el modal legacy se mostrará igual que antes del fix.
+    return NextResponse.json(
+      successResponse({ vinculado: false, reason: `excepcion: ${msg}` })
+    );
   }
 }

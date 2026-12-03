@@ -1152,21 +1152,28 @@ export default function ProyectosKanbanClient({ dataSchema }: { dataSchema: stri
       return false;
     }
 
-    // Mover a QA exige que el proyecto tenga datos cargados en "Preparación
-    // QA Center" (URL + repo + credenciales + tipo). Si falta cualquiera,
-    // se bloquea con un modal que lleva a la pestaña QA del proyecto.
+    // Mover a QA exige que el proyecto esté vinculado en QA Center. Si NO
+    // lo está, intentamos auto-vincular desde la primera credencial COMPLETA
+    // del proyecto (POST /api/proyectos/:id/qa/auto-vincular). Así todo
+    // proyecto que ya tenga los 4 campos cargados en la pestaña Credenciales
+    // (url + usuario + password + repositorio) pasa a QA sin re-escribir.
+    // Si falta algo, recién ahí se abre el modal que lleva a la pestaña QA.
     if (destino?.codigo === "qa") {
+      const abrirBloqueo = () =>
+        setBloqueoQa({ proyectoId, proyectoNombre: currentProject.titulo ?? currentProject.cliente_nombre ?? "este proyecto" });
       try {
         const chk = await fetchWithSupabaseSession(`/api/qa/projects/from-crm?source_project_id=${proyectoId}`, { cache: "no-store" });
         const chkJ = (await chk.json().catch(() => ({}))) as { data?: unknown; error?: string };
-        if (!chk.ok || !chkJ.data) {
-          setBloqueoQa({ proyectoId, proyectoNombre: currentProject.titulo ?? currentProject.cliente_nombre ?? "este proyecto" });
-          return false;
+        if (!chk.ok) { abrirBloqueo(); return false; }
+        if (!chkJ.data) {
+          // Fallback: auto-vincular desde credenciales existentes.
+          const auto = await fetchWithSupabaseSession(`/api/proyectos/${proyectoId}/qa/auto-vincular`, { method: "POST" });
+          const autoJ = (await auto.json().catch(() => ({}))) as
+            { data?: { vinculado?: boolean; reason?: string } };
+          if (!auto.ok || !autoJ.data?.vinculado) { abrirBloqueo(); return false; }
+          // Vinculado con éxito; seguimos con el drop normal.
         }
-      } catch {
-        setBloqueoQa({ proyectoId, proyectoNombre: currentProject.titulo ?? currentProject.cliente_nombre ?? "este proyecto" });
-        return false;
-      }
+      } catch { abrirBloqueo(); return false; }
     }
 
     setErr(null);

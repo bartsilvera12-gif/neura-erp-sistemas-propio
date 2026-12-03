@@ -52,28 +52,33 @@ export async function syncQaDesdePrimeraCredencial(
   try {
     const { sb, empresaId, proyectoId, usuarioId } = input;
 
-    // 1) Primera credencial del proyecto.
+    // 1) Candidatas: TODAS las credenciales del proyecto ordenadas.
+    //    Elegimos la PRIMERA que tenga los 4 campos no vacíos. Antes se
+    //    tomaba estrictamente la primera por sort_order y bloqueaba cuando
+    //    quedaba arriba un grupo incompleto (ej. "Dominio temporal" sin
+    //    usuario/password) aunque el grupo "ERP" más abajo tuviera todo.
     const { data: credRows, error: credErr } = await sb
       .from("proyecto_credenciales")
       .select("id, url, usuario, password, repositorio")
       .eq("empresa_id", empresaId)
       .eq("proyecto_id", proyectoId)
       .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true })
-      .limit(1);
+      .order("created_at", { ascending: true });
     if (credErr) return { ok: false, error: `credenciales: ${credErr.message}` };
-    const primera = (credRows ?? [])[0] as
-      | { id: string; url: string | null; usuario: string | null; password: string | null; repositorio: string | null }
-      | undefined;
-    if (!primera) return { ok: true, vinculado: false, reason: "sin_credenciales" };
+    const todas = (credRows ?? []) as Array<{
+      id: string; url: string | null; usuario: string | null; password: string | null; repositorio: string | null;
+    }>;
+    if (todas.length === 0) return { ok: true, vinculado: false, reason: "sin_credenciales" };
 
-    const url = (primera.url ?? "").trim();
-    const usuario = (primera.usuario ?? "").trim();
-    const password = primera.password ?? "";
-    const repositorio = (primera.repositorio ?? "").trim();
-    if (!url || !usuario || !password || !repositorio) {
-      return { ok: true, vinculado: false, reason: "datos_incompletos" };
-    }
+    const completa = todas.find((c) =>
+      (c.url ?? "").trim() && (c.usuario ?? "").trim() && (c.password ?? "") && (c.repositorio ?? "").trim()
+    );
+    if (!completa) return { ok: true, vinculado: false, reason: "datos_incompletos" };
+
+    const url = (completa.url ?? "").trim();
+    const usuario = (completa.usuario ?? "").trim();
+    const password = completa.password ?? "";
+    const repositorio = (completa.repositorio ?? "").trim();
 
     // 2) Proyecto CRM: título + tipo (para name y tipo_proyecto).
     const { data: pr, error: prErr } = await sb

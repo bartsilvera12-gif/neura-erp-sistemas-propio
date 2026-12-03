@@ -77,6 +77,21 @@ export async function syncCrmObservacionDesdeRun(
         return { ok: true, created: false, reason: "sin_fallas" };
       }
 
+      // Idempotencia: si ya hay una observación para este run_id, no insertar
+      // de nuevo. El link al PDF del reporte contiene `/api/qa/runs/<runId>/
+      // report`, así que ese substring en `url_referencia` es la prueba de
+      // que el sync ya corrió antes. Evita duplicados cuando el finish llega
+      // 2 veces (reintento del runner, o poller + runner reportando ambos).
+      const ya = await c.query(
+        `SELECT id FROM neura.proyecto_qa_observaciones
+          WHERE url_referencia LIKE $1
+          LIMIT 1`,
+        [`%/api/qa/runs/${input.runId}/report%`]
+      );
+      if (ya.rows[0]) {
+        return { ok: true, created: false, reason: "ya_sincronizado" };
+      }
+
       // 2) Proyecto del CRM -> empresa_id.
       const pr = await c.query(
         `SELECT id, empresa_id, titulo FROM neura.proyectos WHERE id = $1 LIMIT 1`,

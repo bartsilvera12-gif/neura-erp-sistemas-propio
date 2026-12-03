@@ -216,8 +216,8 @@ export default function ReporteGastosPage() {
                 return (
                   <tr key={g.id} onClick={() => setViendo(g)} title="Ver detalle del gasto" className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                     <td className="px-5 py-3">
-                      <p className="font-semibold text-slate-800">{g.categoria || "—"}</p>
-                      <p className="mt-0.5 max-w-[26rem] truncate text-xs text-slate-500">{g.descripcion || "Sin descripción"}</p>
+                      <p className="max-w-[26rem] truncate font-semibold text-slate-800">{g.descripcion || g.categoria || "—"}</p>
+                      <p className="mt-0.5 max-w-[26rem] truncate text-xs text-slate-500">{g.descripcion ? g.categoria || "Sin tipo" : "Sin descripción"}</p>
                       {g.cliente_nombre ? <p className="mt-0.5 max-w-[26rem] truncate text-[11px] font-medium text-[#3F8E91]">Cliente: {g.cliente_nombre}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">

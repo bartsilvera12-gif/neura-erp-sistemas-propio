@@ -29,11 +29,13 @@ export async function POST(
     repo,
   });
 
-  // Side-effect: si el run quedó marcado como finished en esta llamada y el
-  // proyecto QA tiene vinculación con un proyecto del CRM, sincronizar una
-  // observación con el PDF del reporte. Fail-safe: cualquier error se loguea
-  // pero NO revierte el finish del run.
-  if (result.ok && result.body.outcome === "finished") {
+  // Side-effect: cuando el run queda cerrado (tanto por este finish como
+  // por uno previo que el poller cerró por timeout), sincronizar una
+  // observación con el PDF del reporte al CRM si el proyecto QA está
+  // vinculado. La fn es idempotente (chequea por run_id) así que correrla
+  // 2+ veces no duplica. Fail-safe: cualquier error se loguea pero NO
+  // revierte el finish del run.
+  if (result.ok && (result.body.outcome === "finished" || result.body.outcome === "already_finished")) {
     try {
       const sync = await syncCrmObservacionDesdeRun({ runId: id });
       if (!sync.ok) {
@@ -42,6 +44,8 @@ export async function POST(
         console.log(
           `[qa finish] sync_crm_observacion ok: obs=${sync.observacionId} proyecto=${sync.proyectoId} empresa=${sync.empresaId}`
         );
+      } else {
+        console.log(`[qa finish] sync_crm_observacion skip: ${sync.reason}`);
       }
     } catch (err) {
       console.error("[qa finish] sync_crm_observacion excepción:", err);

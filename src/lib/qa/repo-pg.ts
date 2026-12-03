@@ -610,6 +610,9 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
       // Mismo patrón que upsertCredencial: si el usuario del CRM no existe
       // en qa_center.users, la FK project_autorizaciones_usuario_id_fkey
       // explota. Degradamos a NULL (usuario_id es sólo auditoría).
+      // Como estamos dentro de una transacción, usamos SAVEPOINT: un error
+      // sin savepoint aborta toda la transacción ("current transaction is
+      // aborted") y bloquea el reintento.
       const insertAutorizacion = async (uid: string | null) =>
         c.query(
           `INSERT INTO qa_center.project_autorizaciones
@@ -617,12 +620,16 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
            VALUES ($1, $2, $3::jsonb, $4)`,
           [input.project_id, uid, JSON.stringify(input.declaraciones), input.autorizado_hasta]
         );
+      await c.query("SAVEPOINT sp_autoriz");
       try {
         await insertAutorizacion(input.usuario_id);
+        await c.query("RELEASE SAVEPOINT sp_autoriz");
       } catch (err) {
+        await c.query("ROLLBACK TO SAVEPOINT sp_autoriz");
         const msg = err instanceof Error ? err.message : String(err);
         if (/project_autorizaciones_usuario_id_fkey/i.test(msg)) {
           await insertAutorizacion(null);
+          await c.query("RELEASE SAVEPOINT sp_autoriz");
         } else {
           throw err;
         }
@@ -636,11 +643,20 @@ export class PostgresQaRunsRepo implements QaRunsRepo {
           RETURNING ${PROJECT_COLS}`,
         [input.project_id, input.autorizado_hasta]
       );
-      await c.query(
-        `INSERT INTO qa_center.audit_log (actor, action, entity_type, entity_id, payload)
-         VALUES ($1, 'project_autorizar', 'project', $2, $3::jsonb)`,
-        [input.usuario_id ?? "system", input.project_id, JSON.stringify({ autorizado_hasta: input.autorizado_hasta })]
-      );
+      // Audit también envuelto en SAVEPOINT por si audit_log.actor tuviera FK:
+      // no queremos abortar toda la autorización por un log.
+      await c.query("SAVEPOINT sp_audit");
+      try {
+        await c.query(
+          `INSERT INTO qa_center.audit_log (actor, action, entity_type, entity_id, payload)
+           VALUES ($1, 'project_autorizar', 'project', $2, $3::jsonb)`,
+          [input.usuario_id ?? "system", input.project_id, JSON.stringify({ autorizado_hasta: input.autorizado_hasta })]
+        );
+        await c.query("RELEASE SAVEPOINT sp_audit");
+      } catch (errAudit) {
+        await c.query("ROLLBACK TO SAVEPOINT sp_audit");
+        console.warn("[autorizarProyecto] audit_log skip:", errAudit instanceof Error ? errAudit.message : String(errAudit));
+      }
       return r.rows[0] ? asProject(r.rows[0]) : null;
     }, /* tx = */ true);
   }

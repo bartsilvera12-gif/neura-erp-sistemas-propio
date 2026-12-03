@@ -22,7 +22,7 @@ import { NextResponse } from "next/server";
 import { requireProyectosApiAccess } from "@/lib/proyectos/proyectos-auth";
 import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-client";
 import { syncQaDesdePrimeraCredencial } from "@/lib/qa/sync-desde-credenciales";
-import { handleInteractuarAgente } from "@/lib/qa/handle-analizar-erp";
+import { handleAnalizarErp } from "@/lib/qa/handle-analizar-erp";
 import { buildQaRepo } from "@/lib/qa/route-helpers";
 import { errorResponse, successResponse } from "@/lib/api/response";
 
@@ -72,7 +72,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         try {
           const repo = buildQaRepo();
           if (repo) {
-            const r = await handleInteractuarAgente({
+            // Usamos handleAnalizarErp (suite `ai-discovery-<slug>`) para que
+            // el runner ejecute la bateria completa: clone del repo, descubrir
+            // estructura, generar plan de pruebas con Claude, correr todas las
+            // assertions. Antes usabamos handleInteractuarAgente (`ai-direct`)
+            // que solo hace 2 chequeos de solo-lectura — insuficiente para
+            // auto-ejecucion al vincular.
+            const r = await handleAnalizarErp({
               projectId: res.qaProjectId,
               userId: auth.usuarioCatalogId,
               clientRequestId: `auto-first-run-${res.qaProjectId}`,

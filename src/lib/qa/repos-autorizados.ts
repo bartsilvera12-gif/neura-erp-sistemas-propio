@@ -78,8 +78,14 @@ export const REPOS_AUTORIZADOS: ReadonlyArray<RepoAutorizado> = [
 export function normalizarRepoUrl(input: string): string | null {
   const s = (input ?? "").trim();
   if (!s) return null;
+  // Formato corto "owner/repo" (como lo guarda el CRM en proyecto_credenciales):
+  // promoverlo a URL completa antes de validar. Admite owner/name sin barra
+  // inicial y sin ".git" al final.
+  const corto = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})?)\/([A-Za-z0-9._-]{1,100})$/;
+  const m = s.match(corto);
+  const candidato = m ? `https://github.com/${m[1]}/${m[2].replace(/\.git$/i, "")}` : s;
   let u: URL;
-  try { u = new URL(s); } catch { return null; }
+  try { u = new URL(candidato); } catch { return null; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
   const host = u.hostname.toLowerCase();
   if (host !== "github.com" && host !== "www.github.com") return null;

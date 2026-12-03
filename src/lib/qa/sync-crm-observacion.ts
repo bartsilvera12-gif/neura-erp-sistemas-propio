@@ -15,6 +15,7 @@
  */
 
 import { withQaClient } from "./pg-pool";
+import { createServiceRoleClient } from "@/lib/supabase/service-admin";
 
 export type SyncCrmObservacionInput = {
   runId: string;
@@ -51,8 +52,8 @@ export async function syncCrmObservacionDesdeRun(
   | { ok: false; error: string }
 > {
   try {
-    return await withQaClient(async (c) => {
-      // 1) Run + proyecto QA (con source_project_id).
+    // 1) Run + proyecto QA viven en qa_center.* → pool directo del QA Center.
+    const row = await withQaClient(async (c) => {
       const q = await c.query(
         `SELECT r.id, r.project_id, r.status, r.totals, r.summary,
                 p.name AS project_name, p.source_project_id
@@ -62,151 +63,175 @@ export async function syncCrmObservacionDesdeRun(
           LIMIT 1`,
         [input.runId]
       );
-      const row = q.rows[0];
-      if (!row) return { ok: true, created: false, reason: "run_no_encontrado" };
-
-      const sourceProjectId = row.source_project_id as string | null;
-      if (!sourceProjectId) {
-        return { ok: true, created: false, reason: "sin_vinculacion_crm" };
-      }
-
-      const status = String(row.status ?? "");
-      const totals = (row.totals ?? {}) as { failed?: number; passed?: number; skipped?: number };
-      const failed = Number(totals.failed ?? 0);
-      if (status !== "failed" && failed === 0) {
-        return { ok: true, created: false, reason: "sin_fallas" };
-      }
-
-      // Idempotencia: si ya hay una observación para este run_id, no insertar
-      // de nuevo. El link al PDF del reporte contiene `/api/qa/runs/<runId>/
-      // report`, así que ese substring en `url_referencia` es la prueba de
-      // que el sync ya corrió antes. Evita duplicados cuando el finish llega
-      // 2 veces (reintento del runner, o poller + runner reportando ambos).
-      const ya = await c.query(
-        `SELECT id FROM neura.proyecto_qa_observaciones
-          WHERE url_referencia LIKE $1
-          LIMIT 1`,
-        [`%/api/qa/runs/${input.runId}/report%`]
-      );
-      if (ya.rows[0]) {
-        return { ok: true, created: false, reason: "ya_sincronizado" };
-      }
-
-      // 2) Proyecto del CRM -> empresa_id.
-      const pr = await c.query(
-        `SELECT id, empresa_id, titulo FROM neura.proyectos WHERE id = $1 LIMIT 1`,
-        [sourceProjectId]
-      );
-      const proyecto = pr.rows[0];
-      if (!proyecto) {
-        return { ok: true, created: false, reason: "proyecto_crm_no_existe" };
-      }
-      const empresaId = String(proyecto.empresa_id);
-
-      // 3) Sección "QA automático" (crear si no existe).
-      const seccionNombre = "QA automático";
-      let seccionId: string | null = null;
-      const sx = await c.query(
-        `SELECT id FROM neura.proyecto_qa_secciones
-          WHERE empresa_id = $1 AND proyecto_id = $2
-            AND lower(trim(nombre)) = lower(trim($3))
-          LIMIT 1`,
-        [empresaId, sourceProjectId, seccionNombre]
-      );
-      if (sx.rows[0]) {
-        seccionId = String(sx.rows[0].id);
-      } else {
-        const ins = await c.query(
-          `INSERT INTO neura.proyecto_qa_secciones
-             (empresa_id, proyecto_id, nombre, sort_order)
-           VALUES ($1, $2, $3,
-             COALESCE((SELECT MAX(sort_order) + 1 FROM neura.proyecto_qa_secciones
-                        WHERE empresa_id = $1 AND proyecto_id = $2), 0))
-           ON CONFLICT DO NOTHING
-           RETURNING id`,
-          [empresaId, sourceProjectId, seccionNombre]
-        );
-        if (ins.rows[0]) {
-          seccionId = String(ins.rows[0].id);
-        } else {
-          // Raza con otro proceso: re-leer.
-          const sx2 = await c.query(
-            `SELECT id FROM neura.proyecto_qa_secciones
-              WHERE empresa_id = $1 AND proyecto_id = $2
-                AND lower(trim(nombre)) = lower(trim($3))
-              LIMIT 1`,
-            [empresaId, sourceProjectId, seccionNombre]
-          );
-          seccionId = sx2.rows[0] ? String(sx2.rows[0].id) : null;
-        }
-      }
-
-      // 4) Datos de la observación.
-      const severidad = severidadPorFallas(failed);
-      const origin = appOrigin();
-      const pdfUrl = origin
-        ? `${origin}/api/qa/runs/${input.runId}/report`
-        : `/api/qa/runs/${input.runId}/report`;
-      const runCorto = input.runId.slice(0, 8);
-      const titulo = `QA automático · run ${runCorto} — ${failed} falla${failed === 1 ? "" : "s"}`;
-      const resumen = typeof row.summary === "string" && row.summary.trim().length > 0
-        ? row.summary.trim()
-        : `Run ${runCorto} terminó con estado "${status}" (fallas: ${failed}, pasados: ${Number(totals.passed ?? 0)}, omitidos: ${Number(totals.skipped ?? 0)}).`;
-      const descripcion = `${resumen}\n\nReporte PDF: ${pdfUrl}`;
-
-      // 5) INSERT con numero = MAX+1 (hasta 3 intentos ante colisión UNIQUE).
-      let observacionId: string | null = null;
-      let ultimoError: string | null = null;
-      for (let intento = 0; intento < 3 && !observacionId; intento += 1) {
-        const nx = await c.query(
-          `SELECT COALESCE(MAX(numero), 0) + 1 AS siguiente
-             FROM neura.proyecto_qa_observaciones
-            WHERE empresa_id = $1 AND proyecto_id = $2`,
-          [empresaId, sourceProjectId]
-        );
-        const numero = Number(nx.rows[0]?.siguiente ?? 1);
-
-        try {
-          const ins = await c.query(
-            `INSERT INTO neura.proyecto_qa_observaciones
-               (empresa_id, proyecto_id, seccion_id, numero,
-                titulo, descripcion, severidad, origen, url_referencia,
-                created_by)
-             VALUES ($1, $2, $3, $4,
-                     $5, $6, $7, 'interno', $8,
-                     NULL)
-             RETURNING id`,
-            [
-              empresaId,
-              sourceProjectId,
-              seccionId,
-              numero,
-              titulo,
-              descripcion,
-              severidad,
-              pdfUrl,
-            ]
-          );
-          if (ins.rows[0]) observacionId = String(ins.rows[0].id);
-        } catch (err) {
-          ultimoError = err instanceof Error ? err.message : String(err);
-          // Si es colisión de UNIQUE (numero), reintentar.
-          if (!/duplicate|unique/i.test(ultimoError)) throw err;
-        }
-      }
-
-      if (!observacionId) {
-        return { ok: false, error: `no_se_pudo_insertar_observacion: ${ultimoError ?? "desconocido"}` };
-      }
-
-      return {
-        ok: true,
-        created: true,
-        observacionId,
-        proyectoId: sourceProjectId,
-        empresaId,
-      };
+      return q.rows[0] ?? null;
     });
+    if (!row) return { ok: true, created: false, reason: "run_no_encontrado" };
+
+    const sourceProjectId = row.source_project_id as string | null;
+    if (!sourceProjectId) {
+      return { ok: true, created: false, reason: "sin_vinculacion_crm" };
+    }
+
+    const status = String(row.status ?? "");
+    const totals = (row.totals ?? {}) as { failed?: number; passed?: number; skipped?: number };
+    const failed = Number(totals.failed ?? 0);
+    if (status !== "failed" && failed === 0) {
+      return { ok: true, created: false, reason: "sin_fallas" };
+    }
+
+    // Las queries contra schema neura NO pueden ir por withQaClient (ese rol
+    // de Postgres sólo tiene permisos sobre qa_center). Usamos el service
+    // role de Supabase, que tiene RLS/permissions globales.
+    const sb = createServiceRoleClient();
+
+    // Idempotencia: si ya hay observación con el runId en url_referencia, skip.
+    const { data: existente } = await sb
+      .schema("neura" as never)
+      .from("proyecto_qa_observaciones")
+      .select("id")
+      .like("url_referencia", `%/api/qa/runs/${input.runId}/report%`)
+      .limit(1)
+      .maybeSingle();
+    if (existente) {
+      return { ok: true, created: false, reason: "ya_sincronizado" };
+    }
+
+    // 2) Proyecto CRM → empresa_id.
+    const { data: proyecto, error: prErr } = await sb
+      .schema("neura" as never)
+      .from("proyectos")
+      .select("id, empresa_id, titulo")
+      .eq("id", sourceProjectId)
+      .maybeSingle();
+    if (prErr) return { ok: false, error: `proyectos: ${prErr.message}` };
+    if (!proyecto) {
+      return { ok: true, created: false, reason: "proyecto_crm_no_existe" };
+    }
+    const empresaId = String((proyecto as { empresa_id: string }).empresa_id);
+
+    // 3) Sección "QA automático" (crear si no existe).
+    const seccionNombre = "QA automático";
+    let seccionId: string | null = null;
+    const { data: seccionExistente } = await sb
+      .schema("neura" as never)
+      .from("proyecto_qa_secciones")
+      .select("id")
+      .eq("empresa_id", empresaId)
+      .eq("proyecto_id", sourceProjectId)
+      .ilike("nombre", seccionNombre)
+      .limit(1)
+      .maybeSingle();
+    if (seccionExistente) {
+      seccionId = String((seccionExistente as { id: string }).id);
+    } else {
+      // sort_order = max + 1
+      const { data: topSeccion } = await sb
+        .schema("neura" as never)
+        .from("proyecto_qa_secciones")
+        .select("sort_order")
+        .eq("empresa_id", empresaId)
+        .eq("proyecto_id", sourceProjectId)
+        .order("sort_order", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const nextSort = topSeccion ? Number((topSeccion as { sort_order: number }).sort_order) + 1 : 0;
+      const { data: insSec, error: insSecErr } = await sb
+        .schema("neura" as never)
+        .from("proyecto_qa_secciones")
+        .insert({
+          empresa_id: empresaId,
+          proyecto_id: sourceProjectId,
+          nombre: seccionNombre,
+          sort_order: nextSort,
+        })
+        .select("id")
+        .maybeSingle();
+      if (insSecErr && !/duplicate|unique/i.test(insSecErr.message)) {
+        return { ok: false, error: `seccion_insert: ${insSecErr.message}` };
+      }
+      if (insSec) {
+        seccionId = String((insSec as { id: string }).id);
+      } else {
+        // Re-leer en caso de carrera.
+        const { data: sx2 } = await sb
+          .schema("neura" as never)
+          .from("proyecto_qa_secciones")
+          .select("id")
+          .eq("empresa_id", empresaId)
+          .eq("proyecto_id", sourceProjectId)
+          .ilike("nombre", seccionNombre)
+          .maybeSingle();
+        seccionId = sx2 ? String((sx2 as { id: string }).id) : null;
+      }
+    }
+
+    // 4) Datos de la observación.
+    const severidad = severidadPorFallas(failed);
+    const origin = appOrigin();
+    const pdfUrl = origin
+      ? `${origin}/api/qa/runs/${input.runId}/report`
+      : `/api/qa/runs/${input.runId}/report`;
+    const runCorto = input.runId.slice(0, 8);
+    const titulo = `QA automático · run ${runCorto} — ${failed} falla${failed === 1 ? "" : "s"}`;
+    const resumen = typeof row.summary === "string" && row.summary.trim().length > 0
+      ? row.summary.trim()
+      : `Run ${runCorto} terminó con estado "${status}" (fallas: ${failed}, pasados: ${Number(totals.passed ?? 0)}, omitidos: ${Number(totals.skipped ?? 0)}).`;
+    const descripcion = `${resumen}\n\nReporte PDF: ${pdfUrl}`;
+
+    // 5) INSERT con numero = MAX+1 (hasta 3 intentos ante colisión UNIQUE).
+    let observacionId: string | null = null;
+    let ultimoError: string | null = null;
+    for (let intento = 0; intento < 3 && !observacionId; intento += 1) {
+      const { data: topObs } = await sb
+        .schema("neura" as never)
+        .from("proyecto_qa_observaciones")
+        .select("numero")
+        .eq("empresa_id", empresaId)
+        .eq("proyecto_id", sourceProjectId)
+        .order("numero", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const numero = topObs ? Number((topObs as { numero: number }).numero) + 1 : 1;
+
+      const { data: insObs, error: insObsErr } = await sb
+        .schema("neura" as never)
+        .from("proyecto_qa_observaciones")
+        .insert({
+          empresa_id: empresaId,
+          proyecto_id: sourceProjectId,
+          seccion_id: seccionId,
+          numero,
+          titulo,
+          descripcion,
+          severidad,
+          origen: "interno",
+          url_referencia: pdfUrl,
+          created_by: null,
+        })
+        .select("id")
+        .maybeSingle();
+      if (insObsErr) {
+        ultimoError = insObsErr.message;
+        if (!/duplicate|unique/i.test(ultimoError)) {
+          return { ok: false, error: `observacion_insert: ${ultimoError}` };
+        }
+        // Colisión de UNIQUE(numero) → reintentar con MAX+1 recalculado.
+        continue;
+      }
+      if (insObs) observacionId = String((insObs as { id: string }).id);
+    }
+
+    if (!observacionId) {
+      return { ok: false, error: `no_se_pudo_insertar_observacion: ${ultimoError ?? "desconocido"}` };
+    }
+
+    return {
+      ok: true,
+      created: true,
+      observacionId,
+      proyectoId: sourceProjectId,
+      empresaId,
+    };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

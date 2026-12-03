@@ -94,7 +94,8 @@ async function _resolve(
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
   }
   try {
-    const { data, error } = await svc
+    const { data, error } = await (svc as any)
+      .schema("neura")
       .from("soporte_identidades_servicio")
       .select("usuario_id, agent_kind, empresa_id, activa")
       .eq("usuario_id", usuario_id)

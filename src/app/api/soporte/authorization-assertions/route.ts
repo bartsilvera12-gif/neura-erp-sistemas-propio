@@ -84,6 +84,10 @@ export async function POST(request: Request) {
     id: assertion.id,
     empresa_id: assertion.empresa_id,
     ticket_id: assertion.ticket_id,
+    // Fase 6 / 7mo hallazgo del lab: el `usuario_autorizante_id` DEBE viajar
+    // en la respuesta porque forma parte del payload canónico firmado.
+    // Sin él, consume() no puede re-computar la firma y responde bad_signature.
+    usuario_autorizante_id: assertion.usuario_autorizante_id,
     action: assertion.action,
     scope: assertion.scope,
     issued_at: assertion.issued_at,

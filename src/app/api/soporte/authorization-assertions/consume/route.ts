@@ -12,6 +12,7 @@
  *
  * `consumed_by` se autoriza contra `auth.usuarioId` (agente verificado).
  */
+import { NextResponse } from "next/server";
 import { requireSoporteApiAgente } from "@/lib/soporte/soporte-auth";
 import { falla, ok, sinPermiso } from "@/lib/soporte/servidor";
 import { createServiceRoleClient } from "@/lib/supabase/service-admin";
@@ -80,7 +81,14 @@ export async function POST(request: Request) {
         accion: "assertion_consumo_duplicado",
         detalle: { assertion_id: a.id, scope_req },
       });
-      return ok({ outcome: "already_consumed" }, 409);
+      // Fase 6 / 8vo hallazgo del lab: el helper `ok()` IGNORA status custom.
+      // Un `return ok(..., 409)` sale como 200. Para devolver el 409 real
+      // (requerido por el contrato idempotencia), construimos la respuesta
+      // directo con NextResponse.
+      return NextResponse.json(
+        { success: true, data: { outcome: "already_consumed" } },
+        { status: 409 },
+      );
     }
     return falla(`consume falló: ${msg}`);
   }

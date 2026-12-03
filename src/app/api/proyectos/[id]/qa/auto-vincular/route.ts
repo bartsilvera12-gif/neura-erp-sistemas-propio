@@ -22,6 +22,8 @@ import { NextResponse } from "next/server";
 import { requireProyectosApiAccess } from "@/lib/proyectos/proyectos-auth";
 import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-client";
 import { syncQaDesdePrimeraCredencial } from "@/lib/qa/sync-desde-credenciales";
+import { handleInteractuarAgente } from "@/lib/qa/handle-analizar-erp";
+import { buildQaRepo } from "@/lib/qa/route-helpers";
 import { errorResponse, successResponse } from "@/lib/api/response";
 
 export const runtime = "nodejs";
@@ -53,8 +55,39 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     if (res.vinculado) {
+      // Auto-ejecutar SOLO en primera vinculación (created === true).
+      // Dedupe server-side garantizado por clientRequestId estable basado
+      // en qa_project_id: aunque este endpoint se llame varias veces por
+      // alguna razón (reintentos de red, 2 pestañas), createRunAndJob
+      // deduplica por clientRequestId y devuelve el mismo run.
+      let autoRun: { run_id?: string; suite_id?: string; error?: string } = {};
+      if (res.created) {
+        try {
+          const repo = buildQaRepo();
+          if (repo) {
+            const r = await handleInteractuarAgente({
+              projectId: res.qaProjectId,
+              userId: auth.usuarioCatalogId,
+              clientRequestId: `auto-first-run-${res.qaProjectId}`,
+              repo,
+            });
+            if (r.ok) autoRun = { run_id: r.body.run_id, suite_id: r.body.suite_id };
+            else autoRun = { error: r.body?.error ?? `HTTP ${r.status}` };
+          } else {
+            autoRun = { error: "QA_DB_URL no configurada" };
+          }
+        } catch (e) {
+          autoRun = { error: e instanceof Error ? e.message : "excepcion lanzando run" };
+        }
+      }
+
       return NextResponse.json(
-        successResponse({ vinculado: true, qa_project_id: res.qaProjectId, created: res.created })
+        successResponse({
+          vinculado: true,
+          qa_project_id: res.qaProjectId,
+          created: res.created,
+          auto_run: autoRun,
+        })
       );
     }
 

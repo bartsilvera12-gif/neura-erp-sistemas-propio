@@ -16,7 +16,7 @@ import {
 
 export const TIPOS_GASTO = [
   "Servicios (luz, agua, internet)", "Alquiler", "Sueldos y honorarios", "Impuestos",
-  "Software y suscripciones", "Dominio", "Marketing", "Pauta Publicitaria", "Equipos e insumos", "Mantenimiento", "Viáticos", "Otros",
+  "Software y suscripciones", "Dominio", "Marketing", "Pauta Publicitaria", "Equipos e insumos", "Hardware y Accesorios", "Mantenimiento", "Viáticos", "Otros",
 ];
 export const METODOS_PAGO = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Cheque"];
 const INTERES = 0.10;

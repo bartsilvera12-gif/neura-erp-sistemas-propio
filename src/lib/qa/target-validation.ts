@@ -26,9 +26,13 @@ export function validateTargetBaseUrl(
 ): TargetValidation {
   const trimmed = (input ?? "").trim();
   if (!trimmed) return { ok: false, reason: "target_base_url vacío" };
+  // Si viene sin protocolo (ej "donacompra.neura.com.py" como lo guarda el
+  // CRM en proyecto_credenciales.url), asumir https:// antes de parsear.
+  // Un URL con protocolo ya parsea bien; uno sin él tira TypeError.
+  const conProtocolo = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   let url: URL;
   try {
-    url = new URL(trimmed);
+    url = new URL(conProtocolo);
   } catch {
     return { ok: false, reason: "target_base_url no es una URL válida" };
   }

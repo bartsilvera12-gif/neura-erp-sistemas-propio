@@ -81,21 +81,39 @@ export async function syncQaDesdePrimeraCredencial(
     const repositorio = (completa.repositorio ?? "").trim();
 
     // 2) Proyecto CRM: título + tipo (para name y tipo_proyecto).
+    //    SELECT simple (sin join nested) para evitar que PostgREST falle
+    //    cuando la FK no es ambigua o no está declarada. El tipo lo
+    //    resolvemos aparte, fail-safe.
     const { data: pr, error: prErr } = await sb
       .from("proyectos")
-      .select("id, titulo, tipo_id, proyecto_tipo:tipo_id (codigo, nombre)")
+      .select("id, titulo, tipo_id")
       .eq("empresa_id", empresaId)
       .eq("id", proyectoId)
       .maybeSingle();
     if (prErr) return { ok: false, error: `proyecto: ${prErr.message}` };
     if (!pr) return { ok: true, vinculado: false, reason: "proyecto_no_encontrado" };
 
-    const proyecto = pr as {
-      titulo: string | null;
-      proyecto_tipo?: { codigo?: string | null; nombre?: string | null } | null;
-    };
+    const proyecto = pr as { titulo: string | null; tipo_id: string | null };
     const name = (proyecto.titulo ?? "").trim() || "Proyecto desde CRM";
-    const tipo = inferirTipoProyecto(proyecto.proyecto_tipo?.codigo, proyecto.proyecto_tipo?.nombre);
+
+    // Resolver tipo aparte, fail-safe: si no se puede, "erp" por default.
+    let tipoCodigo: string | null = null;
+    let tipoNombre: string | null = null;
+    if (proyecto.tipo_id) {
+      try {
+        const { data: tp } = await sb
+          .from("proyecto_tipos")
+          .select("codigo, nombre")
+          .eq("id", proyecto.tipo_id)
+          .maybeSingle();
+        const t = tp as { codigo?: string | null; nombre?: string | null } | null;
+        tipoCodigo = t?.codigo ?? null;
+        tipoNombre = t?.nombre ?? null;
+      } catch {
+        // no-op: tipo quedará null y el heurístico cae a "erp".
+      }
+    }
+    const tipo = inferirTipoProyecto(tipoCodigo, tipoNombre);
 
     // 3) Vincular (idempotente).
     const r = await vincularQaDesdeCrm({

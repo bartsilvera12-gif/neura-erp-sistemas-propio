@@ -87,7 +87,7 @@ function construirSoapConsultaLote(dId: number, dProtConsLote: string): string {
   );
 }
 
-function extraerTextoElemento(xml: string, local: string): string | null {
+export function extraerTextoElemento(xml: string, local: string): string | null {
   const re = new RegExp(
     `<(?:[^\\s/>:]+:)?${local}\\b[^>]*>([\\s\\S]*?)</(?:[^\\s/>:]+:)?${local}\\b[^>]*>`,
     "i"
@@ -183,7 +183,7 @@ export function parsearRespuestaConsultaLote(xml: string): Omit<
   };
 }
 
-function postHttpsMtls(
+export function postHttpsMtls(
   urlStr: string,
   body: string,
   certPem: string,

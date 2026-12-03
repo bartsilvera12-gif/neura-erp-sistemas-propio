@@ -8,6 +8,7 @@ import {
   inferirEstadoSifenTrasConsultaLote,
   type ConsultaLoteRespuestaParsed,
 } from "@/lib/sifen/consulta-lote-sifen-test";
+import { consultarDePorCdcSifen, SIFEN_CONS_DE_NO_EXISTE } from "@/lib/sifen/consulta-de-sifen";
 import { downloadSifenCertificadoObject } from "@/lib/sifen/sifen-certificados-storage";
 import { toFacturaElectronicaDto } from "@/lib/sifen/to-factura-electronica-dto";
 import { isExplicitSifenTestOverrideEnabled } from "@/lib/env/allow-test-mode";
@@ -15,6 +16,7 @@ import type {
   AmbienteSifen,
   SifenApiConsultaLoteTestDetalle,
   SifenConsultaLoteDetallePersistido,
+  SifenConsultaPorCdcPersistida,
   SifenConsultaLoteTestResponseData,
   SifenConsultaLoteUltimaPersistida,
 } from "@/lib/sifen/types";
@@ -101,7 +103,7 @@ export async function handleSifenConsultaLotePost(
   const { data: feRow, error: errFe } = await supabase
     .from("factura_electronica")
     .select(
-      "id, factura_id, estado_sifen, cdc, error, sifen_d_prot_cons_lote, sifen_ultima_respuesta_consulta_lote, sifen_aprobado_at"
+      "id, factura_id, estado_sifen, cdc, error, sifen_d_prot_cons_lote, sifen_ultima_respuesta_consulta_lote, sifen_ultima_respuesta_recibe_lote, sifen_aprobado_at"
     )
     .eq("factura_id", fid)
     .eq("empresa_id", auth.empresa_id)
@@ -204,6 +206,7 @@ export async function handleSifenConsultaLotePost(
       ? null
       : String((feRow as { sifen_aprobado_at?: string | null }).sifen_aprobado_at);
 
+  let cuerpoSoapPorCdc: string | null = null;
   let resp: ConsultaLoteRespuestaParsed;
   try {
     resp = await consultarLoteSifen({
@@ -225,7 +228,67 @@ export async function handleSifenConsultaLotePost(
 
   const ultimaJson = buildUltimaConsultaPersistida(protRaw, resp);
   const cdcFactura = feRow.cdc == null ? null : String(feRow.cdc).trim() || null;
-  const infer = inferirEstadoSifenTrasConsultaLote(previousEstado, cdcFactura, resp);
+  let infer = inferirEstadoSifenTrasConsultaLote(previousEstado, cdcFactura, resp);
+
+  // Lote vencido (0364: pasaron 48 h) o inexistente (0360): la SET pide consultar el CDC.
+  let porCdc: SifenConsultaPorCdcPersistida | null = null;
+  let resumenPorCdc: string | null = null;
+  let errorPorCdc: string | null = null;
+  const loteYaNoConsultable =
+    !resp.soapFault &&
+    resp.detalle_por_cdc.length === 0 &&
+    (resp.dCodResLot === "0364" || resp.dCodResLot === "0360");
+  if (
+    loteYaNoConsultable &&
+    cdcFactura &&
+    (previousEstado === "enviado" || previousEstado === "en_proceso")
+  ) {
+    try {
+      const de = await consultarDePorCdcSifen({
+        cdc: cdcFactura,
+        ambiente: ambienteSoap,
+        certificadoP12: p12Dl.data,
+        certificadoPassword: p12Password,
+      });
+      porCdc = {
+        dFecProc: de.dFecProc,
+        dCodRes: de.dCodRes,
+        dMsgRes: de.dMsgRes,
+        documentoEncontrado: de.documentoEncontrado,
+        dProtAut: de.dProtAut,
+        httpStatus: de.httpStatus,
+        soapFault: de.soapFault,
+        faultString: de.faultString,
+      };
+      if (debugSoap) cuerpoSoapPorCdc = de.cuerpoSoapCrudo;
+      if (de.documentoEncontrado) {
+        infer = { nuevoEstado: "aprobado", filaRelevante: null };
+        resumenPorCdc =
+          "El lote ya no se puede consultar (pasaron 48 h); se consultó por CDC y la SET tiene el documento aprobado.";
+      } else if (!de.soapFault && de.dCodRes === SIFEN_CONS_DE_NO_EXISTE) {
+        infer = { nuevoEstado: "rechazado", filaRelevante: null };
+        errorPorCdc = de.dMsgRes ?? "El documento no existe en la SET o fue rechazado.";
+        resumenPorCdc = `Se consultó por CDC: ${errorPorCdc}`;
+      } else {
+        resumenPorCdc = `Se consultó por CDC pero la SET no dio un resultado claro (${de.dCodRes ?? "sin código"}: ${de.dMsgRes ?? de.faultString ?? "sin mensaje"}). El estado no cambió.`;
+      }
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      porCdc = {
+        dFecProc: null,
+        dCodRes: null,
+        dMsgRes: null,
+        documentoEncontrado: false,
+        dProtAut: null,
+        httpStatus: 0,
+        soapFault: false,
+        faultString: null,
+        errorLlamada: m,
+      };
+      resumenPorCdc = `El lote ya no se puede consultar y falló la consulta por CDC: ${m}`;
+    }
+    ultimaJson.consultaPorCdc = porCdc;
+  }
 
   let estadoFinal = previousEstado;
   if (infer.nuevoEstado != null) {
@@ -237,13 +300,20 @@ export async function handleSifenConsultaLotePost(
     nuevoError = null;
   } else if (infer.nuevoEstado === "rechazado") {
     const gr = infer.filaRelevante?.grupo_res[0];
-    nuevoError = gr?.dMsgRes ?? infer.filaRelevante?.dEstRes ?? "Documento rechazado por SET.";
+    nuevoError = errorPorCdc ?? gr?.dMsgRes ?? infer.filaRelevante?.dEstRes ?? "Documento rechazado por SET.";
   }
 
+  // Aprobado por CDC = el lote es viejo: la aprobación real fue cerca del envío, no ahora.
+  // Se usa la fecha en que la SET recibió el lote para no reabrir el plazo de cancelación (48 h).
+  let fechaAprobacion = new Date().toISOString();
+  if (porCdc?.documentoEncontrado) {
+    const recibe = (feRow as { sifen_ultima_respuesta_recibe_lote?: { dFecProc?: unknown } | null })
+      .sifen_ultima_respuesta_recibe_lote;
+    const t = typeof recibe?.dFecProc === "string" ? Date.parse(recibe.dFecProc) : NaN;
+    if (Number.isFinite(t)) fechaAprobacion = new Date(t).toISOString();
+  }
   const marcaAprobacion =
-    infer.nuevoEstado === "aprobado" && previousEstado !== "aprobado"
-      ? new Date().toISOString()
-      : undefined;
+    infer.nuevoEstado === "aprobado" && previousEstado !== "aprobado" ? fechaAprobacion : undefined;
 
   const updatePayload: Record<string, unknown> = {
     estado_sifen: estadoFinal,
@@ -279,6 +349,7 @@ export async function handleSifenConsultaLotePost(
     soapFault: resp.soapFault,
     estado_sifen_anterior: previousEstado,
     estado_sifen_nuevo: estadoFinal,
+    ...(porCdc ? { consulta_por_cdc: porCdc } : {}),
   };
 
   const { error: errEvento } = await supabase.from("factura_electronica_evento").insert({
@@ -337,12 +408,14 @@ export async function handleSifenConsultaLotePost(
       loteSinDetalleCdc: ultimaJson.loteSinDetalleCdc,
       loteEnProcesamiento,
       estadoActualizado,
-      resumenInferido: buildResumenInferido(resp, infer, estadoFinal, previousEstado),
+      resumenInferido: resumenPorCdc ?? buildResumenInferido(resp, infer, estadoFinal, previousEstado),
     },
   };
 
   if (debugSoap) {
-    data.cuerpo_soap = resp.cuerpoSoapCrudo;
+    data.cuerpo_soap = cuerpoSoapPorCdc
+      ? `${resp.cuerpoSoapCrudo}\n\n<!-- consulta por CDC -->\n${cuerpoSoapPorCdc}`
+      : resp.cuerpoSoapCrudo;
   }
 
   return NextResponse.json(successResponse(data));

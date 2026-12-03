@@ -140,6 +140,21 @@ export interface SifenConsultaLoteUltimaPersistida {
   /** true si no vino ningún `gResProcLote` (p. ej. lote en cola, o lote cancelado 0365 sin filas por CDC). */
   loteSinDetalleCdc: boolean;
   detallePorCdc: SifenConsultaLoteDetallePersistido[];
+  /** Consulta por CDC hecha cuando el lote ya no se puede consultar (0364: pasaron 48 h). */
+  consultaPorCdc?: SifenConsultaPorCdcPersistida | null;
+}
+
+export interface SifenConsultaPorCdcPersistida {
+  dFecProc: string | null;
+  dCodRes: string | null;
+  dMsgRes: string | null;
+  documentoEncontrado: boolean;
+  dProtAut: string | null;
+  httpStatus: number;
+  soapFault: boolean;
+  faultString: string | null;
+  /** Si la llamada no llegó a la SET. */
+  errorLlamada?: string | null;
 }
 
 /** Fila de `zentra_erp.factura_electronica` (respuesta API). */
@@ -481,6 +496,7 @@ export interface SifenApiConsultaLoteTestDetalle {
   soapFault: boolean;
   estado_sifen_anterior: string;
   estado_sifen_nuevo: string;
+  consulta_por_cdc?: SifenConsultaPorCdcPersistida | null;
 }
 
 /** Respuesta de POST /api/facturas/[id]/sifen/consulta-lote-test */

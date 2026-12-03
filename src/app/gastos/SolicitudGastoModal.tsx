@@ -34,6 +34,7 @@ function emptyForm(): SolicitudGastoForm {
     tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
     moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, dia_vencimiento: null, hora_aviso: "08:00",
     cliente_id: null, cliente_nombre: null,
+    transf_banco: null, transf_cuenta: null, transf_titular: null, transf_documento: null, transf_alias: null,
   };
 }
 
@@ -96,6 +97,11 @@ export default function SolicitudGastoModal({
         hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
         cliente_id: (h.cliente_id as string | null) ?? null,
         cliente_nombre: (h.cliente_nombre as string | null) ?? null,
+        transf_banco: (h.transf_banco as string | null) ?? null,
+        transf_cuenta: (h.transf_cuenta as string | null) ?? null,
+        transf_titular: (h.transf_titular as string | null) ?? null,
+        transf_documento: (h.transf_documento as string | null) ?? null,
+        transf_alias: (h.transf_alias as string | null) ?? null,
       };
       setForm(cargado);
       setOriginal(JSON.stringify(cargado));
@@ -330,6 +336,38 @@ export default function SolicitudGastoModal({
                     {METODOS_PAGO.map((m) => <option key={m} value={m}>{m}</option>)}
                   </Select>
                 </Field>
+
+                {/* Datos para transferir (solo si el método es Transferencia) */}
+                {form.metodo_pago === "Transferencia" && (
+                  <div className="rounded-xl border border-[#4FAEB2]/30 bg-[#4FAEB2]/[0.05] p-3">
+                    <p className="text-sm font-semibold text-slate-700">Datos para la transferencia</p>
+                    <p className="mb-3 text-xs text-slate-500">Opcionales. Los ve quien aprueba y quien paga, para transferir sin tener que pedirlos.</p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="Banco">
+                        <input className={INPUT} maxLength={120} placeholder="Ej: Itaú, Continental, Sudameris"
+                          value={form.transf_banco ?? ""} onChange={(e) => set("transf_banco", e.target.value || null)} />
+                      </Field>
+                      <Field label="N.º de cuenta">
+                        <input className={INPUT} maxLength={120} placeholder="Ej: 66-584141-05"
+                          value={form.transf_cuenta ?? ""} onChange={(e) => set("transf_cuenta", e.target.value || null)} />
+                      </Field>
+                      <Field label="Titular">
+                        <input className={INPUT} maxLength={120} placeholder="Nombre o razón social"
+                          value={form.transf_titular ?? ""} onChange={(e) => set("transf_titular", e.target.value || null)} />
+                      </Field>
+                      <Field label="RUC o CI">
+                        <input className={INPUT} maxLength={120} placeholder="Ej: 80020843-9"
+                          value={form.transf_documento ?? ""} onChange={(e) => set("transf_documento", e.target.value || null)} />
+                      </Field>
+                      <div className="sm:col-span-2">
+                        <Field label="Alias">
+                          <input className={INPUT} maxLength={120} placeholder="Alias de la cuenta (celular, RUC, correo…)"
+                            value={form.transf_alias ?? ""} onChange={(e) => set("transf_alias", e.target.value || null)} />
+                        </Field>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </section>
 
               {/* Vencimiento (solo mensual) */}

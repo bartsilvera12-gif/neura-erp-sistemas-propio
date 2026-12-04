@@ -617,6 +617,7 @@ export interface SolicitudGastoInput {
   dia_vencimiento: number | null; // día del mes (1-31): obligatorio si recurrencia = mensual
   hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
   cliente_id: string | null; // opcional: cliente al que se asocia el gasto
+  proveedor_id: string | null; // opcional: proveedor al que se le paga el gasto
   // Datos para transferir (opcionales; solo se guardan si el método es Transferencia).
   transf_banco: string | null;
   transf_cuenta: string | null;
@@ -652,6 +653,7 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     dia_vencimiento: (() => { const d = Math.trunc(Number(b.dia_vencimiento)); return d >= 1 && d <= 31 ? d : null; })(),
     hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
     cliente_id: (() => { const c = txt(b.cliente_id); return c && UUID_RE.test(c) ? c : null; })(),
+    proveedor_id: (() => { const p = txt(b.proveedor_id); return p && UUID_RE.test(p) ? p : null; })(),
     transf_banco: corto(b.transf_banco),
     transf_cuenta: corto(b.transf_cuenta),
     transf_titular: corto(b.transf_titular),
@@ -717,19 +719,20 @@ export async function crearSolicitudGasto(
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
         fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento, cliente_id,
-        transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias)
+        transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias, proveedor_id)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
              CASE WHEN $18::int IS NULL THEN $12::date ELSE ${sqlProximoVencimiento("$18")} END,
              $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int,
              (SELECT c.id FROM ${tC} c WHERE c.id = $19::uuid AND c.empresa_id = $1::uuid),
-             $20, $21, $22, $23, $24)
+             $20, $21, $22, $23, $24,
+             (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $25::uuid AND p.empresa_id = $1::uuid))
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
       h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null, h.cliente_id,
-      ...datosTransf(h),
+      ...datosTransf(h), h.proveedor_id,
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -762,13 +765,14 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
          subtotal=$14::numeric, total=$14::numeric, monto=$14::numeric,
          hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL,
          cliente_id = (SELECT c.id FROM ${tC} c WHERE c.id = $17::uuid AND c.empresa_id = $2::uuid),
-         transf_banco=$18, transf_cuenta=$19, transf_titular=$20, transf_documento=$21, transf_alias=$22
+         transf_banco=$18, transf_cuenta=$19, transf_titular=$20, transf_documento=$21, transf_alias=$22,
+         proveedor_id = (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $23::uuid AND p.empresa_id = $2::uuid)
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
         h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null, h.cliente_id,
-        ...datosTransf(h),
+        ...datosTransf(h), h.proveedor_id,
       ]
     );
     await client.query("COMMIT");
@@ -805,6 +809,62 @@ export async function buscarClientesGasto(schemaRaw: string, empresaId: string, 
     params
   );
   return rows;
+}
+
+export interface ProveedorGastoOpcion { id: string; nombre: string; ruc: string | null }
+
+/**
+ * Buscador de proveedores para una solicitud de gasto: sin tildes, cada palabra en
+ * cualquier orden, sobre nombre, nombre comercial, razón social y RUC. Solo activos.
+ */
+export async function buscarProveedoresGasto(schemaRaw: string, empresaId: string, q: string): Promise<ProveedorGastoOpcion[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tP = quoteSchemaTable(schema, "proveedores");
+  const palabras = q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const params: unknown[] = [empresaId];
+  const where = ["p.empresa_id = $1::uuid", "COALESCE(p.estado, 'activo') = 'activo'"];
+  const texto = `unaccent(lower(concat_ws(' ', p.nombre, p.nombre_comercial, p.razon_social, p.ruc)))`;
+  for (const w of palabras) {
+    params.push(`%${w.replace(/[%_\\]/g, "\\$&")}%`);
+    where.push(`${texto} LIKE unaccent(lower($${params.length}))`);
+  }
+  const { rows } = await pool().query<ProveedorGastoOpcion>(
+    `SELECT p.id, p.nombre, NULLIF(btrim(p.ruc), '') AS ruc
+       FROM ${tP} p WHERE ${where.join(" AND ")}
+      ORDER BY p.nombre ASC LIMIT 12`,
+    params
+  );
+  return rows;
+}
+
+/**
+ * Alta rápida de proveedor desde la solicitud de gasto (nombre obligatorio, RUC opcional).
+ * Si ya hay uno con el mismo RUC o el mismo nombre (sin tildes ni mayúsculas), devuelve ese:
+ * no duplica.
+ */
+export async function crearProveedorGasto(
+  schemaRaw: string, empresaId: string, nombreRaw: unknown, rucRaw: unknown
+): Promise<ProveedorGastoOpcion> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tP = quoteSchemaTable(schema, "proveedores");
+  const nombre = (txt(nombreRaw) ?? "").replace(/\s+/g, " ").slice(0, 150);
+  const ruc = (txt(rucRaw) ?? "").slice(0, 30) || null;
+  if (nombre.length < 2) throw new GastoError("Escribí el nombre del proveedor.", 400);
+  const { rows: ya } = await pool().query<ProveedorGastoOpcion>(
+    `SELECT p.id, p.nombre, NULLIF(btrim(p.ruc), '') AS ruc FROM ${tP} p
+      WHERE p.empresa_id = $1::uuid
+        AND (unaccent(lower(btrim(p.nombre))) = unaccent(lower($2))
+             OR ($3::text IS NOT NULL AND btrim(p.ruc) = $3::text))
+      ORDER BY (COALESCE(p.estado, 'activo') = 'activo') DESC, p.created_at ASC LIMIT 1`,
+    [empresaId, nombre, ruc]
+  );
+  if (ya[0]) return ya[0];
+  const { rows } = await pool().query<ProveedorGastoOpcion>(
+    `INSERT INTO ${tP} (empresa_id, nombre, ruc, estado) VALUES ($1::uuid, $2, $3, 'activo')
+     RETURNING id, nombre, NULLIF(btrim(ruc), '') AS ruc`,
+    [empresaId, nombre, ruc]
+  );
+  return rows[0];
 }
 
 /** Gastos APROBADOS asociados a un cliente (Gestión Clientes). Los pendientes y rechazados no figuran. */

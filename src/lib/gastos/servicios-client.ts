@@ -108,6 +108,9 @@ export interface SolicitudGastoForm {
   /** Cliente asociado (opcional): el gasto queda en el historial de ese cliente. */
   cliente_id: string | null;
   cliente_nombre: string | null;
+  /** Proveedor al que se le paga (opcional). */
+  proveedor_id: string | null;
+  proveedor_nombre: string | null;
   /** Datos para transferir (opcionales; solo con método Transferencia). */
   transf_banco: string | null;
   transf_cuenta: string | null;
@@ -139,6 +142,7 @@ export const getPermisosGasto = () => call<{ puede_aprobar: boolean; es_director
 export interface GastoDirectorio {
   id: string; categoria: string | null; descripcion: string | null; total: number | string | null;
   solicitado_por: string | null; preaprobado_por: string | null; cliente_nombre: string | null;
+  proveedor_nombre?: string | null;
 }
 export const getGastosDirectorio = () =>
   call<{ es_directorio: boolean; gastos: GastoDirectorio[] }>(`/api/gastos/directorio`, { cache: "no-store" });
@@ -150,6 +154,14 @@ export interface ClienteGastoOpcion { id: string; nombre: string; ruc: string | 
 /** Buscador de clientes para asociar a un gasto. */
 export const buscarClientesGasto = (q: string) =>
   call<{ clientes: ClienteGastoOpcion[] }>(`/api/gastos/clientes?q=${encodeURIComponent(q)}`);
+
+export interface ProveedorGastoOpcion { id: string; nombre: string; ruc: string | null }
+/** Buscador de proveedores para una solicitud de gasto. */
+export const buscarProveedoresGasto = (q: string) =>
+  call<{ proveedores: ProveedorGastoOpcion[] }>(`/api/gastos/proveedores?q=${encodeURIComponent(q)}`);
+/** Alta rápida de proveedor desde la solicitud (si ya existe con ese nombre o RUC, devuelve ese). */
+export const crearProveedorGasto = (nombre: string, ruc: string | null) =>
+  call<{ proveedor: ProveedorGastoOpcion }>(`/api/gastos/proveedores`, jsonInit("POST", { nombre, ruc }));
 
 export interface CotizacionMercado { venta: number; fuente: string; fecha: string; stale?: boolean }
 /** Cotización USD→Gs de mercado (≈ Google). */

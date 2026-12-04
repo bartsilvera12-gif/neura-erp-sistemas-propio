@@ -11,7 +11,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import MontoInput from "@/components/ui/MontoInput";
 import {
   crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, rechazarSolicitudGasto, getGastoDetalle, getCotizacionMercado, buscarClientesGasto,
-  type SolicitudGastoForm, type ClienteGastoOpcion,
+  buscarProveedoresGasto, crearProveedorGasto,
+  type SolicitudGastoForm, type ClienteGastoOpcion, type ProveedorGastoOpcion,
 } from "@/lib/gastos/servicios-client";
 
 export const TIPOS_GASTO = [
@@ -34,6 +35,7 @@ function emptyForm(): SolicitudGastoForm {
     tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
     moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, dia_vencimiento: null, hora_aviso: "08:00",
     cliente_id: null, cliente_nombre: null,
+    proveedor_id: null, proveedor_nombre: null,
     transf_banco: null, transf_cuenta: null, transf_titular: null, transf_documento: null, transf_alias: null,
   };
 }
@@ -97,6 +99,8 @@ export default function SolicitudGastoModal({
         hora_aviso: h.hora_aviso ? String(h.hora_aviso).slice(0, 5) : "08:00",
         cliente_id: (h.cliente_id as string | null) ?? null,
         cliente_nombre: (h.cliente_nombre as string | null) ?? null,
+        proveedor_id: (h.proveedor_id as string | null) ?? null,
+        proveedor_nombre: (h.proveedor_nombre as string | null) ?? null,
         transf_banco: (h.transf_banco as string | null) ?? null,
         transf_cuenta: (h.transf_cuenta as string | null) ?? null,
         transf_titular: (h.transf_titular as string | null) ?? null,
@@ -249,6 +253,14 @@ export default function SolicitudGastoModal({
                   <Field label="Descripción *">
                     <input className={INPUT} placeholder="¿Qué gasto es? (ej. Netflix, alquiler oficina, pago de luz)"
                       value={form.descripcion ?? ""} onChange={(e) => set("descripcion", e.target.value || null)} />
+                  </Field>
+                </div>
+                <div className="sm:col-span-2">
+                  <Field label="Proveedor (opcional)">
+                    <ProveedorPicker
+                      id={form.proveedor_id} nombre={form.proveedor_nombre}
+                      onChange={(p) => setForm((f) => ({ ...f, proveedor_id: p?.id ?? null, proveedor_nombre: p?.nombre ?? null }))}
+                    />
                   </Field>
                 </div>
                 <div className="sm:col-span-2">
@@ -564,6 +576,111 @@ function ClientePicker({ id, nombre, onChange }: { id: string | null; nombre: st
         </div>
       )}
       <p className="mt-1 text-[11px] text-slate-400">Si el gasto es por un cliente, elegilo y queda en su ficha.</p>
+    </div>
+  );
+}
+
+/**
+ * Buscador de proveedor (opcional): a quién se le paga el gasto. Si no está en la lista,
+ * se carga ahí mismo con nombre y RUC (opcional) y queda guardado en Proveedores.
+ */
+function ProveedorPicker({ id, nombre, onChange }: { id: string | null; nombre: string | null; onChange: (p: ProveedorGastoOpcion | null) => void }) {
+  const [q, setQ] = useState("");
+  const [abierto, setAbierto] = useState(false);
+  const [opciones, setOpciones] = useState<ProveedorGastoOpcion[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [nuevo, setNuevo] = useState<{ nombre: string; ruc: string } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    let vivo = true;
+    const t = setTimeout(async () => {
+      setBuscando(true);
+      const r = await buscarProveedoresGasto(q);
+      if (!vivo) return;
+      setOpciones(r.ok ? r.data.proveedores : []);
+      setBuscando(false);
+    }, 220);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [q, abierto]);
+
+  const guardarNuevo = async () => {
+    if (!nuevo || guardando) return;
+    if (nuevo.nombre.trim().length < 2) { setError("Escribí el nombre del proveedor."); return; }
+    setGuardando(true); setError(null);
+    const r = await crearProveedorGasto(nuevo.nombre.trim(), nuevo.ruc.trim() || null);
+    setGuardando(false);
+    if (!r.ok) { setError(r.error); return; }
+    onChange(r.data.proveedor);
+    setNuevo(null); setQ("");
+  };
+
+  if (id) {
+    return (
+      <div className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl border border-[#4FAEB2]/40 bg-[#4FAEB2]/[0.07] px-3 py-2">
+        <span className="truncate text-sm font-semibold text-slate-800">{nombre || "Proveedor"}</span>
+        <button type="button" onClick={() => onChange(null)} className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-500 transition hover:bg-white hover:text-rose-600">Quitar</button>
+      </div>
+    );
+  }
+  if (nuevo) {
+    return (
+      <div className="rounded-xl border border-[#4FAEB2]/40 bg-[#4FAEB2]/[0.05] p-3">
+        <p className="mb-2 text-xs font-semibold text-slate-700">Nuevo proveedor</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_11rem]">
+          <input autoFocus className={INPUT} placeholder="Nombre del proveedor *" maxLength={150} value={nuevo.nombre}
+            onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void guardarNuevo(); } }} />
+          <input className={INPUT} placeholder="RUC (opcional)" maxLength={30} value={nuevo.ruc}
+            onChange={(e) => setNuevo({ ...nuevo, ruc: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void guardarNuevo(); } }} />
+        </div>
+        {error ? <p className="mt-2 text-xs font-medium text-rose-600">{error}</p> : null}
+        <div className="mt-2.5 flex justify-end gap-2">
+          <button type="button" disabled={guardando} onClick={() => { setNuevo(null); setError(null); }}
+            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-white">Cancelar</button>
+          <button type="button" disabled={guardando} onClick={() => void guardarNuevo()}
+            className="rounded-lg bg-[#4FAEB2] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3F8E91] disabled:opacity-60">
+            {guardando ? "Guardando…" : "Guardar proveedor"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const abrirNuevo = () => { setNuevo({ nombre: q.trim(), ruc: "" }); setAbierto(false); setError(null); };
+  return (
+    <div className="relative">
+      <div className="relative">
+        <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+        <input className={`${INPUT} pl-9`} placeholder="Buscar proveedor por nombre o RUC…" value={q}
+          onChange={(e) => { setQ(e.target.value); setAbierto(true); }}
+          onFocus={() => setAbierto(true)}
+          onBlur={() => setTimeout(() => setAbierto(false), 150)} />
+      </div>
+      {abierto && (
+        <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          {buscando && opciones.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-slate-400">Buscando…</p>
+          ) : opciones.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-slate-400">Ningún proveedor coincide.</p>
+          ) : opciones.map((p) => (
+            <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { onChange(p); setQ(""); setAbierto(false); }}
+              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition hover:bg-[#4FAEB2]/10">
+              <span className="truncate font-medium text-slate-800">{p.nombre}</span>
+              {p.ruc ? <span className="shrink-0 text-[11px] tabular-nums text-slate-400">{p.ruc}</span> : null}
+            </button>
+          ))}
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={abrirNuevo}
+            className="flex w-full items-center gap-2 border-t border-slate-100 px-3 py-2 text-left text-sm font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10">
+            <span className="text-base leading-none">+</span>
+            <span className="truncate">{q.trim() ? `Cargar "${q.trim()}" como proveedor nuevo` : "Cargar proveedor nuevo"}</span>
+          </button>
+        </div>
+      )}
+      <p className="mt-1 text-[11px] text-slate-400">A quién se le paga. Si no está en la lista, cargalo acá mismo.</p>
     </div>
   );
 }

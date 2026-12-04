@@ -83,7 +83,8 @@ export default function SolicitudesGastoTab() {
       return (g.categoria ?? "").toLowerCase().includes(q)
         || (g.descripcion ?? "").toLowerCase().includes(q)
         || (g.solicitado_por ?? "").toLowerCase().includes(q)
-        || (g.cliente_nombre ?? "").toLowerCase().includes(q);
+        || (g.cliente_nombre ?? "").toLowerCase().includes(q)
+        || (g.proveedor_nombre ?? "").toLowerCase().includes(q);
     });
   }, [todas, busqueda, filtro]);
   const totalPendiente = pendientes.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
@@ -164,6 +165,7 @@ export default function SolicitudesGastoTab() {
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>
                   <td className="px-4 py-3 text-xs text-slate-500">
                     {g.descripcion || "—"}
+                    {g.proveedor_nombre ? <span className="mt-0.5 block text-[11px] font-medium text-slate-600">Proveedor: {g.proveedor_nombre}</span> : null}
                     {g.cliente_nombre ? <span className="mt-0.5 block text-[11px] font-medium text-[#3F8E91]">Cliente: {g.cliente_nombre}</span> : null}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">{g.solicitado_por || "—"}</td>

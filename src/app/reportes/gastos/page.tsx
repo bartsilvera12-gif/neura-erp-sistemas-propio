@@ -69,7 +69,7 @@ export default function ReporteGastosPage() {
       if (desde && f && f < desde) return false;
       if (hasta && f && f > hasta) return false;
       if (!palabras.length) return true;
-      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.preaprobado_por, g.aprobado_por, g.rechazado_por, g.cliente_nombre, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
+      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.preaprobado_por, g.aprobado_por, g.rechazado_por, g.cliente_nombre, g.proveedor_nombre, g.metodo_pago, g.motivo_rechazo, estadoDe(g.estado).label].filter(Boolean).join(" "));
       return palabras.every((p) => texto.includes(p));
     });
   }, [resueltos, q, desde, hasta, tipo, recurrencia]);
@@ -218,6 +218,7 @@ export default function ReporteGastosPage() {
                     <td className="px-5 py-3">
                       <p className="max-w-[26rem] truncate font-semibold text-slate-800">{g.descripcion || g.categoria || "—"}</p>
                       <p className="mt-0.5 max-w-[26rem] truncate text-xs text-slate-500">{g.descripcion ? g.categoria || "Sin tipo" : "Sin descripción"}</p>
+                      {g.proveedor_nombre ? <p className="mt-0.5 max-w-[26rem] truncate text-[11px] font-medium text-slate-600">Proveedor: {g.proveedor_nombre}</p> : null}
                       {g.cliente_nombre ? <p className="mt-0.5 max-w-[26rem] truncate text-[11px] font-medium text-[#3F8E91]">Cliente: {g.cliente_nombre}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">

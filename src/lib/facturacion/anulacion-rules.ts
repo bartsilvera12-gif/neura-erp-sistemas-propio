@@ -14,7 +14,7 @@
  */
 
 export const MSG_FACTURA_CON_PAGOS =
-  "Esta factura tiene pagos registrados. Para corregirla, primero debe revertirse el pago o emitirse una Nota de Crédito según corresponda.";
+  "Esta factura tiene pagos registrados. Para anularla, dejá el pago como saldo a favor del cliente, o revertí el pago en Conciliación.";
 
 /** Estados de `factura_electronica.estado_sifen` que permiten anulación administrativa directa. */
 const ESTADOS_SIFEN_ANULABLES = new Set<string>([

@@ -4,6 +4,55 @@ import { getFacturasServiceClientForEmpresa } from "@/lib/facturacion/facturas-s
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { evaluarAnulacionFactura } from "@/lib/facturacion/anulacion-rules";
+import { requireCobranzasApiAccess, requireTenantUserApiAccess } from "@/lib/contabilidad/contabilidad-auth";
+import { getAuthUserForApiRoute } from "@/lib/auth/get-auth-user-for-api-route";
+import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
+import { anularFacturaConSaldoFavor, infoAnulacionFactura, SaldoFavorError } from "@/lib/cobranzas/saldos-favor-pg";
+import { ContabilidadError } from "@/lib/contabilidad/asientos-pg";
+
+export const runtime = "nodejs";
+
+/**
+ * GET /api/facturas/[id]/anular — consulta previa: pagos vigentes de la factura y si se
+ * puede anular dejándolos como saldo a favor del cliente. No modifica nada.
+ */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireTenantUserApiAccess(request);
+  if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
+  try {
+    const { id } = await params;
+    const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
+    const info = await infoAnulacionFactura(schema, auth.empresaId, (id ?? "").trim());
+    if (!info) return NextResponse.json(errorResponse("Factura no encontrada"), { status: 404 });
+    return NextResponse.json(successResponse(info));
+  } catch (e) {
+    console.error("[GET /api/facturas/[id]/anular]", e instanceof Error ? e.message : e);
+    return NextResponse.json(errorResponse("No se pudo consultar la factura."), { status: 500 });
+  }
+}
+
+/** Anulación dejando los pagos como saldo a favor: administradores o rol de cobranzas. */
+async function anularConSaldoFavor(request: NextRequest, facturaId: string, motivo: string) {
+  const auth = await requireCobranzasApiAccess(request);
+  if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
+  try {
+    const user = await getAuthUserForApiRoute(request);
+    const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
+    const res = await anularFacturaConSaldoFavor(schema, auth.empresaId, facturaId, motivo, {
+      catalogId: auth.usuarioCatalogId, authUserId: user?.id ?? null, email: auth.usuarioEmail,
+    });
+    return NextResponse.json(successResponse({
+      factura_id: facturaId, estado: "Anulado", saldo: 0, ya_estaba_anulada: false,
+      saldo_a_favor_generado: res.saldo_generado,
+    }));
+  } catch (e) {
+    if (e instanceof SaldoFavorError || e instanceof ContabilidadError) {
+      return NextResponse.json(errorResponse(e.message), { status: e instanceof SaldoFavorError ? e.status : 400 });
+    }
+    console.error("[/api/facturas/[id]/anular saldo a favor]", e instanceof Error ? e.message : e);
+    return NextResponse.json(errorResponse("No se pudo anular la factura."), { status: 500 });
+  }
+}
 
 /**
  * POST /api/facturas/[id]/anular
@@ -12,8 +61,11 @@ import { evaluarAnulacionFactura } from "@/lib/facturacion/anulacion-rules";
  * marca `facturas.estado = 'Anulado'`, `saldo = 0` y registra auditoría.
  *
  * NO elimina físicamente la factura. NO ejecuta DELETE. NO toca pagos ni la SET.
- * Para facturas con pagos o DE aprobado, deriva a reversión de pago / cancelación
- * SIFEN (api/facturas/[id]/sifen/cancelar) / Nota de crédito.
+ * Para facturas con DE aprobado, deriva a cancelación SIFEN
+ * (api/facturas/[id]/sifen/cancelar) / Nota de crédito.
+ *
+ * Con `pagos_a_saldo_favor: true` anula una factura CON pagos dejando esos pagos como
+ * saldo a favor del cliente (admin o rol de cobranzas; ver saldos-favor-pg).
  *
  * Filtra siempre por empresa_id y opera sobre el schema resuelto de la empresa
  * (`getFacturasServiceClientForEmpresa`: zentra_erp o tenant erp_* vía shim).
@@ -23,17 +75,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await getAuthWithRol(request);
-    if (!auth?.empresa_id) {
-      return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
-    }
-    if (!isAdmin(auth)) {
-      return NextResponse.json(
-        errorResponse("Solo usuarios administradores pueden anular facturas."),
-        { status: 403 }
-      );
-    }
-
     const { id } = await params;
     const fid = id?.trim();
     if (!fid) {
@@ -56,6 +97,22 @@ export async function POST(
     }
     if (motivo.length > 2000) {
       return NextResponse.json(errorResponse("El motivo no puede superar 2000 caracteres."), { status: 400 });
+    }
+
+    // Factura con pagos: el pago queda como saldo a favor del cliente.
+    if (b.pagos_a_saldo_favor === true) {
+      return await anularConSaldoFavor(request, fid, motivo);
+    }
+
+    const auth = await getAuthWithRol(request);
+    if (!auth?.empresa_id) {
+      return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    }
+    if (!isAdmin(auth)) {
+      return NextResponse.json(
+        errorResponse("Solo usuarios administradores pueden anular facturas."),
+        { status: 403 }
+      );
     }
 
     const supabase = await getFacturasServiceClientForEmpresa(auth.empresa_id);

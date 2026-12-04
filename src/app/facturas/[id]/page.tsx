@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { FacturaElectronicaPanel } from "@/components/sifen/FacturaElectronicaPanel";
 import { AnularFacturaButton } from "@/components/facturas/AnularFacturaButton";
+import { AplicarSaldoFavorButton, useSaldosFavor } from "@/components/facturas/SaldoFavor";
 import type { FacturaElectronicaDTO, SifenCancelacionPreviewDTO } from "@/lib/sifen/types";
 
 type FacturaApiRow = {
@@ -48,6 +49,9 @@ function FacturaDetalleInner() {
   const [resumen, setResumen] = useState<SifenResumen | null>(null);
   const [loadingF, setLoadingF] = useState(true);
   const [loadingS, setLoadingS] = useState(true);
+
+  const saldoFavor = useSaldosFavor(factura?.cliente_id ?? null);
+  const recargarSaldoFavor = saldoFavor.recargar;
 
   const onResumenLoaded = useCallback((r: SifenResumen) => {
     setResumen(r);
@@ -186,11 +190,21 @@ function FacturaDetalleInner() {
           >
             Imprimir
           </button>
+          <AplicarSaldoFavorButton
+            facturaId={id}
+            numeroFactura={factura.numero_factura}
+            saldoFactura={factura.saldo}
+            estado={factura.estado}
+            moneda={factura.moneda}
+            disponible={factura.moneda === "USD" ? saldoFavor.disponible_usd : saldoFavor.disponible}
+            variant="full"
+            onAplicado={async () => { await reloadFacturaComercial(); await recargarSaldoFavor(); }}
+          />
           <AnularFacturaButton
             facturaId={id}
             estado={factura.estado}
             variant="full"
-            onAnulada={reloadFacturaComercial}
+            onAnulada={async () => { await reloadFacturaComercial(); await recargarSaldoFavor(); }}
           />
         </div>
       </div>

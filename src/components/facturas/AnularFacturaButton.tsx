@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -9,9 +9,21 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
  * Abre un modal de confirmación con motivo obligatorio y hace
  * POST /api/facturas/[id]/anular. No elimina nada físicamente.
  *
- * El backend valida permisos (admin), pagos y estado SIFEN; este componente
+ * Si la factura ya tiene pagos, ofrece "Dejar el pago como saldo a favor del cliente":
+ * el pago no se revierte, queda a favor para aplicarlo a otras facturas.
+ *
+ * El backend valida permisos, pagos y estado SIFEN; este componente
  * solo muestra el flujo y propaga el resultado vía `onAnulada`.
  */
+type InfoAnulacion = {
+  moneda: string; total_pagado: number; tiene_cliente: boolean; bloqueo: string | null;
+  pagos: { id: string; monto: number; fecha_pago: string | null; metodo_pago: string; referencia: string | null; banco_origen: string | null }[];
+};
+const METODO: Record<string, string> = {
+  efectivo: "Efectivo", transferencia: "Transferencia", cheque: "Cheque", tarjeta: "Tarjeta", otro: "Otro", saldo_favor: "Saldo a favor",
+};
+const fmtFecha = (s: string | null) => { if (!s) return ""; const [y, m, d] = s.slice(0, 10).split("-"); return `${d}/${m}/${y}`; };
+
 export function AnularFacturaButton({
   facturaId,
   estado,
@@ -29,6 +41,30 @@ export function AnularFacturaButton({
   const [motivo, setMotivo] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<InfoAnulacion | null>(null);
+  const [cargandoInfo, setCargandoInfo] = useState(false);
+  const [aSaldoFavor, setASaldoFavor] = useState(true);
+
+  // Al abrir: ver si la factura tiene pagos (para ofrecer dejarlos como saldo a favor).
+  useEffect(() => {
+    if (!open) return;
+    let cancelado = false;
+    setInfo(null);
+    setASaldoFavor(true);
+    setCargandoInfo(true);
+    (async () => {
+      try {
+        const res = await fetchWithSupabaseSession(`/api/facturas/${facturaId}/anular`);
+        const j = (await res.json().catch(() => ({}))) as { success?: boolean; data?: InfoAnulacion };
+        if (!cancelado && res.ok && j.success && j.data) setInfo(j.data);
+      } catch {
+        /* sin la consulta previa se anula como siempre; el servidor valida igual */
+      } finally {
+        if (!cancelado) setCargandoInfo(false);
+      }
+    })();
+    return () => { cancelado = true; };
+  }, [open, facturaId]);
 
   const est = String(estado ?? "").trim();
   // Si ya está en estado terminal, no ofrecer la acción.
@@ -41,12 +77,16 @@ export function AnularFacturaButton({
       setError("El motivo debe tener al menos 5 caracteres.");
       return;
     }
+    if (conPagos && !aSaldoFavor) {
+      setError("La factura tiene pagos: marcá «Dejar el pago como saldo a favor del cliente» o revertí antes el pago en Conciliación.");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetchWithSupabaseSession(`/api/facturas/${facturaId}/anular`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ motivo: m }),
+        body: JSON.stringify(conPagos ? { motivo: m, pagos_a_saldo_favor: true } : { motivo: m }),
       });
       const j = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string };
       if (!res.ok || !j.success) {
@@ -62,6 +102,10 @@ export function AnularFacturaButton({
       setSubmitting(false);
     }
   }
+
+  const conPagos = (info?.pagos.length ?? 0) > 0;
+  const monedaLabel = info?.moneda === "USD" ? "USD" : "Gs.";
+  const fmtMonto = (n: number) => `${monedaLabel} ${Number(n).toLocaleString(info?.moneda === "USD" ? "en-US" : "es-PY")}`;
 
   const triggerCls =
     variant === "compact"
@@ -100,9 +144,43 @@ export function AnularFacturaButton({
             </h4>
             <p className="text-xs leading-relaxed text-slate-600">
               Esta acción marca la factura como <span className="font-semibold">Anulado</span> y deja su saldo en 0.
-              No elimina la factura ni sus registros. Si la factura tiene pagos o un documento electrónico aprobado,
-              la anulación será rechazada y deberás usar reversión de pago, cancelación SIFEN o nota de crédito.
+              No elimina la factura ni sus registros. Si tiene un documento electrónico aprobado por la SET,
+              primero hay que cancelarlo en la SET o emitir una nota de crédito.
             </p>
+            {cargandoInfo && <p className="text-xs text-slate-400">Revisando si la factura tiene pagos…</p>}
+            {info?.bloqueo && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{info.bloqueo}</div>
+            )}
+            {conPagos && info && (
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5">
+                <p className="text-xs font-semibold text-slate-800">
+                  Esta factura ya tiene pagos por {fmtMonto(info.total_pagado)}:
+                </p>
+                <ul className="space-y-0.5 text-xs text-slate-600">
+                  {info.pagos.map((p) => (
+                    <li key={p.id}>
+                      · {fmtMonto(p.monto)} — {[METODO[p.metodo_pago] ?? p.metodo_pago, p.banco_origen].filter(Boolean).join(" ")}
+                      {p.fecha_pago ? ` del ${fmtFecha(p.fecha_pago)}` : ""}{p.referencia ? ` · N° ${p.referencia}` : ""}
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-slate-800">
+                  <input type="checkbox" checked={aSaldoFavor} onChange={(e) => setASaldoFavor(e.target.checked)}
+                    disabled={!info.tiene_cliente} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600" />
+                  <span>
+                    Dejar el pago como saldo a favor del cliente
+                    <span className="block font-normal text-slate-600">
+                      Los {fmtMonto(info.total_pagado)} quedan a favor del cliente para aplicarlos a otras facturas. No se devuelve ni se revierte el cobro.
+                    </span>
+                  </span>
+                </label>
+                {!aSaldoFavor && (
+                  <p className="text-xs text-slate-600">
+                    Sin esta opción, primero hay que anular el cobro en Cobranzas → Conciliación.
+                  </p>
+                )}
+              </div>
+            )}
             <label className="block text-xs font-semibold text-slate-600">
               Motivo (obligatorio)
               <textarea
@@ -133,7 +211,7 @@ export function AnularFacturaButton({
                 onClick={() => void handleConfirmar()}
                 className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
-                {submitting ? "Anulando…" : "Confirmar anulación"}
+                {submitting ? "Anulando…" : conPagos ? "Anular y dejar saldo a favor" : "Confirmar anulación"}
               </button>
             </div>
           </div>

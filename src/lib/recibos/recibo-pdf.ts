@@ -51,6 +51,7 @@ const METODO_LABEL: Record<string, string> = {
   cheque: "Cheque",
   tarjeta: "Tarjeta",
   otro: "Otro",
+  saldo_favor: "Saldo a favor",
 };
 
 const TIPO_LABEL: Record<string, string> = {

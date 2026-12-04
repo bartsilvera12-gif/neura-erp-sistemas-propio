@@ -30,6 +30,7 @@ import {
 import { getFacturas, getSuscripciones } from "@/lib/facturacion/storage";
 import { formatTelefonoPy } from "@/lib/clientes/format-telefono";
 import { AnularFacturaButton } from "@/components/facturas/AnularFacturaButton";
+import { AplicarSaldoFavorButton, SaldoFavorPanel, useSaldosFavor } from "@/components/facturas/SaldoFavor";
 import { CondonarSaldoButton } from "@/components/facturas/CondonarSaldoButton";
 import { getMarketingTasks, createMarketingTask, updateTaskStatus } from "@/lib/marketing/storage";
 import { getUsuariosActivosEmpresa, type UsuarioEmpresa } from "@/lib/usuarios/empresa";
@@ -424,6 +425,7 @@ export default function ClienteDetalleClient({
 
   // Estado de cuenta
   const [facturas, setFacturas] = useState<Factura[]>([]);
+  const saldoFavor = useSaldosFavor(id);
   const [modalPago, setModalPago] = useState(false);
   const [facturaPago, setFacturaPago] = useState<Factura | null>(null);
   const [formPago, setFormPago] = useState({ factura_id: "" as string, monto: "", fecha_pago: "", metodo_pago: "efectivo" as const, referencia: "" });
@@ -2251,6 +2253,7 @@ export default function ClienteDetalleClient({
                   </button>
                 </div>
               </div>
+              <SaldoFavorPanel saldos={saldoFavor.saldos} disponible={saldoFavor.disponible} disponibleUsd={saldoFavor.disponible_usd} />
               {facturas.length === 0 ? (
                 <p className="text-sm text-gray-400 py-8 text-center">No hay facturas registradas.</p>
               ) : (
@@ -2301,6 +2304,15 @@ export default function ClienteDetalleClient({
                                   Registrar pago
                                 </button>
                               )}
+                              <AplicarSaldoFavorButton
+                                facturaId={f.id}
+                                numeroFactura={f.numero_factura}
+                                saldoFactura={f.saldo}
+                                estado={f.estado}
+                                disponible={saldoFavor.disponible}
+                                variant="compact"
+                                onAplicado={() => { void getFacturas(id).then(setFacturas); void saldoFavor.recargar(); }}
+                              />
                               <Link
                                 href={`/facturas/${f.id}`}
                                 className="text-xs font-medium text-slate-500 hover:text-[#4FAEB2] hover:underline"
@@ -2313,7 +2325,7 @@ export default function ClienteDetalleClient({
                                   facturaId={f.id}
                                   estado={f.estado}
                                   variant="compact"
-                                  onAnulada={() => { void getFacturas(id).then(setFacturas); }}
+                                  onAnulada={() => { void getFacturas(id).then(setFacturas); void saldoFavor.recargar(); }}
                                 />
                               )}
                               {esAdmin && (

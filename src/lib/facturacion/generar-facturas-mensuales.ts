@@ -4,6 +4,8 @@ import { montosFacturaItemParaInsert } from "./factura-item-montos";
 import { obtenerSiguienteNumeroFacturaEmpresa } from "./factura-suscripcion-servidor";
 import { vencimientoPeriodo, toCalendarDateStr } from "@/lib/fechas/calendario";
 import { aplicarPlanPendienteSiVencido } from "./suscripcion-plan-pendiente";
+import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
+import { aplicarSaldoFavor, clientesConSaldoFavor } from "@/lib/cobranzas/saldos-favor-pg";
 
 /**
  * Motor de FACTURACIÓN MENSUAL automática de suscripciones (server-only).
@@ -58,6 +60,8 @@ export type ResumenFacturacionMensual = {
   skipped_cliente_inactivo: number;
   /** Facturas tipo=suscripcion de la empresa sin `periodo_facturado` (legacy sin backfill). */
   legacy_sin_periodo: number;
+  /** Facturas nuevas a las que se les descontó saldo a favor del cliente. */
+  saldo_favor_aplicado?: number;
   errores: ErrorSuscripcion[];
 };
 
@@ -107,6 +111,19 @@ export async function generarFacturasMensuales(opts: {
     legacy_sin_periodo: 0,
     errores: [],
   };
+
+  // Clientes con saldo a favor: a sus facturas nuevas se les descuenta solo. Si la empresa
+  // no usa saldos a favor (o la consulta falla), sigue sin descuento: nunca frena la facturación.
+  let schemaSaldos: string | null = null;
+  let conSaldoFavor = new Set<string>();
+  if (!dryRun) {
+    try {
+      schemaSaldos = await fetchDataSchemaForEmpresaId(empresaId);
+      conSaldoFavor = await clientesConSaldoFavor(schemaSaldos, empresaId);
+    } catch {
+      conSaldoFavor = new Set();
+    }
+  }
 
   // 1) Suscripciones activas (fuente real = suscripciones)
   let q = supabase
@@ -298,6 +315,18 @@ export async function generarFacturasMensuales(opts: {
         continue;
       }
       resumen.facturas_creadas++;
+
+      // Descuento automático del saldo a favor (queda registrado en el historial del cliente).
+      if (schemaSaldos && conSaldoFavor.has(clienteId)) {
+        try {
+          await aplicarSaldoFavor(schemaSaldos, empresaId, (factura as { id: string }).id, null,
+            { catalogId: null, authUserId: null, email: null }, { automatica: true });
+          resumen.saldo_favor_aplicado = (resumen.saldo_favor_aplicado ?? 0) + 1;
+        } catch (e) {
+          // Sin saldo en esa moneda o ya agotado: la factura queda pendiente como siempre.
+          console.warn("[facturacion-mensual] saldo a favor no aplicado", suscId, e instanceof Error ? e.message : e);
+        }
+      }
     } catch (e) {
       resumen.errores.push({ suscripcion_id: suscId, error: e instanceof Error ? e.message : String(e) });
     }

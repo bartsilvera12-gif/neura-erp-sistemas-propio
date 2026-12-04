@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import SmartCombobox, { type ComboOption } from "@/components/ui/SmartCombobox";
+import { SaldosFavorCobranzas } from "@/components/facturas/SaldoFavor";
 import { bancoSinReferencia, generarReferenciaBanco } from "@/lib/cobranzas/referencia-familiar";
 
 interface Cobro {
@@ -245,6 +246,8 @@ export default function ConciliacionClient() {
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       {ok && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{ok}</div>}
+
+      <SaldosFavorCobranzas />
 
       <div className="flex flex-wrap items-center gap-2">
         {["pendiente", "aprobado", "rechazado", "anulado", ""].map((e) => (

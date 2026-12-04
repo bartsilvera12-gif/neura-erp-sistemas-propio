@@ -378,7 +378,15 @@ export async function anularTransferencia(schemaRaw: string, empresaId: string, 
     );
     const p = pr[0];
     if (!p) throw new ConciliacionError("Pago no encontrado.", 404);
-    if (p.estado_contable === "revertido") throw new ConciliacionError("El pago ya fue revertido.", 409);
+    if (p.estado_contable === "revertido") {
+      const { rows: sf } = await client.query(
+        `SELECT 1 FROM ${quoteSchemaTable(schema, "saldos_favor")} WHERE pago_origen_id=$1::uuid AND empresa_id=$2::uuid LIMIT 1`,
+        [p.id, empresaId]
+      );
+      throw new ConciliacionError(sf.length > 0
+        ? "Este cobro quedó como saldo a favor del cliente (la factura fue anulada); no se puede anular desde Conciliación."
+        : "El pago ya fue revertido.", 409);
+    }
 
     const { rows: fr } = await client.query<{ estado: string; saldo: string; moneda: string; numero_factura: string }>(
       `SELECT estado, saldo, moneda, numero_factura FROM ${tF} WHERE id=$1::uuid AND empresa_id=$2::uuid FOR UPDATE`,

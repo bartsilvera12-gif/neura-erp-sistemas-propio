@@ -2253,7 +2253,7 @@ export default function ClienteDetalleClient({
                   </button>
                 </div>
               </div>
-              <SaldoFavorPanel saldos={saldoFavor.saldos} disponible={saldoFavor.disponible} disponibleUsd={saldoFavor.disponible_usd} />
+              <SaldoFavorPanel saldos={saldoFavor.saldos} disponible={saldoFavor.disponible} disponibleUsd={saldoFavor.disponible_usd} clienteId={id} onDescontado={() => { void getFacturas(id).then(setFacturas); void saldoFavor.recargar(); }} />
               {facturas.length === 0 ? (
                 <p className="text-sm text-gray-400 py-8 text-center">No hay facturas registradas.</p>
               ) : (

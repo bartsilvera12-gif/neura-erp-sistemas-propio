@@ -1232,7 +1232,7 @@ function GestionClientesPageInner() {
                   <div>
                     {saldoFavor.saldos.length > 0 ? (
                       <div className="border-b border-slate-100 p-2">
-                        <SaldoFavorPanel saldos={saldoFavor.saldos} disponible={saldoFavor.disponible} disponibleUsd={saldoFavor.disponible_usd} />
+                        <SaldoFavorPanel saldos={saldoFavor.saldos} disponible={saldoFavor.disponible} disponibleUsd={saldoFavor.disponible_usd} clienteId={selected?.id ?? null} onDescontado={recargarFacturasYSaldo} />
                       </div>
                     ) : null}
                     {facturasOrdenadas.length > 0 ? (

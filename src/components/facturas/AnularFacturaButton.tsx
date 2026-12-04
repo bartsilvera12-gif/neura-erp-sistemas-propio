@@ -173,7 +173,7 @@ export function AnularFacturaButton({
                   <span>
                     Dejar el pago como saldo a favor del cliente
                     <span className="block font-normal text-slate-600">
-                      Los {fmtMonto(info.total_pagado)} quedan a favor del cliente para aplicarlos a otras facturas. No se devuelve ni se revierte el cobro.
+                      Los {fmtMonto(info.total_pagado)} quedan a favor del cliente y se descuentan solos de sus facturas de suscripción pendientes y de las próximas. No se devuelve ni se revierte el cobro.
                     </span>
                   </span>
                 </label>

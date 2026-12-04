@@ -5,7 +5,7 @@ import { obtenerSiguienteNumeroFacturaEmpresa } from "./factura-suscripcion-serv
 import { vencimientoPeriodo, toCalendarDateStr } from "@/lib/fechas/calendario";
 import { aplicarPlanPendienteSiVencido } from "./suscripcion-plan-pendiente";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
-import { aplicarSaldoFavor, clientesConSaldoFavor } from "@/lib/cobranzas/saldos-favor-pg";
+import { aplicarSaldoFavor, aplicarSaldoFavorAPendientes, clientesConSaldoFavor } from "@/lib/cobranzas/saldos-favor-pg";
 
 /**
  * Motor de FACTURACIÓN MENSUAL automática de suscripciones (server-only).
@@ -329,6 +329,14 @@ export async function generarFacturasMensuales(opts: {
       }
     } catch (e) {
       resumen.errores.push({ suscripcion_id: suscId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  // Repaso: clientes a los que les quedó saldo a favor y alguna factura de suscripción pendiente.
+  if (schemaSaldos && conSaldoFavor.size > 0) {
+    for (const cid of conSaldoFavor) {
+      const r = await aplicarSaldoFavorAPendientes(schemaSaldos, empresaId, cid, { catalogId: null, authUserId: null, email: null });
+      if (r.facturas > 0) resumen.saldo_favor_aplicado = (resumen.saldo_favor_aplicado ?? 0) + r.facturas;
     }
   }
 

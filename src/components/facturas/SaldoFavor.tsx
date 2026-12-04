@@ -60,11 +60,35 @@ export function useSaldosFavor(clienteId: string | null | undefined, opts: { tod
 }
 
 /** Tarjeta con el saldo a favor, su origen y a qué facturas se aplicó. No se muestra si nunca hubo. */
-export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrarCliente = false, titulo = "Saldo a favor" }: {
+export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrarCliente = false, titulo = "Saldo a favor", clienteId, onDescontado }: {
   saldos: SaldoFavorItem[]; disponible: number; disponibleUsd?: number; mostrarCliente?: boolean; titulo?: string;
+  /** Con cliente: ofrece descontar ahora el saldo de sus facturas de suscripción pendientes. */
+  clienteId?: string | null;
+  onDescontado?: () => void | Promise<void>;
 }) {
+  const [descontando, setDescontando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   if (saldos.length === 0) return null;
   const hay = disponible > 0 || disponibleUsd > 0;
+  async function descontar() {
+    if (!clienteId) return;
+    setDescontando(true); setAviso(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/saldos-favor", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cliente_id: clienteId }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; data?: { facturas: number; aplicado: number } };
+      if (!res.ok || !j.success) { setAviso(j.error ?? `Error ${res.status}`); return; }
+      setAviso(j.data && j.data.facturas > 0
+        ? `Se descontaron ${fmtMonto(j.data.aplicado, "GS")} de ${j.data.facturas} factura(s).`
+        : "No hay facturas de suscripción pendientes para descontar.");
+      await onDescontado?.();
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : "Error de red");
+    } finally {
+      setDescontando(false);
+    }
+  }
   return (
     <div className={`rounded-xl border p-4 ${hay ? "border-emerald-200 bg-emerald-50/60" : "border-slate-200 bg-slate-50"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -74,6 +98,16 @@ export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrar
           <span className="ml-1 text-xs font-medium text-slate-500">disponible</span>
         </p>
       </div>
+      <p className="mt-1 text-xs text-slate-500">
+        Se descuenta solo de las facturas de suscripción pendientes y de las próximas que se generen. Si no alcanza para una factura, cobra lo que queda y el resto sigue a pagar.
+        {clienteId && hay && (
+          <button type="button" disabled={descontando} onClick={() => void descontar()}
+            className="ml-2 font-semibold text-[#3F8E91] hover:underline disabled:opacity-50">
+            {descontando ? "Descontando…" : "Descontar ahora"}
+          </button>
+        )}
+      </p>
+      {aviso && <p className="mt-1 text-xs font-medium text-slate-700">{aviso}</p>}
       <ul className="mt-3 space-y-2">
         {saldos.map((s) => (
           <li key={s.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
@@ -97,16 +131,18 @@ export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrar
               {s.motivo ? ` — ${s.motivo}` : ""}
             </p>
             {s.aplicaciones.length > 0 && (
-              <p className="mt-1 text-slate-500">
-                Aplicado a:{" "}
+              <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 text-slate-600">
                 {s.aplicaciones.map((a, i) => (
-                  <span key={`${a.factura_id}-${i}`}>
-                    {i > 0 ? ", " : ""}
-                    <Link href={`/facturas/${a.factura_id}`} className="font-medium text-[#3F8E91] hover:underline">{a.numero_factura ?? "factura"}</Link>
-                    {" "}({fmtMonto(a.monto, s.moneda)}, {fmtFecha(a.fecha)}{a.automatica ? ", automático" : ""})
-                  </span>
+                  <li key={`${a.factura_id}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span>
+                      {fmtFecha(a.fecha)} · descontado de{" "}
+                      <Link href={`/facturas/${a.factura_id}`} className="font-medium text-[#3F8E91] hover:underline">{a.numero_factura ?? "factura"}</Link>
+                      {a.automatica ? " (automático)" : ""}
+                    </span>
+                    <span className="tabular-nums font-semibold text-slate-700">− {fmtMonto(a.monto, s.moneda)}</span>
+                  </li>
                 ))}
-              </p>
+              </ul>
             )}
           </li>
         ))}

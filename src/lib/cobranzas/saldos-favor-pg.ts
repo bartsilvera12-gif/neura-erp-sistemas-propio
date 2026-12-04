@@ -92,7 +92,7 @@ export async function infoAnulacionFactura(schemaRaw: string, empresaId: string,
 
 // ── Anular factura dejando los pagos como saldo a favor ─────────────────────
 
-export interface AnularConSaldoResult { saldo_generado: number; creditos: number; asiento_reversion_venta_id: string | null }
+export interface AnularConSaldoResult { saldo_generado: number; creditos: number; asiento_reversion_venta_id: string | null; cliente_id: string }
 
 /**
  * Anula la factura y deja sus pagos vigentes como saldo a favor del cliente. Atómico:
@@ -225,7 +225,7 @@ export async function anularFacturaConSaldoFavor(schemaRaw: string, empresaId: s
     );
 
     await client.query("COMMIT");
-    return { saldo_generado: total, creditos: origenes.length, asiento_reversion_venta_id: reversionVentaId };
+    return { saldo_generado: total, creditos: origenes.length, asiento_reversion_venta_id: reversionVentaId, cliente_id: f.cliente_id };
   } catch (e) {
     await client.query("ROLLBACK").catch(() => null);
     throw e;
@@ -351,6 +351,46 @@ export async function aplicarSaldoFavor(
   } finally {
     client.release();
   }
+}
+
+// ── Descuento automático en facturas de suscripción pendientes ──────────────
+
+export interface AutoAplicadoResult { facturas: number; aplicado: number; detalle: { factura_id: string; numero_factura: string; aplicado: number; saldo_factura: number }[] }
+
+/**
+ * Descuenta solo el saldo a favor del cliente de sus facturas de SUSCRIPCIÓN pendientes
+ * (la que vence primero, primero). Si el saldo no alcanza para una factura, aplica lo que
+ * queda y la factura sigue pendiente por la diferencia. Cada aplicación es su propia
+ * transacción y queda registrada como automática. Nunca lanza: devuelve lo que pudo aplicar.
+ */
+export async function aplicarSaldoFavorAPendientes(schemaRaw: string, empresaId: string, clienteId: string, actor: Actor): Promise<AutoAplicadoResult> {
+  const res: AutoAplicadoResult = { facturas: 0, aplicado: 0, detalle: [] };
+  try {
+    const schema = assertAllowedChatDataSchema(schemaRaw);
+    const tF = quoteSchemaTable(schema, "facturas");
+    const tS = quoteSchemaTable(schema, "saldos_favor");
+    const { rows } = await pool().query<{ id: string; numero_factura: string }>(
+      `SELECT f.id, f.numero_factura FROM ${tF} f
+        WHERE f.empresa_id=$1::uuid AND f.cliente_id=$2::uuid AND f.saldo > 0
+          AND f.estado IN ('Pendiente','Vencido')
+          AND (f.tipo = 'suscripcion' OR f.suscripcion_id IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM ${tS} s WHERE s.empresa_id=f.empresa_id AND s.cliente_id=f.cliente_id AND s.moneda=f.moneda AND s.saldo > 0)
+        ORDER BY f.fecha_vencimiento NULLS LAST, f.fecha, f.created_at`, [empresaId, clienteId]
+    );
+    for (const f of rows) {
+      try {
+        const r = await aplicarSaldoFavor(schema, empresaId, f.id, null, actor, { automatica: true });
+        res.facturas++; res.aplicado += r.aplicado;
+        res.detalle.push({ factura_id: f.id, numero_factura: f.numero_factura, aplicado: r.aplicado, saldo_factura: r.saldo_factura });
+      } catch (e) {
+        // Sin saldo en esa moneda (ya se agotó) u otra traba puntual: se sigue con la próxima.
+        if (!(e instanceof SaldoFavorError)) console.error("[saldo a favor automático]", f.numero_factura, e instanceof Error ? e.message : e);
+      }
+    }
+  } catch (e) {
+    console.error("[saldo a favor automático]", e instanceof Error ? e.message : e);
+  }
+  return res;
 }
 
 // ── Lecturas ────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import { evaluarAnulacionFactura } from "@/lib/facturacion/anulacion-rules";
 import { requireCobranzasApiAccess, requireTenantUserApiAccess } from "@/lib/contabilidad/contabilidad-auth";
 import { getAuthUserForApiRoute } from "@/lib/auth/get-auth-user-for-api-route";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
-import { anularFacturaConSaldoFavor, infoAnulacionFactura, SaldoFavorError } from "@/lib/cobranzas/saldos-favor-pg";
+import { anularFacturaConSaldoFavor, aplicarSaldoFavorAPendientes, infoAnulacionFactura, SaldoFavorError } from "@/lib/cobranzas/saldos-favor-pg";
 import { ContabilidadError } from "@/lib/contabilidad/asientos-pg";
 
 export const runtime = "nodejs";
@@ -38,12 +38,16 @@ async function anularConSaldoFavor(request: NextRequest, facturaId: string, moti
   try {
     const user = await getAuthUserForApiRoute(request);
     const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
-    const res = await anularFacturaConSaldoFavor(schema, auth.empresaId, facturaId, motivo, {
-      catalogId: auth.usuarioCatalogId, authUserId: user?.id ?? null, email: auth.usuarioEmail,
-    });
+    const actor = { catalogId: auth.usuarioCatalogId, authUserId: user?.id ?? null, email: auth.usuarioEmail };
+    const res = await anularFacturaConSaldoFavor(schema, auth.empresaId, facturaId, motivo, actor);
+    // El saldo nuevo se descuenta solo de las facturas de suscripción que el cliente tenga pendientes.
+    const auto = res.cliente_id
+      ? await aplicarSaldoFavorAPendientes(schema, auth.empresaId, res.cliente_id, actor)
+      : { facturas: 0, aplicado: 0, detalle: [] };
     return NextResponse.json(successResponse({
       factura_id: facturaId, estado: "Anulado", saldo: 0, ya_estaba_anulada: false,
       saldo_a_favor_generado: res.saldo_generado,
+      aplicado_automatico: auto,
     }));
   } catch (e) {
     if (e instanceof SaldoFavorError || e instanceof ContabilidadError) {

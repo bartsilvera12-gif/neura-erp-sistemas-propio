@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Ban } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 /**
@@ -33,8 +34,8 @@ export function AnularFacturaButton({
   facturaId: string;
   /** `facturas.estado` actual (para ocultar la acción si ya no aplica). */
   estado: string;
-  /** `full` para detalle de factura; `compact` para celdas de tabla. */
-  variant?: "full" | "compact";
+  /** `full` para detalle de factura; `compact` para celdas de tabla; `icon` = solo ícono (filas con íconos). */
+  variant?: "full" | "compact" | "icon";
   onAnulada?: () => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -108,7 +109,9 @@ export function AnularFacturaButton({
   const fmtMonto = (n: number) => `${monedaLabel} ${Number(n).toLocaleString(info?.moneda === "USD" ? "en-US" : "es-PY")}`;
 
   const triggerCls =
-    variant === "compact"
+    variant === "icon"
+      ? "inline-flex items-center justify-center w-8 h-8 rounded-lg border border-transparent transition-colors text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+      : variant === "compact"
       ? "inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-2 py-1 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50"
       : "inline-flex items-center justify-center rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:border-red-400 hover:bg-red-50";
 
@@ -122,9 +125,10 @@ export function AnularFacturaButton({
           setOpen(true);
         }}
         className={triggerCls}
-        title="Anular factura (anulación administrativa)"
+        title={variant === "icon" ? "Anular factura" : "Anular factura (anulación administrativa)"}
+        aria-label="Anular factura"
       >
-        Anular factura
+        {variant === "icon" ? <Ban className="w-4 h-4" strokeWidth={1.75} /> : "Anular factura"}
       </button>
 
       {open && typeof document !== "undefined" && createPortal(

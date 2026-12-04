@@ -21,7 +21,8 @@ import ClienteContactosResumen from "@/components/clientes/ClienteContactosResum
 import { ProyectosClienteGestion } from "@/components/gestion-clientes/ProyectosClienteGestion";
 import AccesoSistemaCliente from "@/components/gestion-clientes/AccesoSistemaCliente";
 import { RegistrarPagoModal } from "@/components/pagos/RegistrarPagoModal";
-import { SaldoFavorPanel, useSaldosFavor } from "@/components/facturas/SaldoFavor";
+import { AnularFacturaButton } from "@/components/facturas/AnularFacturaButton";
+import { AplicarSaldoFavorButton, SaldoFavorPanel, useSaldosFavor } from "@/components/facturas/SaldoFavor";
 import FacturarVentaModal from "@/components/facturacion/FacturarVentaModal";
 import { SifenEstadoBadge } from "@/components/sifen/SifenEstadoBadge";
 import { useFacturaSifenEstados } from "@/hooks/useFacturaSifenEstados";
@@ -163,7 +164,10 @@ function FacturaRowAccionesSifen({
   sifenAprobado,
   tienePago,
   onVerRecibos,
+  extra,
 }: {
+  /** Íconos adicionales de la fila (anular, aplicar saldo a favor), en la misma línea. */
+  extra?: React.ReactNode;
   facturaId: string;
   sifenAprobado: boolean;
   puedeCobrar: boolean;
@@ -207,6 +211,7 @@ function FacturaRowAccionesSifen({
           <Printer className="w-4 h-4" strokeWidth={1.75} />
         </button>
       )}
+      {extra}
       {puedeCobrar && onCobrar ? (
         <button
           type="button"
@@ -744,6 +749,11 @@ function GestionClientesPageInner() {
   const [contactosRev, setContactosRev] = useState(0);
   const [facturaCobroModal, setFacturaCobroModal] = useState<Factura | null>(null);
   const saldoFavor = useSaldosFavor(selected?.id ?? null);
+  const recargarSaldoFavor = saldoFavor.recargar;
+  const recargarFacturasYSaldo = useCallback(async () => {
+    if (selected) await getFacturas(selected.id).then(setFacturas);
+    await recargarSaldoFavor();
+  }, [selected, recargarSaldoFavor]);
   const [recibosFactura, setRecibosFactura] = useState<Factura | null>(null);
   const [facturasDetalleAbierto, setFacturasDetalleAbierto] = useState(true);
   const [panelFiltrosFacturas, setPanelFiltrosFacturas] = useState(false);
@@ -1370,6 +1380,29 @@ function GestionClientesPageInner() {
                                     onCobrar={() => setFacturaCobroModal(f)}
                                     tienePago={f.saldo < f.monto || f._estadoEfectivo === "Pagado"}
                                     onVerRecibos={() => setRecibosFactura(f)}
+                                    extra={
+                                      <>
+                                        <AplicarSaldoFavorButton
+                                          facturaId={f.id}
+                                          numeroFactura={f.numero_factura}
+                                          saldoFactura={f.saldo}
+                                          estado={f.estado}
+                                          moneda={f.moneda}
+                                          disponible={f.moneda === "USD" ? saldoFavor.disponible_usd : saldoFavor.disponible}
+                                          variant="icon"
+                                          onAplicado={recargarFacturasYSaldo}
+                                        />
+                                        {/* Con documento aprobado en SIFEN el camino es cancelar en la SET o nota de crédito. */}
+                                        {sifenPorFactura[f.id]?.estado_sifen !== "aprobado" ? (
+                                          <AnularFacturaButton
+                                            facturaId={f.id}
+                                            estado={f.estado}
+                                            variant="icon"
+                                            onAnulada={recargarFacturasYSaldo}
+                                          />
+                                        ) : null}
+                                      </>
+                                    }
                                   />
                                 </td>
                               </tr>

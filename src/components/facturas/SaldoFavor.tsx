@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { Wallet } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
 
@@ -142,7 +143,7 @@ export function AplicarSaldoFavorButton({ facturaId, numeroFactura, saldoFactura
   facturaId: string; numeroFactura?: string; saldoFactura: number; estado: string; moneda?: string;
   /** Saldo a favor disponible del cliente en la moneda de la factura. */
   disponible: number;
-  variant?: "full" | "compact";
+  variant?: "full" | "compact" | "icon";
   onAplicado?: () => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -175,15 +176,18 @@ export function AplicarSaldoFavorButton({ facturaId, numeroFactura, saldoFactura
     }
   }
 
-  const cls = variant === "compact"
+  const cls = variant === "icon"
+    ? "inline-flex items-center justify-center w-8 h-8 rounded-lg border border-transparent transition-colors text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+    : variant === "compact"
     ? "inline-flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50"
     : "inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-400 hover:bg-emerald-50";
 
   return (
     <>
-      <button type="button" className={cls} title="Pagar esta factura con el saldo a favor del cliente"
+      <button type="button" className={cls} aria-label="Aplicar saldo a favor"
+        title={variant === "icon" ? `Aplicar saldo a favor (disponible ${fmtMonto(disponible, moneda)})` : "Pagar esta factura con el saldo a favor del cliente"}
         onClick={() => { setMonto(String(maximo)); setError(null); setOpen(true); }}>
-        Aplicar saldo a favor
+        {variant === "icon" ? <Wallet className="w-4 h-4" strokeWidth={1.75} /> : "Aplicar saldo a favor"}
       </button>
       {open && (
         <CapaModal onClose={enviando ? undefined : () => setOpen(false)} z="z-[120]">

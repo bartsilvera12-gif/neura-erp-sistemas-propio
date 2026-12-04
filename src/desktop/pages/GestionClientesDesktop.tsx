@@ -21,8 +21,7 @@ import ClienteContactosResumen from "@/components/clientes/ClienteContactosResum
 import { ProyectosClienteGestion } from "@/components/gestion-clientes/ProyectosClienteGestion";
 import AccesoSistemaCliente from "@/components/gestion-clientes/AccesoSistemaCliente";
 import { RegistrarPagoModal } from "@/components/pagos/RegistrarPagoModal";
-import { AnularFacturaButton } from "@/components/facturas/AnularFacturaButton";
-import { AplicarSaldoFavorButton, SaldoFavorPanel, useSaldosFavor } from "@/components/facturas/SaldoFavor";
+import { SaldoFavorPanel, useSaldosFavor } from "@/components/facturas/SaldoFavor";
 import FacturarVentaModal from "@/components/facturacion/FacturarVentaModal";
 import { SifenEstadoBadge } from "@/components/sifen/SifenEstadoBadge";
 import { useFacturaSifenEstados } from "@/hooks/useFacturaSifenEstados";
@@ -745,11 +744,6 @@ function GestionClientesPageInner() {
   const [contactosRev, setContactosRev] = useState(0);
   const [facturaCobroModal, setFacturaCobroModal] = useState<Factura | null>(null);
   const saldoFavor = useSaldosFavor(selected?.id ?? null);
-  const recargarSaldoFavor = saldoFavor.recargar;
-  const recargarFacturasYSaldo = useCallback(async () => {
-    if (selected) await getFacturas(selected.id).then(setFacturas);
-    await recargarSaldoFavor();
-  }, [selected, recargarSaldoFavor]);
   const [recibosFactura, setRecibosFactura] = useState<Factura | null>(null);
   const [facturasDetalleAbierto, setFacturasDetalleAbierto] = useState(true);
   const [panelFiltrosFacturas, setPanelFiltrosFacturas] = useState(false);
@@ -1377,27 +1371,6 @@ function GestionClientesPageInner() {
                                     tienePago={f.saldo < f.monto || f._estadoEfectivo === "Pagado"}
                                     onVerRecibos={() => setRecibosFactura(f)}
                                   />
-                                  <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 empty:hidden">
-                                    <AplicarSaldoFavorButton
-                                      facturaId={f.id}
-                                      numeroFactura={f.numero_factura}
-                                      saldoFactura={f.saldo}
-                                      estado={f.estado}
-                                      moneda={f.moneda}
-                                      disponible={f.moneda === "USD" ? saldoFavor.disponible_usd : saldoFavor.disponible}
-                                      variant="compact"
-                                      onAplicado={recargarFacturasYSaldo}
-                                    />
-                                    {/* Con documento aprobado en SIFEN el camino es cancelar en la SET o nota de crédito. */}
-                                    {sifenPorFactura[f.id]?.estado_sifen !== "aprobado" ? (
-                                      <AnularFacturaButton
-                                        facturaId={f.id}
-                                        estado={f.estado}
-                                        variant="compact"
-                                        onAnulada={recargarFacturasYSaldo}
-                                      />
-                                    ) : null}
-                                  </div>
                                 </td>
                               </tr>
                             ))}

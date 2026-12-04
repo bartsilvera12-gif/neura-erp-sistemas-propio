@@ -430,6 +430,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const entraAQa = codigoNuevo === "qa" && codigoAnterior !== "qa";
       if (entraAQa) {
         try {
+          // Todas las FKs de qa_center.* (owner_user_id, created_by,
+          // triggered_by_user_id) referencian auth.users(id), no el id del
+          // catálogo neura.usuarios. Si pasamos usuarioCatalogId directo,
+          // el INSERT revienta con "projects_owner_user_id_fkey". Lookup
+          // de auth_user_id del catálogo por el id del usuario que gatilla.
+          const { data: catUser } = await sb
+            .from("usuarios")
+            .select("auth_user_id")
+            .eq("id", auth.usuarioCatalogId)
+            .maybeSingle();
+          const authUserId =
+            (catUser as { auth_user_id?: string | null } | null)?.auth_user_id ?? null;
+          if (!authUserId) {
+            qaDiag = { paso: "sync", detalle: "usuario_sin_auth_user_id" };
+          }
           let qaProjectId = await withQaClient(async (c) => {
             const q = await c.query(
               `SELECT id FROM qa_center.projects
@@ -444,13 +459,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           // repositorio en la pestaña Credenciales). Si falta alguno, queda
           // en null y seguimos: el usuario verá el estado cambiado pero sin
           // run (que es lo mismo que hace el modal legacy del kanban).
-          if (!qaProjectId) {
+          if (!qaProjectId && authUserId) {
             try {
               const sync = await syncQaDesdePrimeraCredencial({
                 sb,
                 empresaId,
                 proyectoId: pid,
-                usuarioId: auth.usuarioCatalogId,
+                usuarioId: authUserId,
               });
               if (sync.ok && sync.vinculado) {
                 qaProjectId = sync.qaProjectId;
@@ -482,7 +497,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               const bucketMin = Math.floor(Date.now() / 60_000);
               const r = await handleInteractuarAgente({
                 projectId: qaProjectId,
-                userId: auth.usuarioCatalogId,
+                userId: authUserId,
                 clientRequestId: `cambio-estado-qa-${pid}-${bucketMin}`,
                 repo,
               });

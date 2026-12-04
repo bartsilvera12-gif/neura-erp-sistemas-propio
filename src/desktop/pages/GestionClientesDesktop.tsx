@@ -181,7 +181,7 @@ function FacturaRowAccionesSifen({
   const disabledCls = "text-slate-200 cursor-not-allowed opacity-45 pointer-events-none";
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
+    <div className="flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
       {tienePago && onVerRecibos ? (
         <button
           type="button"
@@ -1397,7 +1397,7 @@ function GestionClientesPageInner() {
                                           <AnularFacturaButton
                                             facturaId={f.id}
                                             estado={f.estado}
-                                            variant="icon"
+                                            variant="mini"
                                             onAnulada={recargarFacturasYSaldo}
                                           />
                                         ) : null}

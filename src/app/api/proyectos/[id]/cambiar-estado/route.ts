@@ -421,6 +421,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // client_request_id para que doble-click o reintentos no dupliquen.
     // Fail-safe: si no hay proyecto QA vinculado, o si el disparo falla, se
     // loguea y se sigue — el cambio de estado ya quedó guardado.
+    // Diagnóstico surfaced to the client: cuando el user mueve a QA y algo del
+    // auto-vincular/run falla, este objeto queda en la respuesta para que se
+    // vea en DevTools → Network (sin depender de logs del servidor).
+    let qaDiag: { paso: string; detalle: string } | null = null;
     {
       const codigoAnterior = String(estadoAnteriorCodigo ?? "").trim().toLowerCase();
       const entraAQa = codigoNuevo === "qa" && codigoAnterior !== "qa";
@@ -451,20 +455,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               if (sync.ok && sync.vinculado) {
                 qaProjectId = sync.qaProjectId;
               } else if (sync.ok) {
+                qaDiag = { paso: "sync", detalle: `no_vinculado:${sync.reason}` };
                 console.warn("[cambiar-estado] no se auto-vinculó QA", {
                   proyectoId: pid,
                   reason: sync.reason,
                 });
               } else {
+                qaDiag = { paso: "sync", detalle: `error:${sync.error}` };
                 console.warn("[cambiar-estado] error auto-vinculando QA", {
                   proyectoId: pid,
                   error: sync.error,
                 });
               }
             } catch (eSync) {
+              const msg = eSync instanceof Error ? eSync.message : String(eSync);
+              qaDiag = { paso: "sync", detalle: `excepcion:${msg}` };
               console.warn("[cambiar-estado] excepcion auto-vinculando QA", {
                 proyectoId: pid,
-                error: eSync instanceof Error ? eSync.message : String(eSync),
+                error: msg,
               });
             }
           }
@@ -479,20 +487,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
                 repo,
               });
               if (!r.ok) {
+                qaDiag = { paso: "run", detalle: r.body?.error ?? `HTTP ${r.status}` };
                 console.warn("[cambiar-estado] QA auto-run no disparado", {
                   proyectoId: pid,
                   qaProjectId,
                   error: r.body?.error ?? `HTTP ${r.status}`,
                 });
+              } else {
+                qaDiag = { paso: "run", detalle: `ok:run_id=${r.body.run_id}` };
               }
             } else {
+              qaDiag = { paso: "run", detalle: "qa_db_url_no_configurada" };
               console.warn("[cambiar-estado] QA_DB_URL no configurada; no se dispara run");
             }
           }
         } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          qaDiag = { paso: "outer", detalle: msg };
           console.warn("[cambiar-estado] excepcion disparando QA auto-run", {
             proyectoId: pid,
-            error: e instanceof Error ? e.message : String(e),
+            error: msg,
           });
         }
       }
@@ -503,7 +517,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!first) return NextResponse.json(errorResponse("No encontrado"), { status: 404 });
 
     const enriched = await enrichProyectosRows(sb, empresaId, [first as Record<string, unknown>]);
-    return NextResponse.json(successResponse(enriched[0]));
+    const payload = qaDiag
+      ? { ...(enriched[0] as Record<string, unknown>), qa_diag: qaDiag }
+      : enriched[0];
+    return NextResponse.json(successResponse(payload));
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Error";
     return NextResponse.json(errorResponse(msg), { status: 500 });

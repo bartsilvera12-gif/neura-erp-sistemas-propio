@@ -16,6 +16,9 @@
 
 import { withQaClient } from "./pg-pool";
 import { createServiceRoleClient } from "@/lib/supabase/service-admin";
+import { generarPdfRun } from "./qa-report-pdf";
+import { PROYECTOS_BUCKET } from "@/lib/proyectos/proyectos-archivos-storage";
+import { buildQAObservacionArchivoPath } from "@/lib/proyectos/qa-shared";
 
 export type SyncCrmObservacionInput = {
   runId: string;
@@ -223,6 +226,60 @@ export async function syncCrmObservacionDesdeRun(
 
     if (!observacionId) {
       return { ok: false, error: `no_se_pudo_insertar_observacion: ${ultimoError ?? "desconocido"}` };
+    }
+
+    // 6) Adjuntar el PDF del reporte en "Capturas" del ticket. Lo generamos
+    // en memoria y lo subimos al bucket `proyectos`; después registramos la
+    // fila en `proyecto_qa_observacion_archivos`. Fail-safe: si falla el
+    // adjunto, la observación ya quedó creada (con el link en la descripción).
+    try {
+      const pdfRes = await generarPdfRun(input.runId);
+      if (pdfRes.ok) {
+        const nombreArchivo = pdfRes.filename;
+        const storagePath = buildQAObservacionArchivoPath(
+          empresaId,
+          sourceProjectId,
+          observacionId,
+          nombreArchivo
+        );
+        const up = await sb.storage
+          .from(PROYECTOS_BUCKET)
+          .upload(storagePath, new Uint8Array(pdfRes.buffer), {
+            contentType: "application/pdf",
+            upsert: false,
+          });
+        if (!up.error) {
+          const { error: archErr } = await sb
+            .schema("neura" as never)
+            .from("proyecto_qa_observacion_archivos")
+            .insert({
+              empresa_id: empresaId,
+              proyecto_id: sourceProjectId,
+              observacion_id: observacionId,
+              nombre: nombreArchivo,
+              storage_bucket: PROYECTOS_BUCKET,
+              storage_path: storagePath,
+              mime_type: "application/pdf",
+              size_bytes: pdfRes.buffer.length,
+              sort_order: 0,
+              uploaded_by: null,
+            });
+          if (archErr) {
+            // La fila falló: sacamos el objeto huérfano del bucket.
+            await sb.storage.from(PROYECTOS_BUCKET).remove([storagePath]).catch(() => undefined);
+            console.warn("[sync-crm-observacion] no se registró el PDF adjunto:", archErr.message);
+          }
+        } else {
+          console.warn("[sync-crm-observacion] no se subió el PDF al storage:", up.error.message);
+        }
+      } else {
+        console.warn("[sync-crm-observacion] no se generó el PDF del run:", pdfRes.message);
+      }
+    } catch (errPdf) {
+      console.warn(
+        "[sync-crm-observacion] error adjuntando PDF:",
+        errPdf instanceof Error ? errPdf.message : String(errPdf)
+      );
     }
 
     return {

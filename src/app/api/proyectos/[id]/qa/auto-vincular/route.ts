@@ -43,11 +43,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const sb = await getChatServiceClientForEmpresa(auth.empresaId);
+    // Las FKs de qa_center.* apuntan a auth.users(id), no a neura.usuarios.id.
+    // Si pasamos usuarioCatalogId el INSERT rompe con projects_owner_user_id_fkey.
+    const { data: catUser } = await sb
+      .from("usuarios")
+      .select("auth_user_id")
+      .eq("id", auth.usuarioCatalogId)
+      .maybeSingle();
+    const authUserId =
+      (catUser as { auth_user_id?: string | null } | null)?.auth_user_id ?? null;
+    if (!authUserId) {
+      return NextResponse.json(
+        successResponse({ vinculado: false, reason: "usuario_sin_auth_user_id" })
+      );
+    }
     const res = await syncQaDesdePrimeraCredencial({
       sb,
       empresaId: auth.empresaId,
       proyectoId,
-      usuarioId: auth.usuarioCatalogId,
+      usuarioId: authUserId,
     });
 
     if (!res.ok) {
@@ -74,7 +88,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           if (repo) {
             const r = await handleInteractuarAgente({
               projectId: res.qaProjectId,
-              userId: auth.usuarioCatalogId,
+              userId: authUserId,
               clientRequestId: `auto-first-run-${res.qaProjectId}`,
               repo,
             });

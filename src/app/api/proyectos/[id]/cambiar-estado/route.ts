@@ -11,6 +11,9 @@ import { patchAsignacionQa, qaDeLaEmpresa, resolverQaUnica } from "@/lib/proyect
 import { notificarEntradaQA } from "@/lib/proyectos/qa-notificaciones";
 import { abrirRevisionQA, cerrarRevisionQA } from "@/lib/proyectos/qa-revisiones";
 import { esEstadoPausado, etapaDesdeEstado } from "@/lib/proyectos/estados-tablero";
+import { withQaClient } from "@/lib/qa/pg-pool";
+import { buildQaRepo } from "@/lib/qa/route-helpers";
+import { handleInteractuarAgente } from "@/lib/qa/handle-analizar-erp";
 import {
   BRIEF_KEY_ESQUELETO_ENTREGADO,
   ESTADO_CONFIRMA_ESQUELETO,
@@ -404,6 +407,60 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           resultado,
           estadoSalidaId: nuevoEstadoId,
         });
+      }
+    }
+
+    // --- QA Center: disparar análisis automático al entrar a QA --------------
+    // Se dispara SIEMPRE que el proyecto entra a la columna QA (por drag del
+    // kanban, por el dropdown del modal, o por cualquier otra vía). Antes el
+    // trigger vivía sólo en el handler del drag y únicamente si era la primera
+    // vinculación (created=true), así que un proyecto ya vinculado volvía a QA
+    // sin que nada lo analizara. Ahora es server-side y por entrada: cada ida
+    // a QA deja un run nuevo en cola, con idempotencia de 10 min por
+    // client_request_id para que doble-click o reintentos no dupliquen.
+    // Fail-safe: si no hay proyecto QA vinculado, o si el disparo falla, se
+    // loguea y se sigue — el cambio de estado ya quedó guardado.
+    {
+      const codigoAnterior = String(estadoAnteriorCodigo ?? "").trim().toLowerCase();
+      const entraAQa = codigoNuevo === "qa" && codigoAnterior !== "qa";
+      if (entraAQa) {
+        try {
+          const qaProjectId = await withQaClient(async (c) => {
+            const q = await c.query(
+              `SELECT id FROM qa_center.projects
+                WHERE source_project_id = $1 AND archived_at IS NULL
+                LIMIT 1`,
+              [pid]
+            );
+            return (q.rows[0]?.id as string | undefined) ?? null;
+          });
+          if (qaProjectId) {
+            const repo = buildQaRepo();
+            if (repo) {
+              const bucketMin = Math.floor(Date.now() / 60_000);
+              const r = await handleInteractuarAgente({
+                projectId: qaProjectId,
+                userId: auth.usuarioCatalogId,
+                clientRequestId: `cambio-estado-qa-${pid}-${bucketMin}`,
+                repo,
+              });
+              if (!r.ok) {
+                console.warn("[cambiar-estado] QA auto-run no disparado", {
+                  proyectoId: pid,
+                  qaProjectId,
+                  error: r.body?.error ?? `HTTP ${r.status}`,
+                });
+              }
+            } else {
+              console.warn("[cambiar-estado] QA_DB_URL no configurada; no se dispara run");
+            }
+          }
+        } catch (e) {
+          console.warn("[cambiar-estado] excepcion disparando QA auto-run", {
+            proyectoId: pid,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
       }
     }
 

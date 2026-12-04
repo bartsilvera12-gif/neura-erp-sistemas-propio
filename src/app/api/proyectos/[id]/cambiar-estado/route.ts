@@ -14,6 +14,7 @@ import { esEstadoPausado, etapaDesdeEstado } from "@/lib/proyectos/estados-table
 import { withQaClient } from "@/lib/qa/pg-pool";
 import { buildQaRepo } from "@/lib/qa/route-helpers";
 import { handleInteractuarAgente } from "@/lib/qa/handle-analizar-erp";
+import { syncQaDesdePrimeraCredencial } from "@/lib/qa/sync-desde-credenciales";
 import {
   BRIEF_KEY_ESQUELETO_ENTREGADO,
   ESTADO_CONFIRMA_ESQUELETO,
@@ -425,7 +426,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const entraAQa = codigoNuevo === "qa" && codigoAnterior !== "qa";
       if (entraAQa) {
         try {
-          const qaProjectId = await withQaClient(async (c) => {
+          let qaProjectId = await withQaClient(async (c) => {
             const q = await c.query(
               `SELECT id FROM qa_center.projects
                 WHERE source_project_id = $1 AND archived_at IS NULL
@@ -434,6 +435,39 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             );
             return (q.rows[0]?.id as string | undefined) ?? null;
           });
+          // Si todavía no está vinculado, intentamos auto-vincular desde las
+          // credenciales del proyecto CRM (necesita url + usuario + password +
+          // repositorio en la pestaña Credenciales). Si falta alguno, queda
+          // en null y seguimos: el usuario verá el estado cambiado pero sin
+          // run (que es lo mismo que hace el modal legacy del kanban).
+          if (!qaProjectId) {
+            try {
+              const sync = await syncQaDesdePrimeraCredencial({
+                sb,
+                empresaId,
+                proyectoId: pid,
+                usuarioId: auth.usuarioCatalogId,
+              });
+              if (sync.ok && sync.vinculado) {
+                qaProjectId = sync.qaProjectId;
+              } else if (sync.ok) {
+                console.warn("[cambiar-estado] no se auto-vinculó QA", {
+                  proyectoId: pid,
+                  reason: sync.reason,
+                });
+              } else {
+                console.warn("[cambiar-estado] error auto-vinculando QA", {
+                  proyectoId: pid,
+                  error: sync.error,
+                });
+              }
+            } catch (eSync) {
+              console.warn("[cambiar-estado] excepcion auto-vinculando QA", {
+                proyectoId: pid,
+                error: eSync instanceof Error ? eSync.message : String(eSync),
+              });
+            }
+          }
           if (qaProjectId) {
             const repo = buildQaRepo();
             if (repo) {

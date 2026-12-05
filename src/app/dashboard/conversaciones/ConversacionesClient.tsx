@@ -2,6 +2,7 @@
 
 import ImagenPegada, { imagenDelPortapapeles } from "@/components/chat/ImagenPegada";
 import TextoConEnlaces from "@/components/chat/TextoConEnlaces";
+import PanelArchivosChat, { type MensajeArchivo } from "./PanelArchivosChat";
 import { textoDeMensajeDeSistema, textoDeVistaPrevia } from "@/lib/chat/message-erp-display";
 import { wamidCitado } from "@/lib/chat/message-quote";
 import { agruparReacciones, wamidDeMensaje, type ReaccionEnUI } from "@/lib/chat/message-reactions";
@@ -62,7 +63,7 @@ import { pickRecorderMimeType, extForAudioType } from "@/lib/chat/audio-recordin
 import { listActiveQuickRepliesForQueue } from "@/lib/chat/quick-replies-actions";
 import {
   X,
-  CheckCircle2, ArrowLeftRight, Headset, Download, FileText, Maximize2, RotateCw, ZoomIn, ZoomOut, Flame, Mic, Paperclip, Smile, Square, Trash2, UserRound, UserPlus, Zap, MessagesSquare, ChevronRight, Search, ChevronUp, ChevronDown } from "lucide-react";
+  CheckCircle2, ArrowLeftRight, Headset, Download, FileText, FolderOpen, Maximize2, RotateCw, ZoomIn, ZoomOut, Flame, Mic, Paperclip, Smile, Square, Trash2, UserRound, UserPlus, Zap, MessagesSquare, ChevronRight, Search, ChevronUp, ChevronDown } from "lucide-react";
 
 /** Emojis del composer (escritorio). Set curado, sin dependencias externas. */
 const EMOJI_GRUPOS: { grupo: string; items: string[] }[] = [
@@ -450,6 +451,15 @@ function downloadFilenameFor(message: ChatMessage): string {
           : "";
   return ext ? `${base}.${ext}` : base;
 }
+
+/** Helpers estables para el panel "Archivos del chat" (mismos que usa la burbuja). */
+const archivoUrl = (m: MensajeArchivo) => resolveAttachmentUrl(m as ChatMessage);
+const archivoNombre = (m: MensajeArchivo) => downloadFilenameFor(m as ChatMessage);
+const archivoPie = (m: MensajeArchivo) => {
+  const t = attachmentCaptionForDisplay((m as ChatMessage).content);
+  return t && !/^\[(imagen|documento|audio|video|sticker)\]/i.test(t) ? t : null;
+};
+const archivoEsImagen = (m: MensajeArchivo) => isImageMimeHint((m as ChatMessage).raw_payload, m.message_type);
 
 /** Dispara la descarga apuntando a `href`, sin abrir pestaña. */
 function dispararDescarga(href: string, filename: string): void {
@@ -1386,6 +1396,8 @@ export function ConversacionesClient({
   const [nuevoMsgOpen, setNuevoMsgOpen] = useState(false);
   /** Ficha lateral del contacto (cliente, proyectos, tipificación y recorrido). */
   const [fichaAbierta, setFichaAbierta] = useState(false);
+  /** Panel "Archivos del chat" (fotos, documentos y audios), como en WhatsApp. */
+  const [archivosAbierto, setArchivosAbierto] = useState(false);
   /**
    * Las PM no usan el CRM: en la cabecera del chat ven sólo "Cliente →", que
    * abre la ficha en Gestión de clientes. `clienteDeChat` guarda, por
@@ -4079,6 +4091,23 @@ export function ConversacionesClient({
       )}
 
       <div className="relative flex flex-1 min-h-0 border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm">
+        {archivosAbierto && selectedId ? (
+          <PanelArchivosChat
+            key={selectedId}
+            mensajes={messages}
+            urlDe={archivoUrl}
+            nombreDe={archivoNombre}
+            pieDe={archivoPie}
+            esImagen={archivoEsImagen}
+            alCerrar={() => setArchivosAbierto(false)}
+            alVerImagen={(url, nombre) => setLightbox({ url, nombre })}
+            alDescargar={(url, nombre) => void descargarMedia(url, nombre)}
+            alIrAlMensaje={(id) => {
+              setArchivosAbierto(false);
+              window.setTimeout(() => irAlMensaje(id), 50);
+            }}
+          />
+        ) : null}
         {fichaAbierta && selectedId ? (
           <FichaContactoDrawer
             conversationId={selectedId}
@@ -4370,7 +4399,21 @@ export function ConversacionesClient({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setFichaAbierta((v) => !v)}
+                              onClick={() => { setArchivosAbierto((v) => !v); setFichaAbierta(false); }}
+                              title="Fotos, documentos y audios de esta conversación"
+                              aria-expanded={archivosAbierto}
+                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors ${
+                                archivosAbierto
+                                  ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#3F8E91]"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-[#4FAEB2]/60 hover:text-[#3F8E91]"
+                              }`}
+                            >
+                              <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                              Archivos
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setFichaAbierta((v) => !v); setArchivosAbierto(false); }}
                               title="Ficha del contacto: cliente, proyectos y recorrido"
                               aria-expanded={fichaAbierta}
                               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors ${

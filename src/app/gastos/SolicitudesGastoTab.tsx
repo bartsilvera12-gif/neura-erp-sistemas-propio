@@ -12,6 +12,7 @@ import { esAltaMensual, esMensual, getGastos, nombrePeriodo, type Gasto } from "
 import { getPermisosGasto } from "@/lib/gastos/servicios-client";
 import SolicitudGastoModal from "./SolicitudGastoModal";
 import { DetalleGasto, estadoGasto } from "./DetalleGasto";
+import GastosMensualesVista from "./GastosMensualesVista";
 
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -19,7 +20,7 @@ const fecha = (s?: string | null) => (s ?? "").slice(0, 10) || "—";
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const CAMPO = "w-full rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25";
 const ETIQUETA = "mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400";
-const RECURRENCIAS = [["", "Todas"], ["unico", "Único"], ["mensual", "Mensual"], ["pagos", "Pagos del mes"], ["altas", "Altas mensuales"]] as const;
+const RECURRENCIAS = [["", "Todas"], ["unico", "Único"], ["mensual", "Mensual"]] as const;
 
 export default function SolicitudesGastoTab() {
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -32,7 +33,10 @@ export default function SolicitudesGastoTab() {
   const [modal, setModal] = useState<{ mode: "nuevo" | "revisar"; id: string | null } | null>(null);
   const [filtro, setFiltro] = useState<"" | "borrador" | "aprobado" | "rechazado">("");
   const [viendo, setViendo] = useState<Gasto | null>(null);
-  const [recurrencia, setRecurrencia] = useState<"" | "unico" | "mensual" | "pagos" | "altas">("");
+  const [recurrencia, setRecurrencia] = useState<"" | "unico" | "mensual">("");
+  /** "solicitudes" = la bandeja · "mensuales" = una tarjeta por gasto mensual, con su historial. */
+  const [vista, setVista] = useState<"solicitudes" | "mensuales">("solicitudes");
+  const nMensuales = useMemo(() => gastos.filter((g) => esAltaMensual(g) && g.estado === "aprobado").length, [gastos]);
   const [tipo, setTipo] = useState("");
   const [solicito, setSolicito] = useState("");
 
@@ -66,6 +70,7 @@ export default function SolicitudesGastoTab() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVerId(null);
     if (!g) return;
+    if (esAltaMensual(g) && g.estado === "aprobado") setVista("mensuales");
     if (g.estado === "borrador" && !g.preaprobado_at) setModal({ mode: "revisar", id: g.id });
     else setViendo(g);
   }, [verId, loading, gastos]);
@@ -75,7 +80,8 @@ export default function SolicitudesGastoTab() {
   const ORDEN: Record<string, number> = { borrador: 0, aprobado: 1, rechazado: 2 };
   const todas = useMemo(
     () => gastos
-      .filter((g) => g.estado === "borrador" || g.estado === "aprobado" || g.estado === "rechazado")
+      // La ficha aprobada de un mensual no va acá (vive en "Gastos mensuales"): acá van sus pagos de cada mes.
+      .filter((g) => g.estado === "borrador" || (g.estado === "aprobado" && !esAltaMensual(g)) || g.estado === "rechazado")
       .sort((x, y) => (ORDEN[x.estado ?? ""] ?? 9) - (ORDEN[y.estado ?? ""] ?? 9)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gastos]
@@ -89,8 +95,6 @@ export default function SolicitudesGastoTab() {
     return todas.filter((g) => {
       if (recurrencia === "unico" && esMensual(g)) return false;
       if (recurrencia === "mensual" && !esMensual(g)) return false;
-      if (recurrencia === "pagos" && !g.gasto_origen_id) return false;
-      if (recurrencia === "altas" && !esAltaMensual(g)) return false;
       if (tipo && g.categoria !== tipo) return false;
       if (solicito && (g.solicitado_por ?? "") !== solicito) return false;
       if (!palabras.length) return true;
@@ -133,13 +137,23 @@ export default function SolicitudesGastoTab() {
         </div>
       </div>
 
+      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {([["solicitudes", "Solicitudes", null], ["mensuales", "Gastos mensuales", nMensuales]] as const).map(([k, l, n]) => (
+          <button key={k} type="button" onClick={() => setVista(k)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition ${vista === k ? "bg-[#3F8E91] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}>
+            {l}
+            {n != null ? <span className={`rounded-full px-1.5 text-[10px] ${vista === k ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{n}</span> : null}
+          </button>
+        ))}
+      </div>
+
       <div className="rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">
         <div className="relative">
           <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por tipo, descripción, cliente o quién la pidió…"
             className="w-full rounded-xl border border-[#4FAEB2]/25 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25" />
         </div>
-        <div className="mt-2.5 grid grid-cols-1 gap-3 px-0.5 pb-0.5 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto] lg:items-end">
+        <div className={`mt-2.5 grid-cols-1 gap-3 px-0.5 pb-0.5 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto] lg:items-end ${vista === "mensuales" ? "hidden" : "grid"}`}>
           <div>
             <span className={ETIQUETA}>Recurrencia</span>
             <div className="flex flex-wrap gap-1.5">
@@ -174,7 +188,7 @@ export default function SolicitudesGastoTab() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={`flex-wrap items-center gap-2 ${vista === "mensuales" ? "hidden" : "flex"}`}>
         {([["", "Todas", base.length], ["borrador", "Por aprobar", cuenta("borrador")], ["aprobado", "Aprobadas", cuenta("aprobado")], ["rechazado", "Rechazadas", cuenta("rechazado")]] as const).map(([k, l, n]) => (
           <button key={k} onClick={() => setFiltro(k)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filtro === k ? "bg-[#3F8E91] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
@@ -190,7 +204,12 @@ export default function SolicitudesGastoTab() {
 
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      {vista === "mensuales" ? (
+        <GastosMensualesVista gastos={gastos} loading={loading} busqueda={busqueda} puedeAprobar={puedeAprobar} esDirectorio={esDirectorio}
+          onVer={setViendo} onRevisar={(id) => setModal({ mode: "revisar", id })} />
+      ) : null}
+
+      <div className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm ${vista === "mensuales" ? "hidden" : ""}`}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[940px] text-sm">
             <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">

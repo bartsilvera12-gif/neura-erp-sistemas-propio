@@ -18,8 +18,8 @@
 -- Reglas:
 --   - IF NOT EXISTS / OR REPLACE en TODAS las sentencias.
 --   - NO toca datos existentes.
---   - Itera schemas donde existe `productos` (zentra_erp, public, neura,
---     erp_%, er_*). La vista `nm_catalogo` apunta específicamente a
+--   - Itera TODOS los schemas donde existe `productos` (índices solo si
+--     tienen empresa_id). La vista `nm_catalogo` apunta específicamente a
 --     `neura.productos` porque es el catálogo que publica el sitio público.
 -- =============================================================================
 
@@ -30,17 +30,18 @@ DO $$
 DECLARE
   r RECORD;
 BEGIN
+  -- Todos los schemas: el GET de productos pide estas columnas, así que deben existir
+  -- en cualquier tenant que use este código.
   FOR r IN
-    SELECT n.nspname AS sch
+    SELECT n.nspname AS sch,
+           EXISTS (
+             SELECT 1 FROM information_schema.columns ic
+             WHERE ic.table_schema = n.nspname AND ic.table_name = 'productos' AND ic.column_name = 'empresa_id'
+           ) AS tiene_empresa
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE c.relname = 'productos'
       AND c.relkind = 'r'
-      AND (
-        n.nspname IN ('public', 'zentra_erp', 'neura')
-        OR n.nspname ~ '^er_[0-9a-f]{32}$'
-        OR n.nspname LIKE 'erp\_%' ESCAPE '\'
-      )
   LOOP
     RAISE NOTICE '[productos web] procesando schema: %', r.sch;
 
@@ -58,6 +59,8 @@ BEGIN
          ADD COLUMN IF NOT EXISTS galeria           jsonb NOT NULL DEFAULT ''[]''::jsonb',
       r.sch
     );
+
+    CONTINUE WHEN NOT r.tiene_empresa;
 
     -- Slug único por empresa (solo cuando está definido).
     EXECUTE format(

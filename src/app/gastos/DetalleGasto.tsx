@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { mapRow, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
 import { bajaGastoMensual, getHistorialGasto } from "@/lib/gastos/servicios-client";
+import { LineaTiempoModal, GrupoDia, TarjetaLinea, DatoLinea } from "@/components/gestion-clientes/LineaTiempoModal";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
 import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
 
@@ -100,69 +101,34 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
     </div>
 
     {abierto ? (
-    <CapaModal onClose={() => setAbierto(false)} z="z-[130]">
-    <div className={`flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 ${ALTO_MAX_MODAL}`}>
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900">Historial de pagos</h2>
-          <p className="truncate text-xs text-slate-500">{g.descripcion || g.categoria || "Gasto mensual"}</p>
-        </div>
-        <button onClick={() => setAbierto(false)} aria-label="Cerrar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-        <p className="text-xs text-slate-500">Cada mes lo revisa el encargado y lo aprueba Directorio.</p>
-        <p className="text-xs text-slate-500">
-          Pagado: <b className="tabular-nums text-slate-800">{gs(totalPagado)}</b> <span className="text-slate-400">({pagos.length} {pagos.length === 1 ? "pago" : "pagos"})</span>
-        </p>
-      </div>
-
-      {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
-
-      {filas === null ? (
-        <p className="mt-3 text-xs text-slate-400">Cargando…</p>
-      ) : filas.length === 0 ? (
-        <p className="mt-3 text-xs text-slate-400">Todavía no hay movimientos.</p>
-      ) : (
-        <ul className="mt-3 divide-y divide-slate-100">
-          {filas.map((x) => {
-            const est = estadoGasto(x);
-            const quien = x.estado === "aprobado"
-              ? [x.preaprobado_por ? `Visto bueno de ${x.preaprobado_por}` : null, x.aprobado_por ? `aprobó ${x.aprobado_por}` : null, x.aprobado_at ? fechaHora(x.aprobado_at) : null].filter(Boolean).join(" · ")
-              : x.estado === "rechazado"
-                ? [`Rechazó ${x.rechazado_por || "—"}`, x.motivo_rechazo ? `motivo: ${x.motivo_rechazo}` : null].filter(Boolean).join(" · ")
-                : x.preaprobado_at ? `Visto bueno de ${x.preaprobado_por || "—"} · espera a Directorio` : "Espera la revisión del encargado";
-            return (
-              <li key={x.id} className={`flex items-start justify-between gap-3 py-2.5 ${x.id === g.id ? "-mx-2 rounded-lg bg-[#4FAEB2]/[0.07] px-2" : ""}`}>
-                {/* Pago aprobado = check verde; rechazado = cruz; lo demás, un punto de espera. */}
-                {x.gasto_origen_id && x.estado === "aprobado" ? (
-                  <span title="Pago aprobado" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-                  </span>
-                ) : x.estado === "rechazado" ? (
-                  <span title="Rechazado" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                  </span>
-                ) : (
-                  <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${x.gasto_origen_id ? "bg-amber-100" : "bg-slate-100"}`}>
-                    <span className={`h-2 w-2 rounded-full ${x.gasto_origen_id ? "bg-amber-500" : "bg-slate-400"}`} />
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-slate-800 first-letter:uppercase">{x.gasto_origen_id ? nombrePeriodo(x.periodo) || "Mes" : "Alta del gasto mensual"}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 [overflow-wrap:anywhere]">{quien}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-semibold tabular-nums text-slate-800">{gs(x.total ?? x.monto ?? 0)}</p>
-                  <span className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${est.cls}`}>{x.gasto_origen_id && x.estado === "aprobado" ? "Pagado" : est.label}</span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <LineaTiempoModal z="z-[130]"
+      titulo="Historial de pagos" clienteNombre={g.descripcion || g.categoria || "Gasto mensual"} subtitulo="Pagos por mes"
+      extra={<>Pagado: <b className="tabular-nums text-slate-800">{gs(totalPagado)}</b> ({pagos.length} {pagos.length === 1 ? "pago" : "pagos"})</>}
+      cargando={filas === null} error={error} onActualizar={() => void cargar()} onClose={() => setAbierto(false)}
+      vacio={!filas || filas.length === 0 ? "Todavía no hay movimientos." : null}
+    >
+      {(filas ?? []).map((x) => {
+        const esPago = !!x.gasto_origen_id;
+        const pagado = esPago && x.estado === "aprobado";
+        const m = pagado ? { label: "✓ Pagado", cls: "bg-emerald-100 text-emerald-700", punto: "bg-emerald-500" }
+          : x.estado === "rechazado" ? { label: "Rechazado", cls: "bg-rose-100 text-rose-700", punto: "bg-rose-300" }
+          : !esPago ? { label: "Alta aprobada", cls: "bg-slate-100 text-slate-700", punto: "bg-slate-300" }
+          : x.preaprobado_at ? { label: "En Directorio", cls: "bg-sky-100 text-sky-700", punto: "bg-sky-300" }
+          : { label: "Por revisar", cls: "bg-amber-100 text-amber-700", punto: "bg-amber-300" };
+        const cuando = x.aprobado_at ?? x.rechazado_at ?? x.preaprobado_at ?? x.created_at;
+        return (
+          <GrupoDia key={x.id} titulo={esPago ? nombrePeriodo(x.periodo) || "Mes" : "Alta del gasto mensual"}>
+            <TarjetaLinea etiqueta={m.label} etiquetaCls={m.cls} punto={m.punto} hora={cuando ? fechaHora(cuando) : ""}
+              derecha={<span className={`text-sm font-bold tabular-nums ${x.estado === "rechazado" ? "text-slate-400 line-through" : "text-slate-900"}`}>{gs(x.total ?? x.monto ?? 0)}</span>}>
+              {esPago && x.fecha_vencimiento ? <DatoLinea l="Vencimiento">{dia(x.fecha_vencimiento)}</DatoLinea> : null}
+              {x.preaprobado_por ? <DatoLinea l="Visto bueno">{x.preaprobado_por}{x.preaprobado_at ? ` · ${fechaHora(x.preaprobado_at)}` : ""}</DatoLinea> : null}
+              {x.estado === "aprobado" ? <DatoLinea l="Aprobó">{x.aprobado_por || "—"}</DatoLinea> : null}
+              {x.estado === "rechazado" ? <DatoLinea l="Rechazó">{x.rechazado_por || "—"}{x.motivo_rechazo ? ` · ${x.motivo_rechazo}` : ""}</DatoLinea> : null}
+              {x.estado === "borrador" ? <p className="text-xs text-slate-500">{x.preaprobado_at ? "Espera la aprobación de Directorio." : "Espera la revisión del encargado."}</p> : null}
+            </TarjetaLinea>
+          </GrupoDia>
+        );
+      })}
 
       {origen?.baja_at ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
@@ -189,9 +155,7 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
           </div>
         </div>
       ) : null}
-      </div>
-    </div>
-    </CapaModal>
+    </LineaTiempoModal>
     ) : null}
     </>
   );

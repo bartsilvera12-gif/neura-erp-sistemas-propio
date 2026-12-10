@@ -39,8 +39,10 @@ export function agruparPorDia<T>(items: T[], fecha: (t: T) => string): { dia: st
 }
 
 export function LineaTiempoModal({
-  titulo, clienteNombre, subtitulo, extra, cargando, error, vacio, onActualizar, onClose, children,
+  titulo, clienteNombre, subtitulo, extra, cargando, error, vacio, onActualizar, onClose, children, z = "z-[110]",
 }: {
+  /** Capa del modal (por si se abre encima de otro modal). */
+  z?: string;
   titulo: string;
   clienteNombre: string;
   subtitulo: string;
@@ -55,7 +57,7 @@ export function LineaTiempoModal({
   children: React.ReactNode;
 }) {
   return (
-    <CapaModal onClose={onClose} z="z-[110]">
+    <CapaModal onClose={onClose} z={z}>
       <div className={`flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 ${ALTO_MAX_MODAL}`}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <h3 className="min-w-0 truncate text-base font-semibold text-slate-900">{titulo} · {clienteNombre}</h3>

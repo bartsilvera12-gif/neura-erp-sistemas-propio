@@ -3,7 +3,7 @@ import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 export const runtime = "nodejs";
 type P = { params: Promise<{ id: string }> };
 
-/** Editar una categoría (nombre, código, descripción, madre, activa). El color no se guarda en Neura. */
+/** Editar una categoría (nombre, código, descripción, madre, activa y lo de Neura Market). El color no se guarda en Neura. */
 export async function PATCH(request: Request, { params }: P) {
   try {
     const c = await ctxV2(request, "inventario");
@@ -34,6 +34,18 @@ export async function PATCH(request: Request, { params }: P) {
     if (b.descripcion !== undefined) poner("descripcion", typeof b.descripcion === "string" && b.descripcion.trim() ? b.descripcion.trim().slice(0, 500) : null);
     if (b.parent_id !== undefined) poner("parent_id", esUuid(b.parent_id) ? b.parent_id : null, "::uuid");
     if (typeof b.activo === "boolean") poner("activo", b.activo);
+    // Neura Market
+    if (typeof b.en_web === "boolean") poner("en_web", b.en_web);
+    if (typeof b.en_inicio === "boolean") poner("en_inicio", b.en_inicio);
+    if (b.foto_pos !== undefined) {
+      if (typeof b.foto_pos !== "string" || !/^\d{1,3}% \d{1,3}%$/.test(b.foto_pos)) throw new ErrorV2("Encuadre de la foto inválido.");
+      poner("foto_pos", b.foto_pos);
+    }
+    if (b.orden_web !== undefined) {
+      const n = Number(b.orden_web);
+      if (!Number.isInteger(n) || n < 0 || n > 9999) throw new ErrorV2("El orden en la web va de 0 a 9999.");
+      poner("orden_web", n);
+    }
     if (set.length) {
       const { rowCount } = await c.pool.query(
         `UPDATE neura.categorias_productos SET ${set.join(", ")}, updated_at = now() WHERE id = $1::uuid AND empresa_id = $2::uuid`,

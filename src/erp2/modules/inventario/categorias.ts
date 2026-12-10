@@ -11,6 +11,14 @@ export type Categoria = {
   /** receta 70: estación de cocina (null = la de su categoría madre, o Cocina general) */
   estacion_id?: string | null;
   created_at?: string;
+  /** Neura Market: código en la URL, foto de portada, encuadre, orden, si se ve y si sale en el inicio. */
+  slug_web?: string | null;
+  foto_url?: string | null;
+  foto_path?: string | null;
+  foto_pos?: string;
+  orden_web?: number;
+  en_web?: boolean;
+  en_inicio?: boolean;
 };
 
 export const COLS_CATEGORIA = "id, nombre, codigo, descripcion, parent_id, activo, color, estacion_id, created_at, updated_at";

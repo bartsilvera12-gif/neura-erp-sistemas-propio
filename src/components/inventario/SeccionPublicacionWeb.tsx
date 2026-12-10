@@ -6,24 +6,20 @@
  * Maneja los campos web (ver `productos.publicado_web` y aliados):
  *  - publicado_web + destacado (toggles)
  *  - marca (texto libre)
- *  - categoría_web / subcategoría_web (dropdowns en cadena)
+ *  - la categoría en la web es la del producto (Inventario → Categorías)
  *  - slug (editable, con botón para regenerar desde el nombre)
  *  - descripcion_web (textarea)
  *  - foto_portada_url (opcional; si falta, la web usa la foto del producto)
  *  - galeria: fotos subidas a productos-imagenes vía /api/productos/[id]/galeria
  *    (subir/quitar persiste al instante; el orden se guarda con el formulario).
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORIAS_WEB, type CategoriaWeb } from "@/lib/inventario/categorias-web";
-import { apiFetch } from "@/erp2/lib/api/client-fetch";
+import { useEffect, useRef, useState } from "react";
 import { slugifyNombre } from "@/lib/inventario/slug";
 
 export interface PublicacionWebEstado {
   publicado_web: boolean;
   destacado: boolean;
   marca: string;
-  categoria_web: string;
-  subcategoria_web: string;
   slug: string;
   descripcion_web: string;
   foto_portada_url: string;
@@ -34,8 +30,6 @@ export const PUBLICACION_WEB_INICIAL: PublicacionWebEstado = {
   publicado_web: false,
   destacado: false,
   marca: "",
-  categoria_web: "",
-  subcategoria_web: "",
   slug: "",
   descripcion_web: "",
   foto_portada_url: "",
@@ -50,36 +44,7 @@ interface Props {
   onChange: (v: PublicacionWebEstado) => void;
 }
 
-/**
- * Categorías de Inventario → Categorías web (incluye las ocultas: un producto puede seguir en una).
- * Si la API falla, la lista fija de siempre.
- */
-function useCategoriasWeb(): CategoriaWeb[] {
-  const [lista, setLista] = useState<CategoriaWeb[]>(CATEGORIAS_WEB);
-  useEffect(() => {
-    let vivo = true;
-    type Fila = { id: string; padre_id: string | null; slug: string; nombre: string; visible: boolean };
-    apiFetch<{ categorias: Fila[] }>("/api/categorias-web")
-      .then(({ categorias: filas }) => {
-        if (!vivo || !filas?.length) return;
-        const oculta = (f: Fila) => (f.visible ? "" : " (oculta)");
-        setLista(
-          filas.filter((f) => !f.padre_id).map((c) => ({
-            id: c.slug,
-            name: c.nombre + oculta(c),
-            subs: filas.filter((f) => f.padre_id === c.id).map((x) => ({ id: x.slug, name: x.nombre + oculta(x) })),
-          }))
-        );
-      })
-      .catch(() => {});
-    return () => { vivo = false; };
-  }, []);
-  return lista;
-}
-
 export default function SeccionPublicacionWeb({ nombre, productoId, valor, onChange }: Props) {
-  const categorias = useCategoriasWeb();
-  const subs = useMemo(() => categorias.find((c) => c.id === valor.categoria_web)?.subs ?? [], [categorias, valor.categoria_web]);
   // Las subidas son async y en serie: cada una tiene que partir del estado más reciente.
   const valorRef = useRef(valor);
   useEffect(() => {
@@ -140,39 +105,6 @@ export default function SeccionPublicacionWeb({ nombre, productoId, valor, onCha
             onChange={(e) => set("marca", e.target.value)}
             placeholder="Ej: ASUS, EPSON, FTX…"
           />
-        </label>
-        <label className="block text-sm">
-          <span className="block text-slate-600 mb-1">Categoría web</span>
-          <select
-            className="w-full rounded border border-slate-300 px-2 py-1 bg-white"
-            value={valor.categoria_web}
-            onChange={(e) =>
-              onChange({ ...valor, categoria_web: e.target.value, subcategoria_web: "" })
-            }
-          >
-            <option value="">— sin categoría —</option>
-            {categorias.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="block text-slate-600 mb-1">Subcategoría web</span>
-          <select
-            className="w-full rounded border border-slate-300 px-2 py-1 bg-white"
-            value={valor.subcategoria_web}
-            disabled={!valor.categoria_web}
-            onChange={(e) => set("subcategoria_web", e.target.value)}
-          >
-            <option value="">— sin subcategoría —</option>
-            {subs.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
         </label>
         <label className="block text-sm">
           <span className="block text-slate-600 mb-1">Slug (URL)</span>
@@ -406,8 +338,6 @@ export function publicacionWebToApiBody(
     publicado_web: !!v.publicado_web,
     destacado: !!v.destacado && !!v.publicado_web,
     marca: v.marca.trim() || null,
-    categoria_web: v.categoria_web || null,
-    subcategoria_web: v.subcategoria_web || null,
     slug: v.slug.trim() || null,
     descripcion_web: v.descripcion_web || null,
     foto_portada_url: v.foto_portada_url.trim() || null,
@@ -420,8 +350,6 @@ export function publicacionWebFromApi(p: Partial<{
   publicado_web: boolean;
   destacado: boolean;
   marca: string | null;
-  categoria_web: string | null;
-  subcategoria_web: string | null;
   slug: string | null;
   descripcion_web: string | null;
   foto_portada_url: string | null;
@@ -431,8 +359,6 @@ export function publicacionWebFromApi(p: Partial<{
     publicado_web: !!p.publicado_web,
     destacado: !!p.destacado,
     marca: p.marca ?? "",
-    categoria_web: p.categoria_web ?? "",
-    subcategoria_web: p.subcategoria_web ?? "",
     slug: p.slug ?? "",
     descripcion_web: p.descripcion_web ?? "",
     foto_portada_url: p.foto_portada_url ?? "",

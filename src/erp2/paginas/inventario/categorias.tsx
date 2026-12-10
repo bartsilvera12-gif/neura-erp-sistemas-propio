@@ -10,7 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Ban, CheckCircle2, ChevronRight, Loader2, MoreHorizontal, Palette, Pencil, Plus, Search, Tags, X } from "lucide-react";
+import { Ban, CheckCircle2, ChevronRight, Globe, Loader2, MoreHorizontal, Palette, Pencil, Plus, Search, Tags, X } from "lucide-react";
+import { MarketCategoria } from "@/erp2/modules/inventario/MarketCategoria";
 import { coincide } from "@/erp2/lib/busqueda";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { invalidar } from "@/erp2/lib/api/cache-cliente";
@@ -63,6 +64,7 @@ export default function CategoriasPage() {
   const [creando, setCreando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editando, setEditando] = useState<Categoria | null>(null);
+  const [enMarket, setEnMarket] = useState<Categoria | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [agregandoEn, setAgregandoEn] = useState<string | null>(null);
   const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
@@ -279,6 +281,7 @@ export default function CategoriasPage() {
               const menu: ItemMenu[] = [
                 ...(cat.activo && !cat.parent_id ? [{ etiqueta: "Agregar subcategoría", icono: <Plus className="h-4 w-4" />, onClick: () => agregarSub(cat.id) }] : []),
                 { etiqueta: "Editar", icono: <Pencil className="h-4 w-4" />, onClick: () => setEditando(cat) },
+                { etiqueta: "Neura Market (foto y web)", icono: <Globe className="h-4 w-4" />, onClick: () => setEnMarket(cat) },
                 ...(!cat.parent_id ? [{ etiqueta: "Cambiar color", icono: <Palette className="h-4 w-4" />, onClick: () => setEditando(cat) }] : []),
                 cat.activo
                   ? { etiqueta: "Desactivar", icono: <Ban className="h-4 w-4" />, onClick: () => toggle(cat), tono: "peligro" as const }
@@ -306,6 +309,8 @@ export default function CategoriasPage() {
                       </p>
                       <p className="text-xs text-slate-500">
                         {nProductos(total)}
+                        {cat.en_web === false ? <span className="ml-1.5 whitespace-nowrap text-amber-600">· Oculta en la web</span> : null}
+                        {cat.en_web !== false && cat.en_inicio ? <span className="ml-1.5 whitespace-nowrap text-sky-600">· En el inicio de la web</span> : null}
                         {cat.estacion_id && estacionPorId.get(cat.estacion_id) ? (
                           <span className="ml-1.5 whitespace-nowrap text-slate-400" title="Estación de cocina">· {nombreEstacion(estacionPorId.get(cat.estacion_id)!)}</span>
                         ) : null}
@@ -335,6 +340,7 @@ export default function CategoriasPage() {
                           q={q}
                           esAdmin={esAdmin}
                           onEditar={() => setEditando(h)}
+                          onMarket={() => setEnMarket(h)}
                           onToggle={() => toggle(h)}
                         />
                       ))
@@ -377,6 +383,7 @@ export default function CategoriasPage() {
                             q={q}
                             esAdmin={esAdmin}
                             onEditar={() => setEditando(h)}
+                          onMarket={() => setEnMarket(h)}
                             onToggle={() => toggle(h)}
                           />
                         )}
@@ -401,6 +408,14 @@ export default function CategoriasPage() {
 
       <div ref={relleno} aria-hidden style={{ height: 0 }} />
 
+      {enMarket ? (
+        <MarketCategoria
+          categoria={enMarket}
+          onClose={() => setEnMarket(null)}
+          onCambio={(c) => { setEnMarket(c); void cargar(); }}
+        />
+      ) : null}
+
       {editando ? (
         <EditarCategoria
           categoria={editando}
@@ -416,7 +431,7 @@ export default function CategoriasPage() {
 }
 
 /** Subcategoría como etiqueta del color de su categoría; al tocarla, sus acciones. */
-function EtiquetaSub({ sub, tono, cantidad, q, esAdmin, onEditar, onToggle }: {
+function EtiquetaSub({ sub, tono, cantidad, q, esAdmin, onEditar, onToggle, onMarket }: {
   sub: Categoria;
   tono: ReturnType<typeof tonosDe>;
   cantidad?: number;
@@ -424,6 +439,7 @@ function EtiquetaSub({ sub, tono, cantidad, q, esAdmin, onEditar, onToggle }: {
   esAdmin: boolean;
   onEditar: () => void;
   onToggle: () => void;
+  onMarket: () => void;
 }) {
   const resaltar = !!q && coincide(q, { principal: sub.nombre });
   const contenido = (
@@ -448,6 +464,7 @@ function EtiquetaSub({ sub, tono, cantidad, q, esAdmin, onEditar, onToggle }: {
       style={estilo}
       items={[
         { etiqueta: "Editar", icono: <Pencil className="h-4 w-4" />, onClick: onEditar },
+        { etiqueta: "Neura Market (web)", icono: <Globe className="h-4 w-4" />, onClick: onMarket },
         sub.activo
           ? { etiqueta: "Desactivar", icono: <Ban className="h-4 w-4" />, onClick: onToggle, tono: "peligro" }
           : { etiqueta: "Activar", icono: <CheckCircle2 className="h-4 w-4" />, onClick: onToggle, tono: "exito" },

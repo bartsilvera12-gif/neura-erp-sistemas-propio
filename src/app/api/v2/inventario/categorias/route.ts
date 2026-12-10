@@ -2,7 +2,9 @@ import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 
 export const runtime = "nodejs";
 
-const COLS = "id, nombre, codigo, descripcion, parent_id, COALESCE(activo, true) AS activo, NULL::text AS color, created_at";
+// Los datos de Neura Market (foto, encuadre, si se ve en la web y en el inicio) viven en la misma categoría.
+const COLS = `id, nombre, codigo, descripcion, parent_id, COALESCE(activo, true) AS activo, NULL::text AS color, created_at,
+  slug_web, imagen_web_url AS foto_url, imagen_path AS foto_path, foto_pos, orden_web, en_web, en_inicio`;
 
 function slug(nombre: string) {
   const s = nombre.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);

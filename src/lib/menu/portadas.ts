@@ -42,7 +42,6 @@ const PORTADAS: Record<string, Portada> = {
   "/inventario": { imagen: "/portadas/inventario/productos-gondola.webp", color: T },
   "/inventario/movimientos": { imagen: "/portadas/inventario/movimientos-escaner.webp", color: A },
   "/inventario/categorias": { imagen: "/portadas/inventario/categorias-cajas.webp", color: M },
-  "/inventario/categorias-web": { imagen: "/portadas/inventario/categorias-cajas.webp", color: M },
   "/inventario/ubicaciones": { imagen: "/portadas/inventario/depositos-racks.webp", color: V },
   "/inventario/depositos": { imagen: "/portadas/inventario/depositos-racks.webp", color: V },
   "/inventario/ajustes": { imagen: "/portadas/inventario/ajustes-cajas-danadas.webp", color: R },

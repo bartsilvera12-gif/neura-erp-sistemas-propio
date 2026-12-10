@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiFetchCache } from "@/erp2/lib/api/cache-cliente";
+import { Select } from "@/erp2/components/Select";
 
 type Ciudad = { codigo: string; nombre: string; departamento: string };
 const OTRO = "__otro";
@@ -66,18 +67,16 @@ export function CamposCiudadBarrio({ ciudad, barrio, onCiudad, onBarrio, claseIn
             {opciones.length ? <Boton onClick={() => { setCiudadLibre(false); onCiudad(""); onBarrio(""); }}>Elegir de la lista</Boton> : null}
           </>
         ) : (
-          <select className={claseInput} disabled={!ciudades} value={elegida?.valor ?? ""}
-            onChange={(e) => {
-              const v = e.target.value;
+          <Select block buscador etiqueta="Ciudad" disabled={!ciudades} value={elegida?.valor ?? ""}
+            options={[
+              ["", ciudades ? "Elegí la ciudad" : "Cargando…"],
+              ...opciones.map((c): [string, string] => [c.valor, c.nombre === c.departamento ? c.nombre : `${c.nombre} · ${c.departamento}`]),
+              [OTRO, "No está en la lista: escribirla"],
+            ]}
+            onChange={(v) => {
               setBarrioLibre(false); onBarrio("");
               if (v === OTRO) { setCiudadLibre(true); onCiudad(""); } else onCiudad(v);
-            }}>
-            <option value="">{ciudades ? "Elegí la ciudad" : "Cargando…"}</option>
-            {opciones.map((c) => (
-              <option key={c.codigo} value={c.valor}>{c.nombre === c.departamento ? c.nombre : `${c.nombre} · ${c.departamento}`}</option>
-            ))}
-            <option value={OTRO}>No está en la lista: escribirla</option>
-          </select>
+            }} />
         )}
       </div>
       <div>
@@ -88,12 +87,13 @@ export function CamposCiudadBarrio({ ciudad, barrio, onCiudad, onBarrio, claseIn
             {barrios?.length ? <Boton onClick={() => { setBarrioLibre(false); onBarrio(""); }}>Elegir de la lista</Boton> : null}
           </>
         ) : (
-          <select className={claseInput} disabled={!codigo || !barrios} value={barrioElegido ?? ""}
-            onChange={(e) => { const v = e.target.value; if (v === OTRO) { setBarrioLibre(true); onBarrio(""); } else onBarrio(v); }}>
-            <option value="">{!codigo ? "Primero elegí la ciudad" : barrios ? "Elegí el barrio" : "Cargando…"}</option>
-            {(barrios ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
-            <option value={OTRO}>No está en la lista: escribirlo</option>
-          </select>
+          <Select block buscador etiqueta="Barrio" disabled={!codigo || !barrios} value={barrioElegido ?? ""}
+            options={[
+              ["", !codigo ? "Primero elegí la ciudad" : barrios ? "Elegí el barrio" : "Cargando…"],
+              ...(barrios ?? []).map((b): [string, string] => [b, b]),
+              [OTRO, "No está en la lista: escribirlo"],
+            ]}
+            onChange={(v) => { if (v === OTRO) { setBarrioLibre(true); onBarrio(""); } else onBarrio(v); }} />
         )}
       </div>
     </>

@@ -50,6 +50,7 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
   const [filas, setFilas] = useState<Gasto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
+  const [abierto, setAbierto] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -79,17 +80,43 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/70 bg-white p-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Historial de pagos</p>
-          <p className="mt-0.5 text-xs text-slate-500">Cada mes lo revisa el encargado y lo aprueba Directorio.</p>
+    <>
+    {/* En el detalle queda solo el resumen y un botón: el historial se abre en su propia ventana. */}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white p-4">
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Historial de pagos</p>
+        <p className="mt-0.5 text-sm text-slate-700">
+          {filas === null ? <span className="text-slate-400">Cargando…</span>
+            : pagos.length === 0 ? "Todavía sin pagos aprobados"
+            : <><b className="tabular-nums">{gs(totalPagado)}</b> pagados en {pagos.length} {pagos.length === 1 ? "mes" : "meses"}</>}
+          {origen?.baja_at ? <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">De baja</span> : null}
+        </p>
+      </div>
+      <button type="button" onClick={() => setAbierto(true)}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#4FAEB2]/40 bg-white px-3.5 py-2 text-sm font-semibold text-[#3F8E91] shadow-sm transition hover:bg-[#4FAEB2]/10">
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+        Ver historial
+      </button>
+    </div>
+
+    {abierto ? (
+    <CapaModal onClose={() => setAbierto(false)} z="z-[130]">
+    <div className={`flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 ${ALTO_MAX_MODAL}`}>
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900">Historial de pagos</h2>
+          <p className="truncate text-xs text-slate-500">{g.descripcion || g.categoria || "Gasto mensual"}</p>
         </div>
-        {filas && pagos.length > 0 ? (
-          <p className="text-xs text-slate-500">
-            Pagado hasta ahora: <b className="tabular-nums text-slate-800">{gs(totalPagado)}</b> <span className="text-slate-400">({pagos.length} {pagos.length === 1 ? "pago" : "pagos"})</span>
-          </p>
-        ) : null}
+        <button onClick={() => setAbierto(false)} aria-label="Cerrar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
+        <p className="text-xs text-slate-500">Cada mes lo revisa el encargado y lo aprueba Directorio.</p>
+        <p className="text-xs text-slate-500">
+          Pagado: <b className="tabular-nums text-slate-800">{gs(totalPagado)}</b> <span className="text-slate-400">({pagos.length} {pagos.length === 1 ? "pago" : "pagos"})</span>
+        </p>
       </div>
 
       {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
@@ -109,13 +136,27 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
                 : x.preaprobado_at ? `Visto bueno de ${x.preaprobado_por || "—"} · espera a Directorio` : "Espera la revisión del encargado";
             return (
               <li key={x.id} className={`flex items-start justify-between gap-3 py-2.5 ${x.id === g.id ? "-mx-2 rounded-lg bg-[#4FAEB2]/[0.07] px-2" : ""}`}>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold capitalize text-slate-800">{x.gasto_origen_id ? nombrePeriodo(x.periodo) || "Mes" : "Alta del gasto mensual"}</p>
+                {/* Pago aprobado = check verde; rechazado = cruz; lo demás, un punto de espera. */}
+                {x.gasto_origen_id && x.estado === "aprobado" ? (
+                  <span title="Pago aprobado" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                  </span>
+                ) : x.estado === "rechazado" ? (
+                  <span title="Rechazado" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                  </span>
+                ) : (
+                  <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${x.gasto_origen_id ? "bg-amber-100" : "bg-slate-100"}`}>
+                    <span className={`h-2 w-2 rounded-full ${x.gasto_origen_id ? "bg-amber-500" : "bg-slate-400"}`} />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-800 first-letter:uppercase">{x.gasto_origen_id ? nombrePeriodo(x.periodo) || "Mes" : "Alta del gasto mensual"}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500 [overflow-wrap:anywhere]">{quien}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm font-semibold tabular-nums text-slate-800">{gs(x.total ?? x.monto ?? 0)}</p>
-                  <span className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${est.cls}`}>{est.label}</span>
+                  <span className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${est.cls}`}>{x.gasto_origen_id && x.estado === "aprobado" ? "Pagado" : est.label}</span>
                 </div>
               </li>
             );
@@ -148,7 +189,11 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
           </div>
         </div>
       ) : null}
+      </div>
     </div>
+    </CapaModal>
+    ) : null}
+    </>
   );
 }
 

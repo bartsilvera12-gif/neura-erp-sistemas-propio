@@ -59,6 +59,12 @@ function classifyUnique(err: unknown): never {
 
 // ─── Tipos ────────────────────────────────────────────────────────────────
 
+export interface GaleriaFotoRow {
+  path: string;
+  url: string;
+  orden: number;
+}
+
 export interface ProductoRow {
   id: string;
   empresa_id: string;
@@ -80,6 +86,17 @@ export interface ProductoRow {
   categoria_principal_id: string | null;
   ubicacion_principal_id: string | null;
   proveedor_principal_id: string | null;
+  // Publicación web
+  publicado_web: boolean | null;
+  destacado: boolean | null;
+  marca: string | null;
+  categoria_web: string | null;
+  subcategoria_web: string | null;
+  descripcion_web: string | null;
+  slug: string | null;
+  foto_portada_path: string | null;
+  foto_portada_url: string | null;
+  galeria: GaleriaFotoRow[] | null;
 }
 
 export interface InsertProductoInput {
@@ -96,13 +113,26 @@ export interface InsertProductoInput {
   categoria_principal_id?: string | null;
   ubicacion_principal_id?: string | null;
   proveedor_principal_id?: string | null;
+  // Publicación web (opcionales en alta)
+  publicado_web?: boolean;
+  destacado?: boolean;
+  marca?: string | null;
+  categoria_web?: string | null;
+  subcategoria_web?: string | null;
+  descripcion_web?: string | null;
+  slug?: string | null;
+  foto_portada_path?: string | null;
+  foto_portada_url?: string | null;
+  galeria?: GaleriaFotoRow[];
 }
 
 const RETURNING = `
   id, empresa_id, nombre, sku, costo_promedio, precio_venta, stock_actual, stock_minimo,
   unidad_medida, metodo_valuacion, activo, created_at, updated_at,
   codigo_barras, codigo_barras_interno, imagen_path, imagen_url,
-  categoria_principal_id, ubicacion_principal_id, proveedor_principal_id
+  categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
+  publicado_web, destacado, marca, categoria_web, subcategoria_web,
+  descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
 `;
 
 // ─── Operaciones ──────────────────────────────────────────────────────────
@@ -118,11 +148,15 @@ export async function insertProducto(
     INSERT INTO ${t} (
       empresa_id, nombre, sku, costo_promedio, precio_venta, stock_actual, stock_minimo,
       unidad_medida, metodo_valuacion, codigo_barras, codigo_barras_interno,
-      categoria_principal_id, ubicacion_principal_id, proveedor_principal_id
+      categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
+      publicado_web, destacado, marca, categoria_web, subcategoria_web,
+      descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
     ) VALUES (
       $1::uuid, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7::numeric,
       $8, $9, $10, COALESCE($11::boolean, false),
-      $12::uuid, $13::uuid, $14::uuid
+      $12::uuid, $13::uuid, $14::uuid,
+      COALESCE($15::boolean, false), COALESCE($16::boolean, false), $17,
+      $18, $19, $20, $21, $22, $23, COALESCE($24::jsonb, '[]'::jsonb)
     )
     RETURNING ${RETURNING}
   `;
@@ -141,6 +175,16 @@ export async function insertProducto(
     d.categoria_principal_id ?? null,
     d.ubicacion_principal_id ?? null,
     d.proveedor_principal_id ?? null,
+    d.publicado_web ?? false,
+    (d.destacado ?? false) && (d.publicado_web ?? false),
+    d.marca ?? null,
+    d.categoria_web ?? null,
+    d.subcategoria_web ?? null,
+    d.descripcion_web ?? null,
+    d.slug ?? null,
+    d.foto_portada_path ?? null,
+    d.foto_portada_url ?? null,
+    d.galeria ? JSON.stringify(d.galeria) : null,
   ];
   try {
     const { rows } = await pool().query<ProductoRow>(sql, params);
@@ -166,6 +210,17 @@ export interface UpdateProductoInput {
   categoria_principal_id?: string | null;
   ubicacion_principal_id?: string | null;
   proveedor_principal_id?: string | null;
+  // Publicación web
+  publicado_web?: boolean;
+  destacado?: boolean;
+  marca?: string | null;
+  categoria_web?: string | null;
+  subcategoria_web?: string | null;
+  descripcion_web?: string | null;
+  slug?: string | null;
+  foto_portada_path?: string | null;
+  foto_portada_url?: string | null;
+  galeria?: GaleriaFotoRow[];
 }
 
 /** Update parcial. Devuelve la fila o null si no existe / no pertenece a la empresa. */
@@ -208,6 +263,19 @@ export async function updateProductoPg(
   if (patch.categoria_principal_id !== undefined) add("categoria_principal_id", patch.categoria_principal_id || null, "::uuid");
   if (patch.ubicacion_principal_id !== undefined) add("ubicacion_principal_id", patch.ubicacion_principal_id || null, "::uuid");
   if (patch.proveedor_principal_id !== undefined) add("proveedor_principal_id", patch.proveedor_principal_id || null, "::uuid");
+
+  // Publicación web (añade solo si el cliente mandó el campo).
+  if (patch.publicado_web !== undefined) add("publicado_web", !!patch.publicado_web, "::boolean");
+  if (patch.destacado !== undefined) add("destacado", !!patch.destacado, "::boolean");
+  if (patch.marca !== undefined) add("marca", patch.marca ?? null);
+  if (patch.categoria_web !== undefined) add("categoria_web", patch.categoria_web ?? null);
+  if (patch.subcategoria_web !== undefined) add("subcategoria_web", patch.subcategoria_web ?? null);
+  if (patch.descripcion_web !== undefined) add("descripcion_web", patch.descripcion_web ?? null);
+  if (patch.slug !== undefined) add("slug", patch.slug ?? null);
+  if (patch.foto_portada_path !== undefined) add("foto_portada_path", patch.foto_portada_path ?? null);
+  if (patch.foto_portada_url !== undefined) add("foto_portada_url", patch.foto_portada_url ?? null);
+  if (patch.galeria !== undefined) add("galeria", JSON.stringify(patch.galeria ?? []), "::jsonb");
+
   if (sets.length === 0) return await getProductoPg(schemaRaw, empresaId, id);
 
   sets.push(`updated_at = now()`);
@@ -407,5 +475,16 @@ export function rowToProductoApi(r: ProductoRow): Record<string, unknown> {
     categoria_principal_id: r.categoria_principal_id ?? null,
     ubicacion_principal_id: r.ubicacion_principal_id ?? null,
     proveedor_principal_id: r.proveedor_principal_id ?? null,
+    // Publicación web
+    publicado_web: !!r.publicado_web,
+    destacado: !!r.destacado,
+    marca: r.marca ?? null,
+    categoria_web: r.categoria_web ?? null,
+    subcategoria_web: r.subcategoria_web ?? null,
+    descripcion_web: r.descripcion_web ?? null,
+    slug: r.slug ?? null,
+    foto_portada_path: r.foto_portada_path ?? null,
+    foto_portada_url: r.foto_portada_url ?? null,
+    galeria: Array.isArray(r.galeria) ? r.galeria : [],
   };
 }

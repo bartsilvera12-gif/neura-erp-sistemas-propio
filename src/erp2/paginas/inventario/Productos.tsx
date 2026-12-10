@@ -612,6 +612,18 @@ const FilaProducto = memo(function FilaProducto({
             <p className="truncate font-bold text-slate-900">
               {p.nombre}
               {inactivo ? <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-amber-700">Inactivo</span> : null}
+              {(p as { publicado_web?: boolean }).publicado_web ? (
+                <span
+                  className="ml-2 rounded-full bg-teal-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-teal-700"
+                  title="Publicado en Neura Market"
+                >🌐 Web</span>
+              ) : null}
+              {(p as { destacado?: boolean }).destacado ? (
+                <span
+                  className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-amber-800"
+                  title="Destacado en Neura Market"
+                >⭐</span>
+              ) : null}
             </p>
             <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[11px] text-slate-600 lg:hidden">{p.sku}</span>

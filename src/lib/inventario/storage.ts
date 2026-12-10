@@ -30,6 +30,17 @@ interface ProductoRow {
   categoria_principal_id?: string | null;
   ubicacion_principal_id?: string | null;
   proveedor_principal_id?: string | null;
+  // Publicación web
+  publicado_web?: boolean | null;
+  destacado?: boolean | null;
+  marca?: string | null;
+  categoria_web?: string | null;
+  subcategoria_web?: string | null;
+  descripcion_web?: string | null;
+  slug?: string | null;
+  foto_portada_path?: string | null;
+  foto_portada_url?: string | null;
+  galeria?: { path: string; url: string; orden: number }[] | null;
 }
 
 interface MovimientoRow {
@@ -77,6 +88,16 @@ function rowToProducto(row: ProductoRow): Producto {
     categoria_principal_id: row.categoria_principal_id ?? null,
     ubicacion_principal_id: row.ubicacion_principal_id ?? null,
     proveedor_principal_id: row.proveedor_principal_id ?? null,
+    publicado_web: !!row.publicado_web,
+    destacado: !!row.destacado,
+    marca: row.marca ?? null,
+    categoria_web: row.categoria_web ?? null,
+    subcategoria_web: row.subcategoria_web ?? null,
+    descripcion_web: row.descripcion_web ?? null,
+    slug: row.slug ?? null,
+    foto_portada_path: row.foto_portada_path ?? null,
+    foto_portada_url: row.foto_portada_url ?? null,
+    galeria: Array.isArray(row.galeria) ? row.galeria : [],
   };
 }
 
@@ -177,7 +198,7 @@ export type NuevoProductoData = Omit<Producto, "id">;
 export async function saveProducto(
   datos: NuevoProductoData
 ): Promise<Producto | null> {
-  const body = {
+  const body: Record<string, unknown> = {
     nombre: datos.nombre,
     sku: datos.sku,
     costo_promedio: datos.costo_promedio,
@@ -195,6 +216,16 @@ export async function saveProducto(
     ubicacion_principal_id: datos.ubicacion_principal_id ?? null,
     proveedor_principal_id: datos.proveedor_principal_id ?? null,
   };
+  if (datos.publicado_web !== undefined) body.publicado_web = !!datos.publicado_web;
+  if (datos.destacado !== undefined) body.destacado = !!datos.destacado;
+  if (datos.marca !== undefined) body.marca = datos.marca ?? null;
+  if (datos.categoria_web !== undefined) body.categoria_web = datos.categoria_web ?? null;
+  if (datos.subcategoria_web !== undefined) body.subcategoria_web = datos.subcategoria_web ?? null;
+  if (datos.descripcion_web !== undefined) body.descripcion_web = datos.descripcion_web ?? null;
+  if (datos.slug !== undefined) body.slug = datos.slug ?? null;
+  if (datos.foto_portada_path !== undefined) body.foto_portada_path = datos.foto_portada_path ?? null;
+  if (datos.foto_portada_url !== undefined) body.foto_portada_url = datos.foto_portada_url ?? null;
+  if (datos.galeria !== undefined) body.galeria = datos.galeria ?? [];
 
   const res = await fetch("/api/productos", {
     method: "POST",
@@ -245,6 +276,17 @@ export async function updateProducto(
   if (datos.categoria_principal_id !== undefined) body.categoria_principal_id = datos.categoria_principal_id ?? null;
   if (datos.ubicacion_principal_id !== undefined) body.ubicacion_principal_id = datos.ubicacion_principal_id ?? null;
   if (datos.proveedor_principal_id !== undefined) body.proveedor_principal_id = datos.proveedor_principal_id ?? null;
+  // Publicación web
+  if (datos.publicado_web !== undefined) body.publicado_web = !!datos.publicado_web;
+  if (datos.destacado !== undefined) body.destacado = !!datos.destacado;
+  if (datos.marca !== undefined) body.marca = datos.marca ?? null;
+  if (datos.categoria_web !== undefined) body.categoria_web = datos.categoria_web ?? null;
+  if (datos.subcategoria_web !== undefined) body.subcategoria_web = datos.subcategoria_web ?? null;
+  if (datos.descripcion_web !== undefined) body.descripcion_web = datos.descripcion_web ?? null;
+  if (datos.slug !== undefined) body.slug = datos.slug ?? null;
+  if (datos.foto_portada_path !== undefined) body.foto_portada_path = datos.foto_portada_path ?? null;
+  if (datos.foto_portada_url !== undefined) body.foto_portada_url = datos.foto_portada_url ?? null;
+  if (datos.galeria !== undefined) body.galeria = datos.galeria ?? [];
 
   const res = await fetch(`/api/productos/${encodeURIComponent(id)}`, {
     method: "PATCH",

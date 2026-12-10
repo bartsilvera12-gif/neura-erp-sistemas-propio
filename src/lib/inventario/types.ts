@@ -13,6 +13,12 @@ export type OrigenMovimiento =
   | "traslado_entrada"
   | "anulacion_traslado";
 
+export interface GaleriaFoto {
+  path: string;
+  url: string;
+  orden: number;
+}
+
 export interface Producto {
   id: string;
   nombre: string;
@@ -30,6 +36,28 @@ export interface Producto {
   categoria_principal_id?: string | null;
   ubicacion_principal_id?: string | null;
   proveedor_principal_id?: string | null;
+
+  // ── Publicación en Neura Market ─────────────────────────────────────────
+  /** Visible en el catálogo público del Market. */
+  publicado_web?: boolean;
+  /** Aparece en la sección de destacados. Requiere publicado_web = true. */
+  destacado?: boolean;
+  /** Marca del fabricante (campo libre). Se muestra como filtro en el Market. */
+  marca?: string | null;
+  /** Slug de categoría web (ver `categorias-web.ts`). */
+  categoria_web?: string | null;
+  /** Slug de subcategoría web. */
+  subcategoria_web?: string | null;
+  /** Descripción larga para el detalle del producto en el Market. */
+  descripcion_web?: string | null;
+  /** URL slug único por empresa. NULL si todavía no se publicó. */
+  slug?: string | null;
+  /** Path de la foto de portada en Supabase Storage. */
+  foto_portada_path?: string | null;
+  /** URL firmada / pública de la foto de portada. */
+  foto_portada_url?: string | null;
+  /** Fotos adicionales que arman la galería del detalle. */
+  galeria?: GaleriaFoto[];
 }
 
 export interface MovimientoInventario {

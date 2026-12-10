@@ -13,6 +13,7 @@ import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-po
 import { queryWithRetry } from "@/lib/supabase/pg-retry";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { normalizeUpperText, normalizeUpperCodigoBarras } from "@/lib/text/normalize";
+import { slugifyNombre, normalizeSlugInput } from "@/lib/inventario/slug";
 
 /**
  * GET /api/productos — lista todos los productos activos via PG directo
@@ -36,7 +37,9 @@ export async function GET(request: NextRequest) {
       `SELECT id, empresa_id, nombre, sku, costo_promedio, precio_venta, stock_actual, stock_minimo,
               unidad_medida, metodo_valuacion, activo, created_at, updated_at,
               codigo_barras, codigo_barras_interno, imagen_path, imagen_url,
-              categoria_principal_id, ubicacion_principal_id, proveedor_principal_id
+              categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
+              publicado_web, destacado, marca, categoria_web, subcategoria_web,
+              descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
          FROM ${t}
         WHERE empresa_id = $1::uuid AND activo = true
         ORDER BY nombre`,
@@ -126,6 +129,36 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse("El proveedor seleccionado no existe."), { status: 400 });
     }
 
+    // ── Publicación web (opcional en alta) ───────────────────────────────
+    const publicadoWeb = body.publicado_web === true;
+    const destacadoRaw = body.destacado === true;
+    const destacado = publicadoWeb && destacadoRaw;
+    const marca = body.marca != null ? String(body.marca).trim() || null : null;
+    const categoriaWeb =
+      body.categoria_web != null ? String(body.categoria_web).trim() || null : null;
+    const subcategoriaWeb =
+      body.subcategoria_web != null ? String(body.subcategoria_web).trim() || null : null;
+    const descripcionWeb =
+      body.descripcion_web != null ? String(body.descripcion_web) || null : null;
+    // Si piden publicar y no mandan slug, lo autogeneramos del nombre.
+    let slug = normalizeSlugInput(body.slug);
+    if (!slug && publicadoWeb) slug = slugifyNombre(nombre);
+    const fotoPortadaPath =
+      body.foto_portada_path != null ? String(body.foto_portada_path) || null : null;
+    const fotoPortadaUrl =
+      body.foto_portada_url != null ? String(body.foto_portada_url) || null : null;
+    let galeria: { path: string; url: string; orden: number }[] | undefined;
+    if (Array.isArray(body.galeria)) {
+      type G = { path?: unknown; url?: unknown; orden?: unknown };
+      galeria = (body.galeria as G[])
+        .map((f, i) => ({
+          path: String(f?.path ?? ""),
+          url: String(f?.url ?? ""),
+          orden: Number.isFinite(Number(f?.orden)) ? Number(f?.orden) : i,
+        }))
+        .filter((f) => f.path || f.url);
+    }
+
     try {
       const row = await insertProducto(schema, empresaId, {
         nombre,
@@ -141,6 +174,16 @@ export async function POST(request: NextRequest) {
         categoria_principal_id: categoriaPrincipalId,
         ubicacion_principal_id: ubicacionPrincipalId,
         proveedor_principal_id: proveedorPrincipalId,
+        publicado_web: publicadoWeb,
+        destacado,
+        marca,
+        categoria_web: categoriaWeb,
+        subcategoria_web: subcategoriaWeb,
+        descripcion_web: descripcionWeb,
+        slug,
+        foto_portada_path: fotoPortadaPath,
+        foto_portada_url: fotoPortadaUrl,
+        galeria,
       });
 
       // Inventario inicial (mismo schema, via PG directo).

@@ -127,7 +127,21 @@ function ProductoCard({ producto }: { producto: Producto }) {
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-900">{producto.nombre}</p>
+          <p className="truncate text-sm font-semibold text-slate-900">
+            {producto.nombre}
+            {producto.publicado_web ? (
+              <span
+                className="ml-1 rounded-full bg-teal-100 px-1 py-0.5 align-middle text-[9px] font-semibold text-teal-700"
+                title="Publicado en Neura Market"
+              >🌐</span>
+            ) : null}
+            {producto.destacado ? (
+              <span
+                className="ml-0.5 rounded-full bg-amber-100 px-1 py-0.5 align-middle text-[9px] font-semibold text-amber-800"
+                title="Destacado"
+              >⭐</span>
+            ) : null}
+          </p>
           <p className="truncate text-[11px] text-slate-500">SKU {producto.sku}</p>
           <p className="mt-1 text-xs font-medium tabular-nums text-slate-700">
             ₲ {Math.round(producto.precio_venta).toLocaleString("es-PY")}

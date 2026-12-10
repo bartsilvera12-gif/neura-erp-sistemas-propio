@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import MontoInput from "@/components/ui/MontoInput";
 import { getProducto, productoExiste, updateProducto } from "@/lib/inventario/storage";
+import SeccionPublicacionWeb, {
+  PUBLICACION_WEB_INICIAL,
+  publicacionWebFromApi,
+  publicacionWebToApiBody,
+  type PublicacionWebEstado,
+} from "@/components/inventario/SeccionPublicacionWeb";
 import type { MetodoValuacion } from "@/lib/inventario/types";
 import ProductImageUploader from "@/components/inventario/ProductImageUploader";
 import SelectFromList from "@/components/inventario/SelectFromList";
@@ -45,6 +51,9 @@ export default function EditarProductoPage() {
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [ubicacionId, setUbicacionId] = useState<string | null>(null);
   const [proveedorId, setProveedorId] = useState<string | null>(null);
+
+  // Publicación en Neura Market
+  const [pubWeb, setPubWeb] = useState<PublicacionWebEstado>(PUBLICACION_WEB_INICIAL);
   const [categorias, setCategorias] = useState<CatRow[]>([]);
   const [ubicaciones, setUbicaciones] = useState<UbiRow[]>([]);
   const [proveedores, setProveedores] = useState<ProvRow[]>([]);
@@ -126,6 +135,7 @@ export default function EditarProductoPage() {
       setCategoriaId(p.categoria_principal_id ?? null);
       setUbicacionId(p.ubicacion_principal_id ?? null);
       setProveedorId(p.proveedor_principal_id ?? null);
+      setPubWeb(publicacionWebFromApi(p));
     }).finally(() => {
       if (!cancelled) setCargando(false);
     });
@@ -225,6 +235,7 @@ export default function EditarProductoPage() {
       // - Si quedo vacio -> codigo_barras = null, codigo_barras_interno = false.
       //   (No auto-regeneramos en edicion: evita sorprender al usuario.)
       const cambioCodigo = codigoIngresado !== (codigoOriginal ?? "");
+      const web = publicacionWebToApiBody(pubWeb);
       const updatePayload: Parameters<typeof updateProducto>[1] = {
         nombre: form.nombre.trim().toUpperCase(),
         sku: form.sku.trim().toUpperCase(),
@@ -237,6 +248,15 @@ export default function EditarProductoPage() {
         categoria_principal_id: categoriaId,
         ubicacion_principal_id: ubicacionId,
         proveedor_principal_id: proveedorId,
+        publicado_web: web.publicado_web as boolean,
+        destacado: web.destacado as boolean,
+        marca: web.marca as string | null,
+        categoria_web: web.categoria_web as string | null,
+        subcategoria_web: web.subcategoria_web as string | null,
+        descripcion_web: web.descripcion_web as string | null,
+        slug: web.slug as string | null,
+        foto_portada_url: web.foto_portada_url as string | null,
+        galeria: web.galeria as { path: string; url: string; orden: number }[],
       };
       if (cambioCodigo) {
         updatePayload.codigo_barras = codigoIngresado || null;
@@ -559,6 +579,9 @@ export default function EditarProductoPage() {
               <option value="LIFO">LIFO — Último en entrar, primero en salir</option>
             </select>
           </div>
+
+          {/* Publicación en Neura Market */}
+          <SeccionPublicacionWeb nombre={form.nombre} valor={pubWeb} onChange={setPubWeb} />
 
           <div className="flex gap-4 pt-2">
             <button

@@ -34,6 +34,7 @@ import { setCategoriaPrincipal } from "@/lib/inventario/server/catalogos-pg";
 import { normalizeUpperText, normalizeUpperCodigoBarras } from "@/lib/text/normalize";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
+import { slugifyNombre, normalizeSlugInput } from "@/lib/inventario/slug";
 
 async function existsInTenant(
   schema: string,
@@ -131,6 +132,70 @@ export async function PATCH(
         return NextResponse.json(errorResponse("El proveedor seleccionado no existe."), { status: 400 });
       }
       patch.proveedor_principal_id = v;
+    }
+
+    // ── Publicación en Neura Market ──────────────────────────────────────
+    // Reglas:
+    //  - destacado sólo aplica si está (o va a quedar) publicado_web = true.
+    //  - galeria se normaliza a array de {path,url,orden:number}.
+    //  - slug se guarda ya normalizado (empty → NULL para no entrar al índice).
+    let publicadoFinal: boolean | undefined;
+    if (body.publicado_web !== undefined) {
+      patch.publicado_web = body.publicado_web === true;
+      publicadoFinal = patch.publicado_web;
+    }
+    if (body.destacado !== undefined) {
+      const quierDestacar = body.destacado === true;
+      // Si estamos despublicando o nunca estuvo publicado, apagamos destacado.
+      const estaraPublicado =
+        publicadoFinal !== undefined ? publicadoFinal : true; // asumimos sí (lo valida DB)
+      patch.destacado = quierDestacar && estaraPublicado;
+    } else if (publicadoFinal === false) {
+      // Al despublicar, fuerza destacado = false para no dejar inconsistencia.
+      patch.destacado = false;
+    }
+    if (body.marca !== undefined) {
+      const s = body.marca == null ? "" : String(body.marca).trim();
+      patch.marca = s || null;
+    }
+    if (body.categoria_web !== undefined) {
+      const s = body.categoria_web == null ? "" : String(body.categoria_web).trim();
+      patch.categoria_web = s || null;
+    }
+    if (body.subcategoria_web !== undefined) {
+      const s = body.subcategoria_web == null ? "" : String(body.subcategoria_web).trim();
+      patch.subcategoria_web = s || null;
+    }
+    if (body.descripcion_web !== undefined) {
+      const s = body.descripcion_web == null ? "" : String(body.descripcion_web);
+      patch.descripcion_web = s || null;
+    }
+    if (body.slug !== undefined) {
+      patch.slug = normalizeSlugInput(body.slug);
+    } else if (body.publicado_web === true) {
+      // Auto-genera slug al publicar si todavía no tiene (lee el estado actual).
+      const actual = await getProductoPg(schema, empresaId, id);
+      if (actual && !actual.slug) {
+        patch.slug = slugifyNombre(String(body.nombre ?? actual.nombre ?? ""));
+      }
+    }
+    if (body.foto_portada_path !== undefined) {
+      const s = body.foto_portada_path == null ? "" : String(body.foto_portada_path);
+      patch.foto_portada_path = s || null;
+    }
+    if (body.foto_portada_url !== undefined) {
+      const s = body.foto_portada_url == null ? "" : String(body.foto_portada_url);
+      patch.foto_portada_url = s || null;
+    }
+    if (Array.isArray(body.galeria)) {
+      type G = { path?: unknown; url?: unknown; orden?: unknown };
+      patch.galeria = (body.galeria as G[])
+        .map((f, i) => ({
+          path: String(f?.path ?? ""),
+          url: String(f?.url ?? ""),
+          orden: Number.isFinite(Number(f?.orden)) ? Number(f?.orden) : i,
+        }))
+        .filter((f) => f.path || f.url);
     }
 
     try {

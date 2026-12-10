@@ -7,6 +7,11 @@ import MontoInput from "@/components/ui/MontoInput";
 import SelectFromList from "@/components/inventario/SelectFromList";
 import { productoExiste, saveProducto } from "@/lib/inventario/storage";
 import type { MetodoValuacion } from "@/lib/inventario/types";
+import SeccionPublicacionWeb, {
+  PUBLICACION_WEB_INICIAL,
+  publicacionWebToApiBody,
+  type PublicacionWebEstado,
+} from "@/components/inventario/SeccionPublicacionWeb";
 
 interface CatRow { id: string; nombre: string }
 interface UbiRow { id: string; nombre: string; tipo: string }
@@ -37,6 +42,9 @@ export default function NuevoProductoPage() {
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [ubicacionId, setUbicacionId] = useState<string | null>(null);
   const [proveedorId, setProveedorId] = useState<string | null>(null);
+
+  // Publicación en Neura Market
+  const [pubWeb, setPubWeb] = useState<PublicacionWebEstado>(PUBLICACION_WEB_INICIAL);
   const [categorias, setCategorias] = useState<CatRow[]>([]);
   const [ubicaciones, setUbicaciones] = useState<UbiRow[]>([]);
   const [proveedores, setProveedores] = useState<ProvRow[]>([]);
@@ -249,6 +257,7 @@ export default function NuevoProductoPage() {
 
       let guardado;
       try {
+        const web = publicacionWebToApiBody(pubWeb);
         guardado = await saveProducto({
           nombre: form.nombre.trim().toUpperCase(),
           sku: form.sku.trim().toUpperCase(),
@@ -263,6 +272,15 @@ export default function NuevoProductoPage() {
           categoria_principal_id: categoriaId,
           ubicacion_principal_id: ubicacionId,
           proveedor_principal_id: proveedorId,
+          publicado_web: web.publicado_web as boolean,
+          destacado: web.destacado as boolean,
+          marca: web.marca as string | null,
+          categoria_web: web.categoria_web as string | null,
+          subcategoria_web: web.subcategoria_web as string | null,
+          descripcion_web: web.descripcion_web as string | null,
+          slug: web.slug as string | null,
+          foto_portada_url: web.foto_portada_url as string | null,
+          galeria: web.galeria as { path: string; url: string; orden: number }[],
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : "No se pudo guardar el producto.";
@@ -712,6 +730,9 @@ export default function NuevoProductoPage() {
               <option value="LIFO">LIFO — Último en entrar, primero en salir</option>
             </select>
           </div>
+
+          {/* Publicación en Neura Market */}
+          <SeccionPublicacionWeb nombre={form.nombre} valor={pubWeb} onChange={setPubWeb} />
 
           {/* Acciones */}
           <div className="flex gap-4 pt-2">

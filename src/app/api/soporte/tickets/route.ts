@@ -206,18 +206,32 @@ export async function GET(request: Request) {
     // La pestaña de revisiones no filtra por estado.
     if (!revision && estadosParam.length) lista = lista.in("estado_codigo", estadosParam);
     else if (!revision && pestana.estados) lista = lista.in("estado_codigo", [...pestana.estados]);
+    // Contadores: el estado de cada ticket, sumado por pestaña. La base devuelve como mucho
+    // 1.000 filas por consulta (aunque se pida más), así que se lee de a tandas: con un solo
+    // pedido, al pasar los 1.000 tickets llegaban solo los 1.000 más viejos (todos cerrados)
+    // y las pestañas de trabajo quedaban en 0.
+    const TANDA = 1000;
+    const contarPorEstado = async (): Promise<Map<string, number>> => {
+      const porEstado = new Map<string, number>();
+      for (let d = 0; d < 100_000; d += TANDA) {
+        const { data: filas, error: e } = await aplicar(auth.sb.from("soporte_tickets").select("estado_codigo"))
+          .order("id", { ascending: true })
+          .range(d, d + TANDA - 1);
+        if (e) throw new Error(e.message);
+        for (const r of (filas ?? []) as { estado_codigo: string }[]) {
+          porEstado.set(r.estado_codigo, (porEstado.get(r.estado_codigo) ?? 0) + 1);
+        }
+        if (!filas || filas.length < TANDA) break;
+      }
+      return porEstado;
+    };
     // Catálogos, página y contadores en paralelo: ninguno espera al otro.
-    const [cat, { data, error, count }, { data: todos }] = await Promise.all([
+    const [cat, { data, error, count }, porEstado] = await Promise.all([
       leerCatalogos(auth.sb, auth.empresaId),
       ordenar(lista, p.get("orden")).range(desde, desde + porPagina - 1),
-      // Contadores: una consulta liviana por estado, sumada por pestaña.
-      aplicar(auth.sb.from("soporte_tickets").select("estado_codigo")).limit(10_000),
+      contarPorEstado(),
     ]);
     if (error) return falla(error.message);
-    const porEstado = new Map<string, number>();
-    for (const r of (todos ?? []) as { estado_codigo: string }[]) {
-      porEstado.set(r.estado_codigo, (porEstado.get(r.estado_codigo) ?? 0) + 1);
-    }
 
     const tickets = await enriquecerTickets(auth.sb, auth.empresaId, cat, (data ?? []) as TicketFila[]);
     return ok({

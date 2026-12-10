@@ -63,6 +63,7 @@ async function handle(req: NextRequest) {
           await notificarRevisionMensualGasto(empresaId, {
             gastoId: g.id, tipoGasto: g.categoria, descripcion: g.descripcion,
             totalGs: Number(g.total) || 0, periodo: g.periodo,
+            fechaVencimiento: g.fecha_vencimiento ? String(g.fecha_vencimiento).slice(0, 10) : null,
           });
         }
       }

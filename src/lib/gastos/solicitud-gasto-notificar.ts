@@ -158,19 +158,21 @@ export function nombrePeriodoGasto(periodo: string | null | undefined): string {
  */
 export async function notificarRevisionMensualGasto(
   empresaId: string,
-  g: { gastoId: string; tipoGasto: string | null; descripcion: string | null; totalGs: number; periodo: string | null }
+  g: { gastoId: string; tipoGasto: string | null; descripcion: string | null; totalGs: number; periodo: string | null; fechaVencimiento?: string | null }
 ): Promise<void> {
   try {
     const dest = await destinatariosAltaGasto(empresaId);
     if (!dest.length) return;
     const partes = [g.tipoGasto, g.descripcion, gs(g.totalGs)].filter(Boolean).join(" · ");
     const mes = nombrePeriodoGasto(g.periodo);
+    const fv = /^(\d{4})-(\d{2})-(\d{2})/.exec(g.fechaVencimiento ?? "");
+    const vence = fv ? `${fv[3]}/${fv[2]}` : "";
     const rows = dest.map((uid) => ({
       empresa_id: empresaId,
       usuario_id: uid,
       tipo: "gasto_solicitud",
       titulo: "Gasto mensual por revisar",
-      cuerpo: `${partes}${mes ? ` — ${mes}` : ""}. Vence hoy: revisalo y dale el visto bueno.`,
+      cuerpo: `${partes}${mes ? ` — ${mes}` : ""}. ${vence ? `Vence el ${vence}` : "Está por vencer"}: revisalo y dale el visto bueno.`,
       metadata: { gasto_id: g.gastoId, bandeja: "solicitudes", link: `/gastos?ver=${g.gastoId}` },
     }));
     const sb = await getChatServiceClientForEmpresa(empresaId);

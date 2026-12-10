@@ -1062,6 +1062,9 @@ export async function marcarYListarVencimientos(schemaRaw: string, empresaId: st
 // todos los vencimientos (también el primero) se revisan y aprueban uno por uno.
 // ============================================================================
 
+/** Días antes del vencimiento en que nace el pago del mes (para que haya tiempo de aprobarlo). */
+const DIAS_ANTES_PAGO_MES = 2;
+
 export interface GastoMesGenerado {
   id: string;
   categoria: string | null;
@@ -1072,8 +1075,8 @@ export interface GastoMesGenerado {
 }
 
 /**
- * Crea el gasto del mes de cada gasto mensual aprobado cuyo vencimiento llegó (desde la
- * hora de aviso de ese día). Idempotente: un solo gasto por mensual y por mes (índice único).
+ * Crea el gasto del mes de cada gasto mensual aprobado que vence en 2 días o menos (desde
+ * la hora de aviso), así hay tiempo de revisarlo y aprobarlo antes de que venza. Idempotente: un solo gasto por mensual y por mes (índice único).
  * Nace con el monto del último mes aprobado (o el de la plantilla). `dryRun` solo lista.
  * Llamar ANTES de marcarYListarVencimientos (que corre el vencimiento al mes siguiente).
  */
@@ -1086,8 +1089,8 @@ export async function generarGastosDelMes(schemaRaw: string, empresaId: string, 
      WHERE g.empresa_id = $1::uuid AND g.estado = 'aprobado' AND g.recurrente = true
        AND g.gasto_origen_id IS NULL AND g.baja_at IS NULL
        AND g.dia_vencimiento IS NOT NULL AND g.fecha_vencimiento IS NOT NULL
-       AND g.fecha_vencimiento <= ${HOY_PY}
-       AND (g.fecha_vencimiento + COALESCE(g.hora_aviso, '08:00'::time)) <= ${AHORA_PY}
+       AND (g.fecha_vencimiento - ${DIAS_ANTES_PAGO_MES}) <= ${HOY_PY}
+       AND ((g.fecha_vencimiento - ${DIAS_ANTES_PAGO_MES}) + COALESCE(g.hora_aviso, '08:00'::time)) <= ${AHORA_PY}
        AND NOT EXISTS (SELECT 1 FROM ${tG} c WHERE c.gasto_origen_id = g.id AND c.periodo = date_trunc('month', g.fecha_vencimiento)::date)`;
   if (dryRun) {
     const { rows } = await pool().query<GastoMesGenerado>(

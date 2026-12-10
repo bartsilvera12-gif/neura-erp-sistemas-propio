@@ -27,6 +27,12 @@ import { hoyPY } from "@/erp2/lib/fecha/paraguay";
 import { SelectorFecha } from "@/erp2/components/SelectorFecha";
 import { useEstaciones } from "@/erp2/modules/mesas/useEstaciones";
 import { nombreEstacion } from "@/erp2/modules/mesas/tipos";
+import SeccionPublicacionWeb, {
+  PUBLICACION_WEB_INICIAL,
+  publicacionWebFromApi,
+  publicacionWebToApiBody,
+  type PublicacionWebEstado,
+} from "@/components/inventario/SeccionPublicacionWeb";
 
 const BRAND = clienteConfig.color;
 const INPUT =
@@ -136,6 +142,18 @@ export function ProductoForm({
       .catch(() => {});
     return () => { vivo = false; };
   }, [producto?.id, producto?.en_menu_qr, producto?.estacion_id]);
+  // La lista no trae los campos de Neura Market: al editar se leen del detalle. Mientras sea null
+  // no se mandan, así un guardado antes de que lleguen no despublica ni borra la galería.
+  const [pubWeb, setPubWeb] = useState<PublicacionWebEstado | null>(producto ? null : PUBLICACION_WEB_INICIAL);
+  const [pubWebError, setPubWebError] = useState(false);
+  useEffect(() => {
+    if (!producto?.id) return;
+    let vivo = true;
+    apiFetch<{ producto?: Parameters<typeof publicacionWebFromApi>[0] }>(`/api/productos/${producto.id}`)
+      .then((d) => { if (vivo) setPubWeb(publicacionWebFromApi(d.producto ?? {})); })
+      .catch(() => { if (vivo) setPubWebError(true); });
+    return () => { vivo = false; };
+  }, [producto?.id]);
   const estaciones = useEstaciones();
   // Receta 75: con Recetas apagada no se elige el tipo (altas nuevas = reventa); un producto que ya
   // es Menú / Materia prima se sigue viendo y editando con su tipo. Con Mesas apagada: sin menú QR.
@@ -290,6 +308,7 @@ export function ProductoForm({
       en_menu_qr: esMP ? false : enMenu ?? undefined,
       estacion_id: esMP ? null : estacion === null ? undefined : estacion || null,
       imagen_url: imagenUrl ?? undefined,
+      ...(pubWeb && !esMP ? publicacionWebToApiBody(pubWeb) : {}),
     };
     try {
       if (editando) {
@@ -671,6 +690,16 @@ export function ProductoForm({
               </p>
             ) : null}
           </Bloque>
+
+          {!esMP ? (
+            pubWeb ? (
+              <SeccionPublicacionWeb nombre={f.nombre} productoId={producto?.id} valor={pubWeb} onChange={setPubWeb} />
+            ) : (
+              <p className="rounded-xl border border-slate-200 px-3 py-2.5 text-xs text-slate-500">
+                {pubWebError ? "No se pudo cargar la publicación en Neura Market. Cerrá y volvé a abrir el producto." : "Cargando publicación en Neura Market…"}
+              </p>
+            )
+          ) : null}
 
           {/* ── Stock por depósito (al editar): solo lectura; se mueve con documentos ── */}
           {editando && producto && producto.controla_stock && conStock ? (

@@ -16,6 +16,7 @@ import { asuntoDesdeDescripcion, responsableAutomatico } from "@/lib/soporte/tip
  */
 export const PARTES_SISTEMA = [
   "ERP web",
+  "Facturación",
   "Conversaciones (WhatsApp)",
   "Chat interno",
   "App móvil",

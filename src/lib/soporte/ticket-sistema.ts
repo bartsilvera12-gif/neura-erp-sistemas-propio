@@ -21,7 +21,6 @@ export const PARTES_SISTEMA = [
   "Chat interno",
   "App móvil",
   "Neurita",
-  "Webs de clientes",
   "Otro",
 ] as const;
 

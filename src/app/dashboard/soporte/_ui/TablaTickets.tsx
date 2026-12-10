@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClock, CalendarDays, Filter, UserRoundCheck, ChevronDown, ChevronLeft, ChevronRight, Inbox, Search, SlidersHorizontal, UserPen, X } from "lucide-react";
+import { Bug, AlarmClock, CalendarDays, Filter, UserRoundCheck, ChevronDown, ChevronLeft, ChevronRight, Inbox, Search, SlidersHorizontal, UserPen, X } from "lucide-react";
 import { FancySelect } from "@/app/dashboard/proyectos/components/FancySelect";
 import {
   apiSoporte,
@@ -126,10 +126,12 @@ export default function TablaTickets({
     tipo: params.get("tipo") ?? "",
     responsable_id: params.get("responsable_id") ?? "",
     cargados: params.get("cargados") ?? "",
+    sistema: params.get("sistema") ?? "",
     desde: params.get("desde") ?? "",
     hasta: params.get("hasta") ?? "",
   };
   const soloCargados = filtros.cargados === "1";
+  const soloSistema = filtros.sistema === "1";
   /**
    * Orden de la lista. Va aparte de `filtros` a propósito: ordenar no es filtrar, y si
    * entrara ahí contaría como "filtro activo" y encendería el botón de limpiar.
@@ -178,7 +180,7 @@ export default function TablaTickets({
   /** Cuántos filtros hay puestos, para el número del botón. El texto se ve solo. */
   const filtrosPuestos = [
     filtros.cliente_id, filtros.estado, filtros.tipo, filtros.responsable_id,
-    filtros.cargados, filtros.desde, filtros.hasta,
+    filtros.cargados, filtros.sistema, filtros.desde, filtros.hasta,
   ].filter(Boolean).length;
   const pagina = Math.max(1, Number(params.get("pagina") ?? "1") || 1);
   const porPagina = (OPCIONES_POR_PAGINA as readonly number[]).includes(Number(params.get("por_pagina")))
@@ -770,13 +772,26 @@ export default function TablaTickets({
             >
               <UserPen className="h-3.5 w-3.5" aria-hidden /> Cargados por mí
             </button>
+            <button
+              type="button"
+              onClick={() => cambiar({ sistema: soloSistema ? null : "1" })}
+              aria-pressed={soloSistema}
+              title="Sólo los tickets sobre nuestro sistema (Reportar del sistema)"
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[12px] font-semibold transition-colors ${
+                soloSistema
+                  ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#2F6E71]"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-[#4FAEB2]/60 hover:text-[#2F6E71]"
+              }`}
+            >
+              <Bug className="h-3.5 w-3.5" aria-hidden /> Del sistema
+            </button>
 
             {hayFiltros ? (
               <button
                 type="button"
                 onClick={() => {
                   setTexto("");
-                  cambiar({ q: null, cliente_id: null, estado: null, tipo: null, responsable_id: null, cargados: null, desde: null, hasta: null, mios: null });
+                  cambiar({ q: null, cliente_id: null, estado: null, tipo: null, responsable_id: null, cargados: null, sistema: null, desde: null, hasta: null, mios: null });
                 }}
                 className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold text-rose-500 hover:bg-rose-50"
               >

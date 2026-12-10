@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppWindow, Bot, Globe, MessageCircle, MessagesSquare, MoreHorizontal, Paperclip, Receipt, Smartphone, X } from "lucide-react";
+import { AppWindow, Bot, MessageCircle, MessagesSquare, MoreHorizontal, Paperclip, Receipt, Smartphone, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { apiSoporte, subirArchivos } from "./api";
 import { claseBoton, claseEtiqueta, claseInput } from "./ui";
@@ -18,7 +18,6 @@ const PARTES: { id: string; icono: LucideIcon }[] = [
   { id: "Chat interno", icono: MessageCircle },
   { id: "App móvil", icono: Smartphone },
   { id: "Neurita", icono: Bot },
-  { id: "Webs de clientes", icono: Globe },
   { id: "Otro", icono: MoreHorizontal },
 ];
 

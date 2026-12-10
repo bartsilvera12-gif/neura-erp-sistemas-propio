@@ -75,6 +75,8 @@ export async function GET(request: Request) {
       let b = q.eq("empresa_id", auth.empresaId);
       // Los que cargó quien consulta: sirve para seguir lo que uno mismo derivó.
       if (p.get("cargados") === "1") b = b.eq("created_by", auth.usuarioId);
+      // Sólo los tickets del sistema (botón "Reportar del sistema").
+      if (p.get("sistema") === "1") b = b.eq("origen", "sistema");
       // Rango por fecha de CREACIÓN. Vienen como YYYY-MM-DD y se interpretan en hora de
       // Paraguay: sin el huso, "hoy" empezaba a las 21:00 del día anterior.
       if (desdeFecha) b = b.gte("created_at", `${desdeFecha}T00:00:00-03:00`);
@@ -141,7 +143,8 @@ export async function GET(request: Request) {
       // El buscador no sabe de fechas: se acotan los ids acá, antes de contar y paginar,
       // para que el total y los contadores reflejen el rango elegido.
       let matchesEnRango = matches;
-      if ((desdeFecha || hastaFecha) && matches.length) {
+      const soloSistema = p.get("sistema") === "1";
+      if ((desdeFecha || hastaFecha || soloSistema) && matches.length) {
         let qf = auth.sb
           .from("soporte_tickets")
           .select("id")
@@ -149,6 +152,7 @@ export async function GET(request: Request) {
           .in("id", matches.map((m) => m.id));
         if (desdeFecha) qf = qf.gte("created_at", `${desdeFecha}T00:00:00-03:00`);
         if (hastaFecha) qf = qf.lte("created_at", `${hastaFecha}T23:59:59.999-03:00`);
+        if (soloSistema) qf = qf.eq("origen", "sistema");
         const { data: enRango } = await qf;
         const permitidos = new Set(((enRango ?? []) as { id: string }[]).map((x) => x.id));
         matchesEnRango = matches.filter((m) => permitidos.has(m.id));

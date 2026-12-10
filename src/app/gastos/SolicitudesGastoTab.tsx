@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { getGastos, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
+import { esAltaMensual, esMensual, getGastos, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
 import { getPermisosGasto } from "@/lib/gastos/servicios-client";
 import SolicitudGastoModal from "./SolicitudGastoModal";
 import { DetalleGasto, estadoGasto } from "./DetalleGasto";
@@ -16,6 +16,10 @@ import { DetalleGasto, estadoGasto } from "./DetalleGasto";
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (s?: string | null) => (s ?? "").slice(0, 10) || "—";
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const CAMPO = "w-full rounded-xl border border-[#4FAEB2]/25 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25";
+const ETIQUETA = "mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400";
+const RECURRENCIAS = [["", "Todas"], ["unico", "Único"], ["mensual", "Mensual"], ["pagos", "Pagos del mes"], ["altas", "Altas mensuales"]] as const;
 
 export default function SolicitudesGastoTab() {
   const [gastos, setGastos] = useState<Gasto[]>([]);
@@ -28,6 +32,9 @@ export default function SolicitudesGastoTab() {
   const [modal, setModal] = useState<{ mode: "nuevo" | "revisar"; id: string | null } | null>(null);
   const [filtro, setFiltro] = useState<"" | "borrador" | "aprobado" | "rechazado">("");
   const [viendo, setViendo] = useState<Gasto | null>(null);
+  const [recurrencia, setRecurrencia] = useState<"" | "unico" | "mensual" | "pagos" | "altas">("");
+  const [tipo, setTipo] = useState("");
+  const [solicito, setSolicito] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -73,20 +80,29 @@ export default function SolicitudesGastoTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gastos]
   );
-  const pendientes = useMemo(() => todas.filter((g) => g.estado === "borrador"), [todas]);
-  const cuenta = (e: string) => todas.filter((g) => g.estado === e).length;
-  const solicitudes = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+  const tipos = useMemo(() => Array.from(new Set(todas.map((g) => g.categoria).filter(Boolean))).sort(), [todas]);
+  const solicitantes = useMemo(() => Array.from(new Set(todas.map((g) => g.solicitado_por ?? "").filter(Boolean))).sort(), [todas]);
+  // Todo menos el estado (así los contadores de las pestañas acompañan a los filtros).
+  // Búsqueda: sin tildes ni mayúsculas, varias palabras en cualquier orden.
+  const base = useMemo(() => {
+    const palabras = norm(busqueda.trim()).split(/\s+/).filter(Boolean);
     return todas.filter((g) => {
-      if (filtro && g.estado !== filtro) return false;
-      if (!q) return true;
-      return (g.categoria ?? "").toLowerCase().includes(q)
-        || (g.descripcion ?? "").toLowerCase().includes(q)
-        || (g.solicitado_por ?? "").toLowerCase().includes(q)
-        || (g.cliente_nombre ?? "").toLowerCase().includes(q)
-        || (g.proveedor_nombre ?? "").toLowerCase().includes(q);
+      if (recurrencia === "unico" && esMensual(g)) return false;
+      if (recurrencia === "mensual" && !esMensual(g)) return false;
+      if (recurrencia === "pagos" && !g.gasto_origen_id) return false;
+      if (recurrencia === "altas" && !esAltaMensual(g)) return false;
+      if (tipo && g.categoria !== tipo) return false;
+      if (solicito && (g.solicitado_por ?? "") !== solicito) return false;
+      if (!palabras.length) return true;
+      const texto = norm([g.categoria, g.descripcion, g.solicitado_por, g.cliente_nombre, g.proveedor_nombre, g.metodo_pago, g.gasto_origen_id ? nombrePeriodo(g.periodo) : null, estadoGasto(g).label].filter(Boolean).join(" "));
+      return palabras.every((p) => texto.includes(p));
     });
-  }, [todas, busqueda, filtro]);
+  }, [todas, busqueda, recurrencia, tipo, solicito]);
+  const pendientes = useMemo(() => base.filter((g) => g.estado === "borrador"), [base]);
+  const cuenta = (e: string) => base.filter((g) => g.estado === e).length;
+  const solicitudes = useMemo(() => (filtro ? base.filter((g) => g.estado === filtro) : base), [base, filtro]);
+  const totalLista = solicitudes.filter((g) => g.estado !== "rechazado" && !esAltaMensual(g)).reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
+  const hayFiltros = !!(recurrencia || tipo || solicito);
   const totalPendiente = pendientes.reduce((s, g) => s + (g.total ?? g.monto ?? 0), 0);
 
   return (
@@ -123,19 +139,53 @@ export default function SolicitudesGastoTab() {
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por tipo, descripción, cliente o quién la pidió…"
             className="w-full rounded-xl border border-[#4FAEB2]/25 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-[#4FAEB2]/50 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/25" />
         </div>
+        <div className="mt-2.5 grid grid-cols-1 gap-3 px-0.5 pb-0.5 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto] lg:items-end">
+          <div>
+            <span className={ETIQUETA}>Recurrencia</span>
+            <div className="flex flex-wrap gap-1.5">
+              {RECURRENCIAS.map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setRecurrencia(k)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${recurrencia === k ? "bg-[#3F8E91] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="block">
+            <span className={ETIQUETA}>Tipo de gasto</span>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)} className={CAMPO}>
+              <option value="">Todos</option>
+              {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className={ETIQUETA}>Solicitó</span>
+            <select value={solicito} onChange={(e) => setSolicito(e.target.value)} className={CAMPO}>
+              <option value="">Todos</option>
+              {solicitantes.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          {hayFiltros ? (
+            <button type="button" onClick={() => { setRecurrencia(""); setTipo(""); setSolicito(""); }}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">
+              Limpiar filtros
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {([["", "Todas", todas.length], ["borrador", "Por aprobar", cuenta("borrador")], ["aprobado", "Aprobadas", cuenta("aprobado")], ["rechazado", "Rechazadas", cuenta("rechazado")]] as const).map(([k, l, n]) => (
+        {([["", "Todas", base.length], ["borrador", "Por aprobar", cuenta("borrador")], ["aprobado", "Aprobadas", cuenta("aprobado")], ["rechazado", "Rechazadas", cuenta("rechazado")]] as const).map(([k, l, n]) => (
           <button key={k} onClick={() => setFiltro(k)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filtro === k ? "bg-[#3F8E91] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
             {l}
             <span className={`rounded-full px-1.5 text-[10px] ${filtro === k ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{n}</span>
           </button>
         ))}
-        {pendientes.length > 0 ? (
-          <span className="ml-auto text-xs text-slate-500">Pendiente de aprobar: <b className="tabular-nums text-slate-800">{gs(totalPendiente)}</b></span>
-        ) : null}
+        <span className="ml-auto text-xs text-slate-500">
+          {solicitudes.length} en la lista · <b className="tabular-nums text-slate-800">{gs(totalLista)}</b>
+          {pendientes.length > 0 ? <> · Pendiente de aprobar: <b className="tabular-nums text-slate-800">{gs(totalPendiente)}</b></> : null}
+        </span>
       </div>
 
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
@@ -159,7 +209,7 @@ export default function SolicitudesGastoTab() {
               {loading ? (
                 <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
               ) : solicitudes.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
+                <tr><td colSpan={8} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro || hayFiltros ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
               ) : solicitudes.map((g) => (
                 <tr key={g.id} onClick={() => (g.estado === "borrador" && !g.preaprobado_at ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>

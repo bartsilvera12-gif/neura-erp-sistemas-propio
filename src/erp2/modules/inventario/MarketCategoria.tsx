@@ -23,7 +23,8 @@ const ENCUADRES: [string, string][] = [
 ];
 
 /** Las fotos originales del sitio están guardadas como ruta (assets/...); las subidas, como URL. */
-const urlFoto = (u: string | null | undefined) => (!u ? null : /^https?:\/\//.test(u) ? u : SITIO + u.replace(/^\//, ""));
+export const fotoCategoria = (u: string | null | undefined) => (!u ? null : /^https?:\/\//.test(u) ? u : SITIO + u.replace(/^\//, ""));
+const urlFoto = fotoCategoria;
 
 function Interruptor({ on, onChange, disabled, titulo, detalle }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; titulo: string; detalle: string }) {
   return (

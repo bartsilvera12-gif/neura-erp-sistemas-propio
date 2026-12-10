@@ -10,8 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Ban, CheckCircle2, ChevronRight, Globe, Loader2, MoreHorizontal, Palette, Pencil, Plus, Search, Tags, X } from "lucide-react";
-import { MarketCategoria } from "@/erp2/modules/inventario/MarketCategoria";
+import { Ban, CheckCircle2, ChevronRight, Globe, ImagePlus, Loader2, MoreHorizontal, Palette, Pencil, Plus, Search, Tags, X } from "lucide-react";
+import { MarketCategoria, fotoCategoria } from "@/erp2/modules/inventario/MarketCategoria";
 import { coincide } from "@/erp2/lib/busqueda";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { invalidar } from "@/erp2/lib/api/cache-cliente";
@@ -351,6 +351,21 @@ export default function CategoriasPage() {
 
                   {esAdmin ? (
                     <div className={`ml-auto flex shrink-0 items-center gap-1.5 ${cat.activo && !cat.parent_id ? "" : "max-sm:hidden"}`}>
+                      {/* Neura Market: foto de la categoría y si se ve en la web. */}
+                      <button
+                        type="button"
+                        onClick={() => setEnMarket(cat)}
+                        title="Foto y opciones de la categoría en Neura Market"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-slate-600 transition hover:border-[var(--brand)] hover:text-[var(--brand)] max-sm:min-h-11 max-sm:pr-3.5 max-sm:text-[13px]"
+                      >
+                        {fotoCategoria(cat.foto_url) ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={fotoCategoria(cat.foto_url)!} alt="" className="h-6 w-6 rounded-full object-cover" style={{ objectPosition: cat.foto_pos ?? "50% 50%" }} />
+                        ) : (
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100"><ImagePlus className="h-3.5 w-3.5" /></span>
+                        )}
+                        Foto y web
+                      </button>
                       {cat.activo && !cat.parent_id ? (
                         <button
                           onClick={() => agregarSub(cat.id)}

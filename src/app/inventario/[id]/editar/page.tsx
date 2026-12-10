@@ -581,7 +581,7 @@ export default function EditarProductoPage() {
           </div>
 
           {/* Publicación en Neura Market */}
-          <SeccionPublicacionWeb nombre={form.nombre} valor={pubWeb} onChange={setPubWeb} />
+          <SeccionPublicacionWeb nombre={form.nombre} productoId={id} valor={pubWeb} onChange={setPubWeb} />
 
           <div className="flex gap-4 pt-2">
             <button

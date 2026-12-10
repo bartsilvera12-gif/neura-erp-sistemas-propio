@@ -311,7 +311,7 @@ export default function TicketLayout({ children }: { children: React.ReactNode }
                     ) : null}
                   </span>
                 ) : (
-                  "—"
+                  t.cliente_nombre ?? "—"
                 )}
               </Resumen>
               <Resumen icono={Settings} etiqueta="Tipo">{tipoNombre}</Resumen>
@@ -376,7 +376,7 @@ export default function TicketLayout({ children }: { children: React.ReactNode }
                     {t.cliente_id ? (
                       <Link href={`/clientes/${t.cliente_id}`} className="text-slate-800 no-underline hover:text-[#2F6E71] hover:underline">{t.cliente_nombre ?? "—"}</Link>
                     ) : (
-                      "—"
+                      t.cliente_nombre ?? "—"
                     )}
                   </Clave>
                   <Clave icono={UserRound} etiqueta="Responsable">

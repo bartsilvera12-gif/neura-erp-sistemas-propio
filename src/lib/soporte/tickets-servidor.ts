@@ -94,7 +94,8 @@ export async function enriquecerTickets(
     const clasif = cat.clasificaciones.find((c) => c.codigo === t.clasificacion_codigo);
     return {
       ...t,
-      cliente_nombre: t.cliente_id ? (clientes.get(t.cliente_id) ?? null) : null,
+      // Los tickets del sistema (Soporte › "Reportar del sistema") no tienen cliente: se muestra la parte.
+      cliente_nombre: t.cliente_id ? (clientes.get(t.cliente_id) ?? null) : t.origen === "sistema" ? `Sistema · ${t.modulo ?? "—"}` : null,
       // El proyecto del ticket va primero: si el cliente tiene varios, la lista mostraba el primero que
       // encontraba (el #789 es de "Mevo" y se veía "MEVO ERP VENDEDORES +1").
       proyectos_cliente: t.cliente_id

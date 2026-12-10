@@ -14,10 +14,8 @@
  *    (subir/quitar persiste al instante; el orden se guarda con el formulario).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  CATEGORIAS_WEB,
-  listSubcategoriasWeb,
-} from "@/lib/inventario/categorias-web";
+import { CATEGORIAS_WEB, type CategoriaWeb } from "@/lib/inventario/categorias-web";
+import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { slugifyNombre } from "@/lib/inventario/slug";
 
 export interface PublicacionWebEstado {
@@ -52,8 +50,36 @@ interface Props {
   onChange: (v: PublicacionWebEstado) => void;
 }
 
+/**
+ * Categorías de Inventario → Categorías web (incluye las ocultas: un producto puede seguir en una).
+ * Si la API falla, la lista fija de siempre.
+ */
+function useCategoriasWeb(): CategoriaWeb[] {
+  const [lista, setLista] = useState<CategoriaWeb[]>(CATEGORIAS_WEB);
+  useEffect(() => {
+    let vivo = true;
+    type Fila = { id: string; padre_id: string | null; slug: string; nombre: string; visible: boolean };
+    apiFetch<{ categorias: Fila[] }>("/api/categorias-web")
+      .then(({ categorias: filas }) => {
+        if (!vivo || !filas?.length) return;
+        const oculta = (f: Fila) => (f.visible ? "" : " (oculta)");
+        setLista(
+          filas.filter((f) => !f.padre_id).map((c) => ({
+            id: c.slug,
+            name: c.nombre + oculta(c),
+            subs: filas.filter((f) => f.padre_id === c.id).map((x) => ({ id: x.slug, name: x.nombre + oculta(x) })),
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+  return lista;
+}
+
 export default function SeccionPublicacionWeb({ nombre, productoId, valor, onChange }: Props) {
-  const subs = useMemo(() => listSubcategoriasWeb(valor.categoria_web), [valor.categoria_web]);
+  const categorias = useCategoriasWeb();
+  const subs = useMemo(() => categorias.find((c) => c.id === valor.categoria_web)?.subs ?? [], [categorias, valor.categoria_web]);
   // Las subidas son async y en serie: cada una tiene que partir del estado más reciente.
   const valorRef = useRef(valor);
   useEffect(() => {
@@ -125,7 +151,7 @@ export default function SeccionPublicacionWeb({ nombre, productoId, valor, onCha
             }
           >
             <option value="">— sin categoría —</option>
-            {CATEGORIAS_WEB.map((c) => (
+            {categorias.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

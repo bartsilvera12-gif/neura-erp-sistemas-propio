@@ -188,6 +188,7 @@ const MENU_STRUCTURE: MenuItem[] = [
     { label: "Traslados", href: "/inventario/traslados" },
     { label: "Depósitos", href: "/inventario/depositos" },
     { label: "Categorías", href: "/inventario/categorias" },
+    { label: "Categorías web", href: "/inventario/categorias-web" },
   ]},
   { key: "clientes", slug: "clientes", label: "Clientes", href: "/clientes", icon: Users },
   {

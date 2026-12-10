@@ -71,7 +71,7 @@ export function ConfigDeliveryModal({ onClose }: { onClose: () => void }) {
             <h3 className="text-sm font-semibold text-slate-800">Regla de entrega en el día</h3>
             <label className="flex items-start gap-2 text-sm text-slate-700">
               <input type="checkbox" className="mt-0.5" disabled={!editable} checked={cfg.regla_activa} onChange={(e) => setCfg({ ...cfg, regla_activa: e.target.checked })} />
-              <span>Activa: los pedidos con delivery donde <strong>todos</strong> los productos son &quot;aptos delivery rápido&quot; y hay stock salen el mismo día si entran antes de la hora de corte.</span>
+              <span>Activa: los pedidos con delivery donde <strong>todos</strong> los productos son chicos (van en moto) y hay stock salen el mismo día si entran antes de la hora de corte.</span>
             </label>
             <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm text-slate-600">Hora de corte</label>
@@ -92,7 +92,7 @@ export function ConfigDeliveryModal({ onClose }: { onClose: () => void }) {
             </div>
             <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" disabled={!editable} checked={cfg.sabado_solo_chicos} onChange={(e) => setCfg({ ...cfg, sabado_solo_chicos: e.target.checked })} />
-              <span>Sábados: solo pedidos con productos chicos (&quot;aptos delivery rápido&quot;), hasta las</span>
+              <span>Sábados: solo pedidos con productos chicos (en moto), hasta las</span>
               <input type="time" disabled={!editable || !cfg.sabado_solo_chicos} value={cfg.sabado_hasta} onChange={(e) => setCfg({ ...cfg, sabado_hasta: e.target.value })} className={INPUT} />
             </label>
             {editable ? (

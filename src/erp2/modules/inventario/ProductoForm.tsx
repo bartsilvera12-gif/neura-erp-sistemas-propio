@@ -584,8 +584,8 @@ export function ProductoForm({
               {!esMP ? (
                 <>
                   <Interruptor checked={f.es_vendible} onChange={(v) => set("es_vendible", v)} label="Se vende en caja" detalle="Aparece en el buscador de la caja." />
-                  <Interruptor checked={f.apto_delivery_rapido} onChange={(v) => set("apto_delivery_rapido", v)} label="Producto chico (apto delivery rápido)"
-                    detalle="Sale el mismo día si entra antes de la hora de corte (con la regla activa) y se puede entregar los sábados hasta el mediodía." />
+                  <Interruptor checked={f.apto_delivery_rapido} onChange={(v) => set("apto_delivery_rapido", v)} label="Producto chico (se lleva en moto)"
+                    detalle="Entra en la moto. Puede salir el mismo día si entra antes de la hora de corte (con la regla activa) y se entrega también los sábados hasta el mediodía." />
                   {conMesas ? <Interruptor checked={!!enMenu} onChange={(v) => setEnMenu(v)} label="En el menú QR"
                     detalle={enMenu === null ? "Cargando…" : "Sale en el menú que abren los clientes con el QR de las mesas (con su foto y precio)."} /> : null}
                 </>

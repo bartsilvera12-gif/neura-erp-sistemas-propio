@@ -572,8 +572,8 @@ export default function EditarProductoPage() {
           <label className="flex items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5" checked={aptoDelivery} onChange={(e) => setAptoDelivery(e.target.checked)} />
             <span>
-              <span className="font-medium">Apto delivery rápido</span>
-              <span className="block text-xs text-gray-400">Producto pequeño: si la regla está activa, los pedidos antes de la hora de corte salen el mismo día.</span>
+              <span className="font-medium">Producto chico (se lleva en moto)</span>
+              <span className="block text-xs text-gray-400">Entra en la moto: puede salir el mismo día y se entrega también los sábados hasta el mediodía.</span>
             </span>
           </label>
 

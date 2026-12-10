@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Loader2, Minus, Plus, Search, Trash2, UserRound, X, Zap } from "lucide-react";
+import { ArrowLeft, Loader2, Minus, Plus, Search, Trash2, UserRound, X, Bike } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
@@ -209,7 +209,7 @@ export default function PedidoNuevo() {
                     <span className="block truncate font-medium text-slate-800">{p.nombre}</span>
                     <span className="flex items-center gap-2 text-xs text-slate-400">
                       {p.sku ?? "—"} · <span className={p.stock_actual > 0 ? "text-emerald-700" : "text-rose-600"}>stock {p.stock_actual}</span>
-                      {p.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Zap className="h-3 w-3" /> rápido</span> : null}
+                      {p.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums text-slate-700">{gs(p.precio_venta)}</span>
@@ -227,7 +227,7 @@ export default function PedidoNuevo() {
                   <p className="text-sm font-medium text-slate-800">{l.nombre}</p>
                   <p className="flex items-center gap-2 text-xs text-slate-400">
                     {l.sku ?? "—"} · <span className={l.stock_actual >= l.cantidad ? "" : "text-rose-600"}>stock {l.stock_actual}</span>
-                    {l.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Zap className="h-3 w-3" /> rápido</span> : null}
+                    {l.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">

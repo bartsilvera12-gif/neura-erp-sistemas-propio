@@ -3,7 +3,7 @@
 /** Panel de detalle de un pedido: ítems, totales, cliente, entrega, historial y acciones. */
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Truck, Zap } from "lucide-react";
+import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -189,7 +189,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                       <p className="font-medium text-slate-800">{i.producto_nombre}</p>
                       <p className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                         {i.sku ?? "—"} · stock {i.stock_actual}
-                        {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Zap className="h-3 w-3" /> rápido</span> : null}
+                        {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                       </p>
                     </td>
                     <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">{i.cantidad} × {gs(i.precio_unitario)}</td>

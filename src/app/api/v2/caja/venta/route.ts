@@ -1,6 +1,7 @@
 import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 import { crearVenta, usrCaja, type VentaInput } from "@/lib/erp2/caja";
 import { marcarPedidoVendido, validarPedidoVendible } from "@/lib/erp2/ordenes";
+import { marcarPedidoFacturado, validarPedidoCobrable } from "@/lib/pedidos/server/pedidos-pg";
 
 export const runtime = "nodejs";
 
@@ -11,15 +12,20 @@ export const runtime = "nodejs";
  * `orden_compra_id` (opcional): la venta viene de un pedido de Comercial ya recibido
  * (Órdenes de venta → "Vender"). Se valida ANTES de cobrar que el pedido siga por vender
  * y que el usuario pueda venderlo; después de cobrar, el pedido queda 'vendida' con su venta.
+ *
+ * `pedido_venta_id` (opcional): Ventas → Pedidos → "Cobrar en caja". Igual: se valida antes y,
+ * hecha la venta, el pedido queda 'facturado' ligado a ella.
  */
 export async function POST(request: Request) {
   try {
     const c = await ctxV2(request, "ventas");
-    const b = (await request.json().catch(() => null)) as (VentaInput & { orden_compra_id?: string | null }) | null;
+    const b = (await request.json().catch(() => null)) as (VentaInput & { orden_compra_id?: string | null; pedido_venta_id?: string | null }) | null;
     if (!b) throw new ErrorV2("Faltan los datos de la venta");
     const quien = { empresaId: c.empresaId, usuarioId: c.usuarioId, esAdmin: c.esAdmin };
     const ordenId = esUuid(b.orden_compra_id) ? (b.orden_compra_id as string) : null;
     if (ordenId) await validarPedidoVendible(c.pool, quien, ordenId);
+    const pedidoVentaId = esUuid(b.pedido_venta_id) ? (b.pedido_venta_id as string) : null;
+    if (pedidoVentaId) await validarPedidoCobrable(c.pool, c.empresaId, pedidoVentaId);
     const venta = await crearVenta(c.pool, usrCaja(c), b);
     let aviso_pedido: string | undefined;
     if (ordenId) {
@@ -29,6 +35,15 @@ export async function POST(request: Request) {
         aviso_pedido = "El pedido quedó como vendido.";
       } catch (e) {
         console.error("[POST /caja/venta] marcarPedidoVendido", e instanceof Error ? e.message : e);
+      }
+    }
+    if (pedidoVentaId) {
+      try {
+        await marcarPedidoFacturado(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre }, pedidoVentaId, venta.venta_id, venta.numero_control);
+        aviso_pedido = "El pedido quedó como facturado.";
+      } catch (e) {
+        console.error("[POST /caja/venta] marcarPedidoFacturado", e instanceof Error ? e.message : e);
+        aviso_pedido = "La venta se hizo, pero el pedido no se pudo marcar como facturado: avisá a soporte.";
       }
     }
     return ok({ ...venta, aviso_pedido }, 201);

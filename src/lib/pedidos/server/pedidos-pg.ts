@@ -28,7 +28,8 @@ const TRANSICIONES: Record<EstadoPedido, EstadoPedido[]> = {
   confirmado: ["pedido_proveedor", "listo", "cancelado"],
   pedido_proveedor: ["listo", "cancelado"],
   listo: ["entregado", "cancelado"],
-  entregado: ["facturado"],
+  // "facturado" no es manual: lo deja la venta de Caja ("Cobrar en caja"), ligada al pedido.
+  entregado: [],
   facturado: [],
   cancelado: [],
 };
@@ -137,6 +138,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     entrega: entrega.rows[0] ?? null,
     orden_compra: oc.rows[0] ?? null,
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
+    puede_cobrar: puedeCobrarse(pedido),
     puede_pedir_proveedor:
       pedido.estado === "confirmado" && !pedido.orden_compra_id && items.rows.some((i) => String(i.sku ?? "").toUpperCase().startsWith("FTX-")),
   };
@@ -419,4 +421,64 @@ export async function buscarProductos(pool: Pool, empresaId: string, q: string) 
     args
   );
   return rows;
+}
+
+// ── Cobrar en caja ────────────────────────────────────────────────────────────
+// El pedido se convierte en venta en Caja (descuenta stock y factura como cualquier venta).
+// Al cobrar, el pedido queda "facturado" y ligado a su venta.
+
+/** Retiro: listo o entregado. Delivery: ya entregado (el repartidor cobró o se cobra después). */
+function puedeCobrarse(p: { estado: string; modalidad: string; venta_id: string | null }) {
+  if (p.venta_id) return false;
+  return p.estado === "entregado" || (p.estado === "listo" && p.modalidad === "retiro");
+}
+
+/** Lo que Caja carga en el carrito. Falla si el pedido no se puede cobrar. */
+export async function pedidoParaCaja(pool: Pool, empresaId: string, id: string) {
+  const p = await unPedido(pool, empresaId, id);
+  if (!puedeCobrarse(p)) {
+    throw new ErrorV2(
+      p.venta_id ? `El pedido #${p.numero} ya está cobrado.`
+        : p.modalidad === "delivery" ? `El pedido #${p.numero} se cobra cuando está entregado.`
+        : `El pedido #${p.numero} se cobra cuando está listo.`
+    );
+  }
+  let envio: { producto_id: string; monto: number } | null = null;
+  if (Number(p.costo_envio) > 0) {
+    const { rows } = await pool.query(
+      `SELECT id FROM neura.productos WHERE empresa_id = $1::uuid AND sku = 'ENVIO' AND COALESCE(activo, true) LIMIT 1`,
+      [empresaId]
+    );
+    if (!rows[0]) throw new ErrorV2('Falta el producto "Envío a domicilio" (SKU ENVIO) en Inventario.');
+    envio = { producto_id: rows[0].id as string, monto: Number(p.costo_envio) };
+  }
+  return {
+    id: p.id as string,
+    numero: p.numero as number,
+    cliente_id: (p.cliente_id as string | null) ?? null,
+    cliente_nombre: p.cliente_nombre as string,
+    cobrado_entrega: p.entrega?.cobrado_monto ?? null,
+    items: (p.items as { producto_id: string | null; producto_nombre: string; cantidad: number; precio_unitario: number }[]).map((i) => ({
+      producto_id: i.producto_id, producto_nombre: i.producto_nombre, cantidad: i.cantidad, precio_unitario: i.precio_unitario,
+    })),
+    envio,
+  };
+}
+
+/** Antes de crear la venta. */
+export async function validarPedidoCobrable(pool: Pool, empresaId: string, id: string) {
+  await pedidoParaCaja(pool, empresaId, id);
+}
+
+/** Después de crear la venta: el pedido queda facturado con su venta (si otro lo ganó, no pisa). */
+export async function marcarPedidoFacturado(pool: Pool, q: Quien, id: string, ventaId: string, numeroVenta: string) {
+  await enTransaccion(pool, async (c) => {
+    const { rowCount } = await c.query(
+      `UPDATE neura.pedidos_venta SET venta_id = $3::uuid, updated_at = now()
+        WHERE id = $1::uuid AND empresa_id = $2::uuid AND venta_id IS NULL`,
+      [id, q.empresaId, ventaId]
+    );
+    if (!rowCount) return;
+    await cambiarEstadoEnTx(c, q, id, "facturado", { forzar: true, detalle: `Cobrado en caja: venta ${numeroVenta}` });
+  });
 }

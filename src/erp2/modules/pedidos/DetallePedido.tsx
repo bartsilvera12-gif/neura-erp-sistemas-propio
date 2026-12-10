@@ -2,7 +2,8 @@
 
 /** Panel de detalle de un pedido: ítems, totales, cliente, entrega, historial y acciones. */
 import { useCallback, useEffect, useState } from "react";
-import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Truck, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Truck, Zap } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -23,9 +24,12 @@ type Pedido = {
   orden_compra: { id: string; numero: string; estado: string } | null;
   transiciones: string[];
   puede_pedir_proveedor: boolean;
+  puede_cobrar: boolean;
+  venta_id: string | null;
 };
 
 export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
+  const router = useRouter();
   const [p, setP] = useState<Pedido | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -92,6 +96,12 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {ACCION_ESTADO[t] ?? t}
             </button>
           ))}
+          {p.puede_cobrar ? (
+            <button type="button" disabled={!!ocupado} onClick={() => router.push(`/caja/nueva?pedido_venta=${encodeURIComponent(p.id)}`)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
+              <Receipt className="h-4 w-4" /> Cobrar en caja
+            </button>
+          ) : null}
           {p.modalidad === "delivery" && p.estado === "listo" ? (
             <p className="text-xs text-slate-500">La entrega se marca desde Deliverys o el repartidor.</p>
           ) : null}

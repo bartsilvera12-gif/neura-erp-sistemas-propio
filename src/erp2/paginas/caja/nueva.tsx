@@ -371,6 +371,56 @@ function CajaPageContenido() {
       .catch((e) => setPedidoOC({ error: `No se pudo cargar el pedido: ${(e as Error).message}` }));
   }, [ordenPre, productos]);
 
+  // ?pedido_venta=<id> (Ventas → Pedidos → "Cobrar en caja"): carga los productos con el precio
+  // del pedido, el envío (producto ENVIO, sin stock) y el cliente. Al cobrar, el pedido queda
+  // "facturado" ligado a esta venta (lo valida y enlaza el servidor). Espera al catálogo de la caja.
+  const pedidoVentaPre = searchParams.get("pedido_venta");
+  const [pedidoVenta, setPedidoVenta] = useState<{ id: string; numero: number; cliente: string; cobrado: number | null; faltan: string[] } | { error: string } | null>(null);
+  const pedidoVentaHecho = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pedidoVentaPre || pedidoVentaHecho.current === pedidoVentaPre || productos.length === 0) return;
+    pedidoVentaHecho.current = pedidoVentaPre;
+    apiFetch<{
+      id: string; numero: number; cliente_id: string | null; cliente_nombre: string; cobrado_entrega: number | null;
+      items: { producto_id: string | null; producto_nombre: string; cantidad: number; precio_unitario: number }[];
+      envio: { producto_id: string; monto: number } | null;
+    }>(`/api/pedidos/${encodeURIComponent(pedidoVentaPre)}/caja`)
+      .then((ped) => {
+        const t = Date.now();
+        const faltan: string[] = [];
+        const lineas: CartLine[] = [];
+        const agregar = (productoId: string | null, nombre: string, cantidad: number, precio: number, i: number) => {
+          const prod = productoId ? productos.find((x) => x.id === productoId) : undefined;
+          if (!prod) { faltan.push(nombre); return; }
+          lineas.push({
+            cart_line_id: `pv_${prod.id}_${t}_${i}`,
+            producto: prod,
+            cantidad,
+            tipo_iva: prod.tipo_iva,
+            precio_override: precio > 0 ? precio : null,
+            tier_manual: true,
+            tipo_precio: "minorista",
+            descuento_pct: 0,
+          });
+        };
+        ped.items.forEach((l, i) => agregar(l.producto_id, l.producto_nombre, l.cantidad, l.precio_unitario, i));
+        if (ped.envio) agregar(ped.envio.producto_id, "Envío a domicilio", 1, ped.envio.monto, ped.items.length);
+        setCart(lineas);
+        setUltimo(lineas.length ? lineas[lineas.length - 1].producto : null);
+        if (ped.cliente_id) {
+          apiFetch<{ cliente: Cliente }>(`/api/clientes/${encodeURIComponent(ped.cliente_id)}`)
+            .then(({ cliente: c }) => {
+              if (!c?.id) return;
+              setClientes((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+              setClienteId(c.id);
+            })
+            .catch(() => {});
+        }
+        setPedidoVenta({ id: ped.id, numero: ped.numero, cliente: ped.cliente_nombre, cobrado: ped.cobrado_entrega, faltan });
+      })
+      .catch((e) => setPedidoVenta({ error: `No se pudo cargar el pedido: ${(e as Error).message}` }));
+  }, [pedidoVentaPre, productos]);
+
   useEffect(() => { if (conPunteroFino()) inputRef.current?.focus(); }, []);
   /** Vuelve al buscador (lector / teclado); en pantallas táctiles solo si se pide (`forzar`). */
   const enfocarBuscador = useCallback((forzar = false) => {
@@ -621,6 +671,12 @@ function CajaPageContenido() {
   }
   /** Pedido de Comercial cargado y con al menos una de sus líneas todavía en el carrito. */
   const pedidoActivo = pedidoOC && !("error" in pedidoOC) && cart.some((l) => l.cart_line_id.startsWith("oc_")) ? pedidoOC : null;
+  /** Pedido de Ventas cargado y con al menos una de sus líneas todavía en el carrito. */
+  const pedidoVentaActivo = pedidoVenta && !("error" in pedidoVenta) && cart.some((l) => l.cart_line_id.startsWith("pv_")) ? pedidoVenta : null;
+  function desvincularPedidoVenta() {
+    setPedidoVenta(null);
+    router.replace("/caja/nueva", { scroll: false });
+  }
   function desvincularPedido() {
     setPedidoOC(null);
     router.replace("/caja/nueva", { scroll: false });
@@ -1043,7 +1099,7 @@ function CajaPageContenido() {
           ...(modsParaEnviar(l.mods) ? { mods: modsParaEnviar(l.mods) } : {}),
         };
       });
-      const venta = await apiFetch<{ venta_id: string; numero_control: string; total: number; vuelto?: number; factura_id?: string | null; numero_factura?: string | null; aviso_presupuesto?: string; cuenta_cerrada?: boolean; faltan?: number }>("/api/caja/venta", {
+      const venta = await apiFetch<{ venta_id: string; numero_control: string; total: number; vuelto?: number; factura_id?: string | null; numero_factura?: string | null; aviso_presupuesto?: string; aviso_pedido?: string; cuenta_cerrada?: boolean; faltan?: number }>("/api/caja/venta", {
         method: "POST",
         body: JSON.stringify({
           caja_id: caja.id,
@@ -1066,6 +1122,8 @@ function CajaPageContenido() {
           presupuesto_id: presuActivo?.id,
           // Pedido de Comercial recibido: al cobrar queda vendido (lo valida y enlaza el servidor).
           orden_compra_id: pedidoActivo?.id,
+          // Ventas → Pedidos → "Cobrar en caja": al cobrar el pedido queda facturado (lo enlaza el servidor).
+          pedido_venta_id: pedidoVentaActivo?.id,
           // Receta 69: la venta cierra la cuenta de la mesa (misma transacción en la base).
           mesa_cuenta_id: cuentaMesa?.id,
           mesa_version: cuentaMesa?.version,
@@ -1079,6 +1137,10 @@ function CajaPageContenido() {
       idempotencyKeyRef.current = null;
       if (cuentaMesa) void recargarPorCobrar();
       if (pedido) void recargarPedidos();
+      if (pedidoVentaActivo) {
+        setPedidoVenta(null);
+        router.replace("/caja/nueva", { scroll: false });
+      }
       if (pedidoActivo) {
         setPedidoOC(null);
         router.replace("/caja/nueva", { scroll: false });
@@ -1092,7 +1154,8 @@ function CajaPageContenido() {
           ? venta.cuenta_cerrada
             ? `${parteMesa.id === "resto" ? "Resto (sin asignar) cobrado" : `Parte de ${parteMesa.nombre} cobrada`}: la cuenta de ${cuentaMesa.mesa.nombre} quedó cerrada.`
             : `${parteMesa.id === "resto" ? "Resto (sin asignar) cobrado" : `Parte de ${parteMesa.nombre} cobrada`} (${cuentaMesa.mesa.nombre}). ${venta.faltan ? `Falta${venta.faltan === 1 ? "" : "n"} ${venta.faltan} parte${venta.faltan === 1 ? "" : "s"}: ${venta.faltan === 1 ? "cargala" : "cargalas"} desde Mesas por cobrar.` : ""}`.trim()
-          : cuentaMesa ? `Cuenta de ${cuentaMesa.mesa.nombre} cerrada.` : pedido ? `Pedido ${pedido.etiqueta} cobrado.` : null);
+          : cuentaMesa ? `Cuenta de ${cuentaMesa.mesa.nombre} cerrada.` : pedido ? `Pedido ${pedido.etiqueta} cobrado.`
+          : pedidoVentaActivo ? (venta.aviso_pedido ?? `Pedido #${pedidoVentaActivo.numero} cobrado.`) : null);
       }
       // Stock: se descuenta en pantalla lo recién vendido (antes se volvía a bajar TODO el
       // catálogo después de cada venta). La base igual valida el stock al vender.
@@ -1400,6 +1463,27 @@ function CajaPageContenido() {
               {pedidoOC.faltan.length ? <p className="mt-0.5 text-xs text-amber-800">No se pudieron cargar (no están en el catálogo de esta caja): {pedidoOC.faltan.join(", ")}.</p> : null}
             </div>
             <button type="button" onClick={desvincularPedido} aria-label="Quitar el pedido" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        )
+      ) : null}
+
+      {/* Venta desde un pedido de Ventas → Pedidos ("Cobrar en caja"). */}
+      {pedidoVenta ? (
+        "error" in pedidoVenta ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+            <span>{pedidoVenta.error}</span>
+            <button type="button" onClick={desvincularPedidoVenta} aria-label="Cerrar" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-rose-400 hover:text-rose-700 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+            <div className="min-w-0">
+              {pedidoVentaActivo
+                ? <span>Venta del pedido <b>#{pedidoVenta.numero}</b> ({pedidoVenta.cliente}), con los precios del pedido. Al cobrar queda como <b>facturado</b>.</span>
+                : <span>Sacaste todas las líneas del pedido <b>#{pedidoVenta.numero}</b>: esta venta no se va a ligar a él.</span>}
+              {pedidoVenta.cobrado != null ? <p className="mt-0.5 text-xs">El repartidor registró un cobro de Gs. {pedidoVenta.cobrado.toLocaleString("es-PY")}.</p> : null}
+              {pedidoVenta.faltan.length ? <p className="mt-0.5 text-xs text-amber-800">No se pudieron cargar (no están en el catálogo de esta caja): {pedidoVenta.faltan.join(", ")}.</p> : null}
+            </div>
+            <button type="button" onClick={desvincularPedidoVenta} aria-label="Quitar el pedido" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
           </div>
         )
       ) : null}

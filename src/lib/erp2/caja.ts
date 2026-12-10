@@ -608,8 +608,10 @@ export async function crearVenta(pool: Pool, u: UsrCaja, b: VentaInput) {
       );
     }
     // Stock del depósito de la caja, un movimiento por producto (si no alcanza, la base corta con el mensaje).
+    // El envío a domicilio (SKU ENVIO, Ventas → Pedidos) es un servicio: no mueve stock.
     const porProducto = new Map<string, { cantidad: number; costo: number }>();
     for (const l of lineas) {
+      if (l.sku === "ENVIO") continue;
       const a = porProducto.get(l.producto_id);
       porProducto.set(l.producto_id, { cantidad: (a?.cantidad ?? 0) + l.cantidad, costo: l.costo });
     }

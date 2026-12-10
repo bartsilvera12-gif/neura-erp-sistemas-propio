@@ -45,6 +45,7 @@ export default function NuevoProductoPage() {
 
   // Publicación en Neura Market
   const [pubWeb, setPubWeb] = useState<PublicacionWebEstado>(PUBLICACION_WEB_INICIAL);
+  const [aptoDelivery, setAptoDelivery] = useState(false);
   const [categorias, setCategorias] = useState<CatRow[]>([]);
   const [ubicaciones, setUbicaciones] = useState<UbiRow[]>([]);
   const [proveedores, setProveedores] = useState<ProvRow[]>([]);
@@ -281,6 +282,7 @@ export default function NuevoProductoPage() {
           slug: web.slug as string | null,
           foto_portada_url: web.foto_portada_url as string | null,
           galeria: web.galeria as { path: string; url: string; orden: number }[],
+          apto_delivery_rapido: aptoDelivery,
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : "No se pudo guardar el producto.";
@@ -715,6 +717,14 @@ export default function NuevoProductoPage() {
               </p>
             )}
           </div>
+
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={aptoDelivery} onChange={(e) => setAptoDelivery(e.target.checked)} />
+            <span>
+              <span className="font-medium">Apto delivery rápido</span>
+              <span className="block text-xs text-gray-400">Producto pequeño: si la regla está activa, los pedidos antes de la hora de corte salen el mismo día.</span>
+            </span>
+          </label>
 
           {/* Método de valuación */}
           <div>

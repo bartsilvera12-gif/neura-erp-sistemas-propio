@@ -38,6 +38,7 @@ export type ProductoInventario = {
   /** lotes con vencimiento (perecibles): cada entrada lleva lote + vencimiento; salida FEFO */
   controla_lotes?: boolean;
   es_vendible: boolean;
+  apto_delivery_rapido?: boolean;
   /** receta 72: reventa · menu (sin stock, descuenta su receta) · materia_prima (no se vende) */
   tipo_producto?: TipoProducto;
   /** receta 68: sale en el menú QR de las mesas (viene en el detalle, no en la lista) */

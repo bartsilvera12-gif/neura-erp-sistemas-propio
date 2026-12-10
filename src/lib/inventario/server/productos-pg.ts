@@ -97,6 +97,7 @@ export interface ProductoRow {
   foto_portada_path: string | null;
   foto_portada_url: string | null;
   galeria: GaleriaFotoRow[] | null;
+  apto_delivery_rapido: boolean | null;
 }
 
 export interface InsertProductoInput {
@@ -124,6 +125,7 @@ export interface InsertProductoInput {
   foto_portada_path?: string | null;
   foto_portada_url?: string | null;
   galeria?: GaleriaFotoRow[];
+  apto_delivery_rapido?: boolean;
 }
 
 const RETURNING = `
@@ -132,7 +134,8 @@ const RETURNING = `
   codigo_barras, codigo_barras_interno, imagen_path, imagen_url,
   categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
   publicado_web, destacado, marca, categoria_web, subcategoria_web,
-  descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
+  descripcion_web, slug, foto_portada_path, foto_portada_url, galeria,
+  apto_delivery_rapido
 `;
 
 // ─── Operaciones ──────────────────────────────────────────────────────────
@@ -150,13 +153,15 @@ export async function insertProducto(
       unidad_medida, metodo_valuacion, codigo_barras, codigo_barras_interno,
       categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
       publicado_web, destacado, marca, categoria_web, subcategoria_web,
-      descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
+      descripcion_web, slug, foto_portada_path, foto_portada_url, galeria,
+      apto_delivery_rapido
     ) VALUES (
       $1::uuid, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7::numeric,
       $8, $9, $10, COALESCE($11::boolean, false),
       $12::uuid, $13::uuid, $14::uuid,
       COALESCE($15::boolean, false), COALESCE($16::boolean, false), $17,
-      $18, $19, $20, $21, $22, $23, COALESCE($24::jsonb, '[]'::jsonb)
+      $18, $19, $20, $21, $22, $23, COALESCE($24::jsonb, '[]'::jsonb),
+      COALESCE($25::boolean, false)
     )
     RETURNING ${RETURNING}
   `;
@@ -185,6 +190,7 @@ export async function insertProducto(
     d.foto_portada_path ?? null,
     d.foto_portada_url ?? null,
     d.galeria ? JSON.stringify(d.galeria) : null,
+    d.apto_delivery_rapido ?? false,
   ];
   try {
     const { rows } = await pool().query<ProductoRow>(sql, params);
@@ -221,6 +227,7 @@ export interface UpdateProductoInput {
   foto_portada_path?: string | null;
   foto_portada_url?: string | null;
   galeria?: GaleriaFotoRow[];
+  apto_delivery_rapido?: boolean;
 }
 
 /** Update parcial. Devuelve la fila o null si no existe / no pertenece a la empresa. */
@@ -275,6 +282,7 @@ export async function updateProductoPg(
   if (patch.foto_portada_path !== undefined) add("foto_portada_path", patch.foto_portada_path ?? null);
   if (patch.foto_portada_url !== undefined) add("foto_portada_url", patch.foto_portada_url ?? null);
   if (patch.galeria !== undefined) add("galeria", JSON.stringify(patch.galeria ?? []), "::jsonb");
+  if (patch.apto_delivery_rapido !== undefined) add("apto_delivery_rapido", !!patch.apto_delivery_rapido, "::boolean");
 
   if (sets.length === 0) return await getProductoPg(schemaRaw, empresaId, id);
 
@@ -486,5 +494,6 @@ export function rowToProductoApi(r: ProductoRow): Record<string, unknown> {
     foto_portada_path: r.foto_portada_path ?? null,
     foto_portada_url: r.foto_portada_url ?? null,
     galeria: Array.isArray(r.galeria) ? r.galeria : [],
+    apto_delivery_rapido: !!r.apto_delivery_rapido,
   };
 }

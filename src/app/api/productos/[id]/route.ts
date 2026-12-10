@@ -197,6 +197,9 @@ export async function PATCH(
         }))
         .filter((f) => f.path || f.url);
     }
+    if (body.apto_delivery_rapido !== undefined) {
+      patch.apto_delivery_rapido = body.apto_delivery_rapido === true;
+    }
 
     try {
       const row = await updateProductoPg(schema, empresaId, id, patch);

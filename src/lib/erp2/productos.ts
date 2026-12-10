@@ -18,13 +18,14 @@ export const COLS = `p.id, p.nombre, p.sku, p.codigo_barras, p.categoria_princip
   0::float AS descuento_pct, COALESCE(p.stock_actual, 0)::float AS stock_actual,
   COALESCE(p.stock_minimo, 0)::float AS stock_minimo, COALESCE(NULLIF(p.unidad_medida, ''), 'Unidad') AS unidad_medida,
   '10%'::text AS tipo_iva, 'reventa'::text AS tipo_producto, true AS controla_stock, false AS controla_lotes, true AS es_vendible,
-  COALESCE(p.activo, true) AS activo, p.imagen_url, p.imagen_path, p.palabras_clave`;
+  COALESCE(p.activo, true) AS activo, p.imagen_url, p.imagen_path, p.palabras_clave,
+  COALESCE(p.apto_delivery_rapido, false) AS apto_delivery_rapido`;
 
 /** Lo único que se escribe en `neura.productos` (sus columnas de siempre). */
 const COLUMNAS_NEURA = new Set([
   "nombre", "sku", "codigo_barras", "unidad_medida", "imagen_url", "categoria_principal_id",
   "proveedor_principal_id", "costo_promedio", "precio_venta", "stock_minimo", "activo",
-  "palabras_clave",
+  "palabras_clave", "apto_delivery_rapido",
 ]);
 
 export interface FiltrosLista {
@@ -149,7 +150,7 @@ export function camposProducto(b: Record<string, unknown>, alta: boolean) {
     if (!["reventa", "menu", "materia_prima"].includes(String(b.tipo_producto))) throw new ErrorV2("Tipo inválido");
     out.tipo_producto = b.tipo_producto;
   }
-  for (const k of ["controla_stock", "controla_lotes", "es_vendible", "activo"]) {
+  for (const k of ["controla_stock", "controla_lotes", "es_vendible", "activo", "apto_delivery_rapido"]) {
     if (b[k] === undefined) continue;
     out[k] = Boolean(b[k]);
   }

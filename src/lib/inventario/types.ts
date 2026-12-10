@@ -58,6 +58,8 @@ export interface Producto {
   foto_portada_url?: string | null;
   /** Fotos adicionales que arman la galería del detalle. */
   galeria?: GaleriaFoto[];
+  /** Producto pequeño: entra en la regla de delivery en el día. */
+  apto_delivery_rapido?: boolean;
 }
 
 export interface MovimientoInventario {

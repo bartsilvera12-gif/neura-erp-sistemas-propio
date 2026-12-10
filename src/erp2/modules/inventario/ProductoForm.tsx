@@ -107,6 +107,7 @@ export function ProductoForm({
     controla_stock: producto?.controla_stock ?? true,
     controla_lotes: producto?.controla_lotes ?? false,
     es_vendible: producto?.es_vendible ?? true,
+    apto_delivery_rapido: producto?.apto_delivery_rapido ?? false,
   });
   // Receta 72: tipo de producto. Menú = sin stock (descuenta su receta); Materia prima = no se vende.
   const [tipo, setTipo] = useState<TipoProducto>(producto?.tipo_producto ?? "reventa");
@@ -285,6 +286,7 @@ export function ProductoForm({
       controla_stock: conStock,
       controla_lotes: conLotes,
       es_vendible: esMP ? false : f.es_vendible,
+      apto_delivery_rapido: esMP ? false : f.apto_delivery_rapido,
       en_menu_qr: esMP ? false : enMenu ?? undefined,
       estacion_id: esMP ? null : estacion === null ? undefined : estacion || null,
       imagen_url: imagenUrl ?? undefined,
@@ -563,6 +565,8 @@ export function ProductoForm({
               {!esMP ? (
                 <>
                   <Interruptor checked={f.es_vendible} onChange={(v) => set("es_vendible", v)} label="Se vende en caja" detalle="Aparece en el buscador de la caja." />
+                  <Interruptor checked={f.apto_delivery_rapido} onChange={(v) => set("apto_delivery_rapido", v)} label="Apto delivery rápido"
+                    detalle="Producto pequeño: si la regla está activa, los pedidos antes de la hora de corte salen el mismo día." />
                   {conMesas ? <Interruptor checked={!!enMenu} onChange={(v) => setEnMenu(v)} label="En el menú QR"
                     detalle={enMenu === null ? "Cargando…" : "Sale en el menú que abren los clientes con el QR de las mesas (con su foto y precio)."} /> : null}
                 </>

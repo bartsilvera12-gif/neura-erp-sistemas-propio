@@ -177,6 +177,8 @@ const MENU_STRUCTURE: MenuItem[] = [
     { label: "Vender", href: "/caja/nueva" },
     { label: "Turnos y arqueo", href: "/caja/turnos" },
     { label: "Órdenes de venta", href: "/caja" },
+    { label: "Pedidos", href: "/ventas/pedidos" },
+    { label: "Deliverys", href: "/ventas/deliverys" },
     { label: "Factura manual", href: "/ventas" },
   ]},
   { key: "inventario", slug: "inventario", label: "Inventario", href: "/inventario", icon: Package, children: [

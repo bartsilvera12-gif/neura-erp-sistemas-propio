@@ -39,7 +39,8 @@ export async function GET(request: NextRequest) {
               codigo_barras, codigo_barras_interno, imagen_path, imagen_url,
               categoria_principal_id, ubicacion_principal_id, proveedor_principal_id,
               publicado_web, destacado, marca, categoria_web, subcategoria_web,
-              descripcion_web, slug, foto_portada_path, foto_portada_url, galeria
+              descripcion_web, slug, foto_portada_path, foto_portada_url, galeria,
+              apto_delivery_rapido
          FROM ${t}
         WHERE empresa_id = $1::uuid AND activo = true
         ORDER BY nombre`,
@@ -184,6 +185,7 @@ export async function POST(request: NextRequest) {
         foto_portada_path: fotoPortadaPath,
         foto_portada_url: fotoPortadaUrl,
         galeria,
+        apto_delivery_rapido: body.apto_delivery_rapido === true,
       });
 
       // Inventario inicial (mismo schema, via PG directo).

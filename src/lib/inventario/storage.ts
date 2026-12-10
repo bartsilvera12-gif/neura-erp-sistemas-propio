@@ -41,6 +41,7 @@ interface ProductoRow {
   foto_portada_path?: string | null;
   foto_portada_url?: string | null;
   galeria?: { path: string; url: string; orden: number }[] | null;
+  apto_delivery_rapido?: boolean | null;
 }
 
 interface MovimientoRow {
@@ -98,6 +99,7 @@ function rowToProducto(row: ProductoRow): Producto {
     foto_portada_path: row.foto_portada_path ?? null,
     foto_portada_url: row.foto_portada_url ?? null,
     galeria: Array.isArray(row.galeria) ? row.galeria : [],
+    apto_delivery_rapido: !!row.apto_delivery_rapido,
   };
 }
 
@@ -226,6 +228,7 @@ export async function saveProducto(
   if (datos.foto_portada_path !== undefined) body.foto_portada_path = datos.foto_portada_path ?? null;
   if (datos.foto_portada_url !== undefined) body.foto_portada_url = datos.foto_portada_url ?? null;
   if (datos.galeria !== undefined) body.galeria = datos.galeria ?? [];
+  if (datos.apto_delivery_rapido !== undefined) body.apto_delivery_rapido = !!datos.apto_delivery_rapido;
 
   const res = await fetch("/api/productos", {
     method: "POST",
@@ -287,6 +290,7 @@ export async function updateProducto(
   if (datos.foto_portada_path !== undefined) body.foto_portada_path = datos.foto_portada_path ?? null;
   if (datos.foto_portada_url !== undefined) body.foto_portada_url = datos.foto_portada_url ?? null;
   if (datos.galeria !== undefined) body.galeria = datos.galeria ?? [];
+  if (datos.apto_delivery_rapido !== undefined) body.apto_delivery_rapido = !!datos.apto_delivery_rapido;
 
   const res = await fetch(`/api/productos/${encodeURIComponent(id)}`, {
     method: "PATCH",

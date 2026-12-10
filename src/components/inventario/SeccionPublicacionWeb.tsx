@@ -9,7 +9,7 @@
  *  - categoría_web / subcategoría_web (dropdowns en cadena)
  *  - slug (editable, con botón para regenerar desde el nombre)
  *  - descripcion_web (textarea)
- *  - foto_portada_url + galeria (URLs — el upload directo se agrega en PR
+ *  - foto_portada_url (opcional; si falta, la web usa la foto del producto) + galeria (URLs — el upload directo se agrega en PR
  *    siguiente usando el bucket productos-imagenes).
  *
  * El componente NO llama APIs: solo lee/escribe el estado que recibe por
@@ -179,13 +179,13 @@ export default function SeccionPublicacionWeb({ nombre, valor, onChange }: Props
       </label>
 
       <label className="block text-sm">
-        <span className="block text-slate-600 mb-1">Foto de portada (URL)</span>
+        <span className="block text-slate-600 mb-1">Foto de portada distinta (opcional)</span>
         <input
           type="url"
           className="w-full rounded border border-slate-300 px-2 py-1"
           value={valor.foto_portada_url}
           onChange={(e) => set("foto_portada_url", e.target.value)}
-          placeholder="https://… (imagen ya subida)"
+          placeholder="Vacío = usa la foto del producto"
         />
         {valor.foto_portada_url && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -220,8 +220,8 @@ export default function SeccionPublicacionWeb({ nombre, valor, onChange }: Props
       </label>
 
       <p className="text-xs text-slate-500">
-        El upload directo de fotos (bucket <code>productos-imagenes</code>) se
-        activa en el próximo PR; por ahora pegá URLs ya subidas.
+        En la web se muestra la foto del producto. Completá la portada solo si
+        querés una imagen distinta.
       </p>
     </fieldset>
   );

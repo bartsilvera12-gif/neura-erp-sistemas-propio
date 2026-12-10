@@ -107,7 +107,8 @@ export async function enriquecerTickets(
       creador: t.created_by ? (personas.get(t.created_by) ?? null) : null,
       tipo_etiqueta: etiquetaTipo(cat, t.tipo_codigo, t.clasificacion_codigo),
       clasificacion_nombre: clasif?.nombre ?? null,
-      origen_subestado: subestadoPorTicket.get(t.id) ?? null,
+      // Los del sistema no pasan por la tipificación: en vez de "Sub-estado no cargado" va de dónde salieron.
+      origen_subestado: subestadoPorTicket.get(t.id) ?? (t.origen === "sistema" ? "Reporte del sistema" : null),
       estado_nombre: estado?.nombre ?? t.estado_codigo,
       estado_color: estado?.color ?? "#94a3b8",
       estado_tipo: estado?.tipo ?? "abierto",

@@ -146,7 +146,8 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
 
 export async function configDelivery(pool: Pool | PoolClient, empresaId: string): Promise<ConfigDelivery> {
   const { rows } = await pool.query(
-    `SELECT regla_activa, to_char(hora_corte, 'HH24:MI') AS hora_corte, dias_habiles, zona_horaria
+    `SELECT regla_activa, to_char(hora_corte, 'HH24:MI') AS hora_corte, dias_habiles, zona_horaria,
+            sabado_solo_chicos, to_char(sabado_hasta, 'HH24:MI') AS sabado_hasta
        FROM neura.delivery_config WHERE empresa_id = $1::uuid`,
     [empresaId]
   );

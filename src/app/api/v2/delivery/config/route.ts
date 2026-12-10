@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** PUT /api/v2/delivery/config — { regla_activa, hora_corte, dias_habiles } (solo admin). */
+/** PUT /api/v2/delivery/config — { regla_activa, hora_corte, dias_habiles, sabado_solo_chicos, sabado_hasta } (solo admin). */
 export async function PUT(request: Request) {
   try {
     const c = await ctxV2(request, "ventas");

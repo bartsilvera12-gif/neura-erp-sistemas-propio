@@ -14,7 +14,7 @@ const DIAS = [
   { n: 1, l: "Lun" }, { n: 2, l: "Mar" }, { n: 3, l: "Mié" }, { n: 4, l: "Jue" }, { n: 5, l: "Vie" }, { n: 6, l: "Sáb" }, { n: 7, l: "Dom" },
 ];
 
-type Config = { regla_activa: boolean; hora_corte: string; dias_habiles: number[] };
+type Config = { regla_activa: boolean; hora_corte: string; dias_habiles: number[]; sabado_solo_chicos: boolean; sabado_hasta: string };
 type Zona = { id: string; nombre: string; costo: number; activa: boolean; orden: number };
 type Repartidor = { id: string; usuario_id: string; nombre: string; telefono: string | null; activo: boolean };
 type Usuario = { id: string; nombre: string; email: string | null };
@@ -90,6 +90,11 @@ export function ConfigDeliveryModal({ onClose }: { onClose: () => void }) {
                 );
               })}
             </div>
+            <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" disabled={!editable} checked={cfg.sabado_solo_chicos} onChange={(e) => setCfg({ ...cfg, sabado_solo_chicos: e.target.checked })} />
+              <span>Sábados: solo pedidos con productos chicos (&quot;aptos delivery rápido&quot;), hasta las</span>
+              <input type="time" disabled={!editable || !cfg.sabado_solo_chicos} value={cfg.sabado_hasta} onChange={(e) => setCfg({ ...cfg, sabado_hasta: e.target.value })} className={INPUT} />
+            </label>
             {editable ? (
               <button type="button" disabled={ocupado} onClick={() => void hacer(() => apiFetch("/api/delivery/config", { method: "PUT", body: JSON.stringify(cfg) }), "Configuración guardada")}
                 className="rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: TEAL }}>

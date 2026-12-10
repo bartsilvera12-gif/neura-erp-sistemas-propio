@@ -26,12 +26,15 @@ export async function guardarConfig(pool: Pool, empresaId: string, b: Record<str
     : actual.dias_habiles;
   if (dias.length === 0) throw new ErrorV2("Elegí al menos un día hábil");
   const regla = b.regla_activa === undefined ? actual.regla_activa : b.regla_activa === true;
+  const sabadoChicos = b.sabado_solo_chicos === undefined ? actual.sabado_solo_chicos : b.sabado_solo_chicos === true;
+  const sabadoHasta = typeof b.sabado_hasta === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.sabado_hasta) ? b.sabado_hasta : actual.sabado_hasta;
   await pool.query(
-    `INSERT INTO neura.delivery_config (empresa_id, regla_activa, hora_corte, dias_habiles)
-     VALUES ($1::uuid, $2, $3::time, $4::int[])
+    `INSERT INTO neura.delivery_config (empresa_id, regla_activa, hora_corte, dias_habiles, sabado_solo_chicos, sabado_hasta)
+     VALUES ($1::uuid, $2, $3::time, $4::int[], $5, $6::time)
      ON CONFLICT (empresa_id) DO UPDATE SET regla_activa = EXCLUDED.regla_activa, hora_corte = EXCLUDED.hora_corte,
-       dias_habiles = EXCLUDED.dias_habiles, updated_at = now()`,
-    [empresaId, regla, hora, dias]
+       dias_habiles = EXCLUDED.dias_habiles, sabado_solo_chicos = EXCLUDED.sabado_solo_chicos,
+       sabado_hasta = EXCLUDED.sabado_hasta, updated_at = now()`,
+    [empresaId, regla, hora, dias, sabadoChicos, sabadoHasta]
   );
   return configDelivery(pool, empresaId);
 }

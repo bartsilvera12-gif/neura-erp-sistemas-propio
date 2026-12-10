@@ -5,6 +5,8 @@
  * - Delivery con la regla activa, todos los ítems aptos para delivery rápido y con stock,
  *   antes de la hora de corte y en un día hábil → hoy.
  * - Si no → próximo día hábil (es una sugerencia: se puede editar).
+ * - Sábados (si `sabado_solo_chicos`): solo salen pedidos donde todos los productos son chicos
+ *   (= apto delivery rápido) y solo hasta `sabado_hasta` (mediodía). Si no, el sábado se saltea.
  *
  * Todo se calcula en la zona horaria de la config (America/Asuncion por defecto).
  */
@@ -15,6 +17,10 @@ export interface ConfigDelivery {
   /** ISO: 1 = lunes … 7 = domingo. */
   dias_habiles: number[];
   zona_horaria: string;
+  /** Sábados solo pedidos con todos los productos chicos. */
+  sabado_solo_chicos: boolean;
+  /** "HH:MM": hasta qué hora se entrega el sábado. */
+  sabado_hasta: string;
 }
 
 export const CONFIG_DELIVERY_DEFAULT: ConfigDelivery = {
@@ -22,6 +28,8 @@ export const CONFIG_DELIVERY_DEFAULT: ConfigDelivery = {
   hora_corte: "13:00",
   dias_habiles: [1, 2, 3, 4, 5, 6],
   zona_horaria: "America/Asuncion",
+  sabado_solo_chicos: true,
+  sabado_hasta: "12:00",
 };
 
 export interface ItemFecha {
@@ -57,11 +65,12 @@ function sumarDias(fecha: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Próximo día hábil estrictamente después de `fecha`. */
-export function proximoHabil(fecha: string, dias: number[]): string {
+/** Próximo día hábil estrictamente después de `fecha`. `saltarSabado`: el sábado no cuenta. */
+export function proximoHabil(fecha: string, dias: number[], saltarSabado = false): string {
   let d = fecha;
   for (let i = 0; i < 14; i++) {
     d = sumarDias(d, 1);
+    if (saltarSabado && diaIso(d) === 6) continue;
     if (dias.length === 0 || dias.includes(diaIso(d))) return d;
   }
   return d;
@@ -75,11 +84,17 @@ export function fechaEntregaSugerida(
 ): string | null {
   if (modalidad !== "delivery") return null;
   const { fecha, hora } = ahoraEnZona(config.zona_horaria || "America/Asuncion", ahora);
-  const corte = (config.hora_corte || "13:00").slice(0, 5);
-  const todoRapido =
-    items.length > 0 && items.every((i) => i.apto_delivery_rapido && Number(i.stock_actual) >= Number(i.cantidad));
-  if (config.regla_activa && todoRapido && hora < corte && config.dias_habiles.includes(diaIso(fecha))) {
+  const todoChico = items.length > 0 && items.every((i) => i.apto_delivery_rapido);
+  const todoRapido = todoChico && items.every((i) => Number(i.stock_actual) >= Number(i.cantidad));
+  const reglaSabado = config.sabado_solo_chicos !== false;
+  const saltarSabado = reglaSabado && !todoChico;
+  let corte = (config.hora_corte || "13:00").slice(0, 5);
+  if (diaIso(fecha) === 6 && reglaSabado) {
+    const hasta = (config.sabado_hasta || "12:00").slice(0, 5);
+    if (hasta < corte) corte = hasta;
+  }
+  if (config.regla_activa && todoRapido && hora < corte && config.dias_habiles.includes(diaIso(fecha)) && !(saltarSabado && diaIso(fecha) === 6)) {
     return fecha;
   }
-  return proximoHabil(fecha, config.dias_habiles);
+  return proximoHabil(fecha, config.dias_habiles, saltarSabado);
 }

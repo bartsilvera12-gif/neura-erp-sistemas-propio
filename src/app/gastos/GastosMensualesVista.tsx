@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Gastos 2.0 — vista "Gastos mensuales": una tarjeta por cada gasto mensual aprobado, con
- * cómo va el mes actual, lo pagado hasta ahora y una tira con los últimos meses. Tocar la
- * tarjeta abre el detalle con el historial completo.
+ * Gastos 2.0 — vista "Gastos mensuales": un renglón por cada gasto mensual aprobado, con
+ * cómo va el mes actual, los últimos meses y lo pagado hasta ahora. Tocar el renglón abre
+ * el detalle (y de ahí el historial completo).
  */
 import { useMemo } from "react";
 import { esAltaMensual, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
@@ -12,7 +12,7 @@ import { estadoGasto } from "./DetalleGasto";
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
 const fecha = (s?: string | null) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s ?? "");
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : "—";
+  return m ? `${m[3]}/${m[2]}` : "—";
 };
 /** Mes actual en Paraguay, 'YYYY-MM'. */
 function mesActualPy(): string {
@@ -20,7 +20,7 @@ function mesActualPy(): string {
   return `${p.find((x) => x.type === "year")?.value}-${p.find((x) => x.type === "month")?.value}`;
 }
 
-/** Color del mes en la tira, según cómo terminó (o va). */
+/** Color del mes según cómo terminó (o va). */
 const CHIP: Record<string, string> = {
   aprobado: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   rechazado: "bg-rose-50 text-rose-600 ring-rose-200",
@@ -30,7 +30,7 @@ const CHIP: Record<string, string> = {
 const claveMes = (g: Gasto) => (g.estado === "aprobado" ? "aprobado" : g.estado === "rechazado" ? "rechazado" : g.preaprobado_at ? "directorio" : "pendiente");
 const TEXTO_MES: Record<string, string> = { aprobado: "Pagado", rechazado: "Rechazado", directorio: "En Directorio", pendiente: "Por revisar" };
 
-type Tarjeta = { alta: Gasto; meses: Gasto[]; actual: Gasto | null; pagado: number; pagos: number; orden: number };
+type Fila = { alta: Gasto; meses: Gasto[]; actual: Gasto | null; pagado: number; pagos: number; orden: number };
 
 export default function GastosMensualesVista({ gastos, loading, busqueda, puedeAprobar, esDirectorio, onVer, onRevisar }: {
   gastos: Gasto[]; loading: boolean; busqueda: string;
@@ -41,7 +41,7 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
   onRevisar: (id: string) => void;
 }) {
   const mes = mesActualPy();
-  const tarjetas = useMemo<Tarjeta[]>(() => {
+  const filas = useMemo<Fila[]>(() => {
     const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
     const palabras = norm(busqueda.trim()).split(/\s+/).filter(Boolean);
     const porOrigen = new Map<string, Gasto[]>();
@@ -62,99 +62,106 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
         const meses = (porOrigen.get(alta.id) ?? []).slice().sort((a, b) => String(a.periodo ?? "").localeCompare(String(b.periodo ?? "")));
         const actual = meses.find((m) => m.periodo === mes) ?? null;
         const ok = meses.filter((m) => m.estado === "aprobado");
-        // Primero lo que espera una decisión; después por próximo vencimiento; las bajas al final.
+        // Primero lo que espera una decisión; después lo que falta vencer (por fecha); lo pagado; las bajas al final.
         const orden = alta.baja_at ? 3 : actual && actual.estado === "borrador" ? 0 : actual ? 2 : 1;
         return { alta, meses, actual, pagado: ok.reduce((s, m) => s + (m.total ?? m.monto ?? 0), 0), pagos: ok.length, orden };
       })
       .sort((a, b) => a.orden - b.orden || String(a.alta.fecha_vencimiento ?? "").localeCompare(String(b.alta.fecha_vencimiento ?? "")));
   }, [gastos, busqueda, mes]);
 
-  const totalMensual = tarjetas.filter((t) => !t.alta.baja_at).reduce((s, t) => s + (t.alta.total ?? t.alta.monto ?? 0), 0);
-  const pagadoMes = tarjetas.reduce((s, t) => s + (t.actual?.estado === "aprobado" ? (t.actual.total ?? t.actual.monto ?? 0) : 0), 0);
-  const porDecidir = tarjetas.filter((t) => t.actual?.estado === "borrador").length;
-
-  if (loading) return <p className="rounded-2xl border border-slate-200/80 bg-white px-4 py-10 text-center text-sm text-slate-400 shadow-sm">Cargando…</p>;
-  if (tarjetas.length === 0) {
-    return <p className="rounded-2xl border border-slate-200/80 bg-white px-4 py-14 text-center text-sm font-medium text-slate-500 shadow-sm">{busqueda ? "Ningún gasto mensual coincide." : "Todavía no hay gastos mensuales aprobados."}</p>;
-  }
+  const activos = filas.filter((t) => !t.alta.baja_at);
+  const totalMensual = activos.reduce((s, t) => s + (t.alta.total ?? t.alta.monto ?? 0), 0);
+  const pagadosMes = filas.filter((t) => t.actual?.estado === "aprobado");
+  const pagadoMes = pagadosMes.reduce((s, t) => s + (t.actual?.total ?? t.actual?.monto ?? 0), 0);
+  const porDecidir = filas.filter((t) => t.actual?.estado === "borrador").length;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {([
-          ["Gastos mensuales activos", String(tarjetas.filter((t) => !t.alta.baja_at).length), `${gs(totalMensual)} por mes`],
-          [`Pagado en ${nombrePeriodo(mes)}`, gs(pagadoMes), `${tarjetas.filter((t) => t.actual?.estado === "aprobado").length} de ${tarjetas.filter((t) => !t.alta.baja_at).length} pagados`],
-          ["Esperan una decisión", String(porDecidir), porDecidir ? "Revisión del encargado o Directorio" : "Nada pendiente este mes"],
-        ] as const).map(([l, v, d]) => (
-          <div key={l} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p>
-            <p className="mt-0.5 text-xs text-slate-500">{d}</p>
-          </div>
-        ))}
+    <div className="space-y-3">
+      {/* Resumen en una línea. */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-500">
+        <span><b className="tabular-nums text-slate-800">{activos.length}</b> activos · <b className="tabular-nums text-slate-800">{gs(totalMensual)}</b> por mes</span>
+        <span>Pagado en {nombrePeriodo(mes)}: <b className="tabular-nums text-slate-800">{gs(pagadoMes)}</b> <span className="text-slate-400">({pagadosMes.length} de {activos.length})</span></span>
+        {porDecidir > 0 ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 ring-1 ring-amber-200">{porDecidir} {porDecidir === 1 ? "espera" : "esperan"} una decisión</span> : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {tarjetas.map(({ alta, meses, actual, pagado, pagos }) => {
-          const k = actual ? claveMes(actual) : null;
-          const puedeRevisar = !!actual && actual.estado === "borrador" && (actual.preaprobado_at ? esDirectorio : puedeAprobar);
-          return (
-            <div key={alta.id} role="button" tabIndex={0} onClick={() => onVer(alta)} onKeyDown={(e) => { if (e.key === "Enter") onVer(alta); }}
-              className={`flex cursor-pointer flex-col rounded-2xl border bg-white p-4 shadow-sm transition hover:border-[#4FAEB2]/60 hover:shadow-md ${alta.baja_at ? "border-slate-200 opacity-70" : "border-slate-200/80"}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900" title={alta.descripcion}>{alta.descripcion || alta.categoria || "Gasto mensual"}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">{alta.categoria || "Sin tipo"}{alta.proveedor_nombre ? ` · ${alta.proveedor_nombre}` : ""}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-base font-bold tabular-nums text-slate-900">{gs(alta.total ?? alta.monto ?? 0)}</p>
-                  <p className="text-[11px] text-slate-400">por mes</p>
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 capitalize">{nombrePeriodo(mes)}</p>
-                  {alta.baja_at ? (
-                    <p className="text-xs font-semibold text-slate-500">Dado de baja</p>
-                  ) : actual && k ? (
-                    <p className="text-xs font-semibold text-slate-700">
-                      <span className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] ring-1 ${CHIP[k]}`}>{TEXTO_MES[k]}</span>
-                      <span className="tabular-nums">{gs(actual.total ?? actual.monto ?? 0)}</span>
-                    </p>
-                  ) : (
-                    <p className="text-xs font-semibold text-slate-600">Vence el {fecha(alta.fecha_vencimiento)}</p>
-                  )}
-                </div>
-                {puedeRevisar && actual ? (
-                  <button type="button"
-                    onClick={(e) => { e.stopPropagation(); if (actual.preaprobado_at) onVer(actual); else onRevisar(actual.id); }}
-                    className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700">
-                    Revisar
-                  </button>
-                ) : null}
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {meses.length === 0 ? (
-                  <span className="text-[11px] text-slate-400">Sin pagos registrados todavía.</span>
-                ) : meses.slice(-6).map((m) => (
-                  <span key={m.id} title={`${nombrePeriodo(m.periodo)} · ${estadoGasto(m).label} · ${gs(m.total ?? m.monto ?? 0)}`}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ring-1 ${CHIP[claveMes(m)]}`}>
-                    {nombrePeriodo(m.periodo, true)}
-                  </span>
-                ))}
-              </div>
-
-              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-                <span>Día {alta.dia_vencimiento ?? "—"} de cada mes</span>
-                <span>Pagado: <b className="tabular-nums text-slate-800">{gs(pagado)}</b> <span className="text-slate-400">({pagos})</span></span>
-              </div>
-            </div>
-          );
-        })}
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-4 py-3 text-left">Gasto</th>
+                <th className="px-4 py-3 text-center">Vence</th>
+                <th className="px-4 py-3 text-right">Por mes</th>
+                <th className="px-4 py-3 text-left"><span className="capitalize">{nombrePeriodo(mes)}</span></th>
+                <th className="px-4 py-3 text-left">Últimos meses</th>
+                <th className="px-4 py-3 text-right">Pagado</th>
+                <th className="px-4 py-3 text-right" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
+              ) : filas.length === 0 ? (
+                <tr><td colSpan={7} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda ? "Ningún gasto mensual coincide." : "Todavía no hay gastos mensuales aprobados."}</td></tr>
+              ) : filas.map(({ alta, meses, actual, pagado, pagos }) => {
+                const k = actual ? claveMes(actual) : null;
+                const puedeRevisar = !!actual && actual.estado === "borrador" && (actual.preaprobado_at ? esDirectorio : puedeAprobar);
+                return (
+                  <tr key={alta.id} onClick={() => onVer(alta)} title="Ver detalle e historial"
+                    className={`cursor-pointer transition hover:bg-[#4FAEB2]/[0.05] ${alta.baja_at ? "opacity-60" : ""}`}>
+                    <td className="px-4 py-3">
+                      <p className="max-w-[22rem] truncate font-medium text-slate-800">{alta.descripcion || alta.categoria || "Gasto mensual"}</p>
+                      <p className="mt-0.5 max-w-[22rem] truncate text-xs text-slate-500">{alta.categoria || "Sin tipo"}{alta.proveedor_nombre ? ` · ${alta.proveedor_nombre}` : ""}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-center text-xs text-slate-600">Día {alta.dia_vencimiento ?? "—"}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{gs(alta.total ?? alta.monto ?? 0)}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {alta.baja_at ? (
+                        <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">Dado de baja</span>
+                      ) : actual && k ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${CHIP[k]}`}>
+                            {k === "aprobado" ? <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg> : null}
+                            {TEXTO_MES[k]}
+                          </span>
+                          {(actual.total ?? 0) !== (alta.total ?? 0) ? <span className="text-xs tabular-nums text-slate-500">{gs(actual.total ?? actual.monto ?? 0)}</span> : null}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-500">Vence el {fecha(alta.fecha_vencimiento)}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {meses.length === 0 ? <span className="text-xs text-slate-300">—</span> : meses.slice(-6).map((m) => (
+                          <span key={m.id} title={`${nombrePeriodo(m.periodo)} · ${m.estado === "aprobado" ? "Pagado" : estadoGasto(m).label} · ${gs(m.total ?? m.monto ?? 0)}`}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ring-1 ${CHIP[claveMes(m)]}`}>
+                            {nombrePeriodo(m.periodo, true)}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-slate-500">
+                      <b className="text-sm tabular-nums text-slate-800">{gs(pagado)}</b>
+                      <span className="block text-[11px] text-slate-400">{pagos} {pagos === 1 ? "pago" : "pagos"}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {puedeRevisar && actual ? (
+                        <button type="button"
+                          onClick={(e) => { e.stopPropagation(); if (actual.preaprobado_at) onVer(actual); else onRevisar(actual.id); }}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700">
+                          Revisar
+                        </button>
+                      ) : (
+                        <span className="inline-block rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">Ver</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p className="text-center text-[11px] text-slate-400">Tocá una tarjeta para ver el historial completo.</p>
     </div>
   );
 }

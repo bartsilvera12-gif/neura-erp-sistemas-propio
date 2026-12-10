@@ -12,6 +12,7 @@ import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 import { gs, METODOS_PAGO } from "@/erp2/modules/pedidos/comun";
+import { CamposCiudadBarrio } from "@/erp2/modules/geo/CamposCiudadBarrio";
 
 const TEAL = clienteConfig.color;
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400";
@@ -58,6 +59,7 @@ export default function PedidoNuevo() {
   const [costoEnvio, setCostoEnvio] = useState("");
   const [direccion, setDireccion] = useState("");
   const [ciudad, setCiudad] = useState("");
+  const [barrio, setBarrio] = useState("");
   const [referencia, setReferencia] = useState("");
   const [fecha, setFecha] = useState("");
   const [fechaTocada, setFechaTocada] = useState(false);
@@ -125,7 +127,8 @@ export default function PedidoNuevo() {
           modalidad,
           zona_id: modalidad === "delivery" ? zonaId || null : null,
           costo_envio: modalidad === "delivery" ? envio : 0,
-          direccion, ciudad, referencia,
+          // El pedido no tiene columna de barrio: va al final de la dirección.
+          direccion: [direccion.trim(), barrio.trim()].filter(Boolean).join(", "), ciudad, referencia,
           fecha_entrega: fechaFinal || null,
           metodo_pago: metodo,
           cobrar_al_entregar: modalidad === "delivery" && cobrar,
@@ -257,29 +260,28 @@ export default function PedidoNuevo() {
         </div>
         {modalidad === "delivery" ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className={LABEL}>Zona</label>
-              <select value={zonaId} onChange={(e) => { setZonaId(e.target.value); setCostoEnvio(""); }} className={INPUT}>
-                <option value="">{zonas.length ? "Elegí la zona" : "Sin zonas cargadas"}</option>
-                {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {gs(z.costo)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className={LABEL}>Costo de envío</label>
-              <input value={costoEnvio !== "" ? costoEnvio : String(zona?.costo ?? 0)} inputMode="numeric" onChange={(e) => setCostoEnvio(e.target.value.replace(/\D/g, ""))} className={INPUT} />
-            </div>
+            <CamposCiudadBarrio ciudad={ciudad} barrio={barrio} onCiudad={setCiudad} onBarrio={setBarrio} claseInput={INPUT} claseLabel={LABEL} />
             <div className="sm:col-span-2">
               <label className={LABEL}>Dirección</label>
-              <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} placeholder="Calle, número, barrio" />
-            </div>
-            <div>
-              <label className={LABEL}>Ciudad</label>
-              <input value={ciudad} onChange={(e) => setCiudad(e.target.value)} className={INPUT} />
+              <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} placeholder="Calle y número" />
             </div>
             <div>
               <label className={LABEL}>Referencia</label>
               <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={INPUT} placeholder="Portón verde, frente a…" />
             </div>
+            <div>
+              <label className={LABEL}>Costo de envío</label>
+              <input value={costoEnvio !== "" ? costoEnvio : String(zona?.costo ?? 0)} inputMode="numeric" onChange={(e) => setCostoEnvio(e.target.value.replace(/\D/g, ""))} className={INPUT} />
+            </div>
+            {zonas.length ? (
+              <div>
+                <label className={LABEL}>Zona de delivery</label>
+                <select value={zonaId} onChange={(e) => { setZonaId(e.target.value); setCostoEnvio(""); }} className={INPUT}>
+                  <option value="">Elegí la zona</option>
+                  {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {gs(z.costo)}</option>)}
+                </select>
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

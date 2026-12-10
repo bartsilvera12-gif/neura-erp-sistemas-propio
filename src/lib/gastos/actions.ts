@@ -58,7 +58,28 @@ export type Gasto = {
   rechazado_por?: string | null;
   rechazado_at?: string | null;
   motivo_rechazo?: string | null;
+  /** Gasto de UN mes de un gasto mensual: id del mensual del que salió. */
+  gasto_origen_id?: string | null;
+  /** Mes al que corresponde ('YYYY-MM'), en los gastos de un mes. */
+  periodo?: string | null;
+  /** Gasto mensual dado de baja (ya no se pide en los meses siguientes). */
+  baja_at?: string | null;
+  baja_por?: string | null;
 };
+
+/** Alta de un gasto mensual (la "plantilla"): no es un pago; los pagos son los gastos de cada mes. */
+export const esAltaMensual = (g: Pick<Gasto, "recurrente" | "gasto_origen_id">) => !!g.recurrente && !g.gasto_origen_id;
+/** Mensual: el alta o el gasto de uno de sus meses. */
+export const esMensual = (g: Pick<Gasto, "recurrente" | "gasto_origen_id">) => !!g.recurrente || !!g.gasto_origen_id;
+
+const MESES_GASTO =["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** 'YYYY-MM' → "diciembre 2026" (o "dic 2026" en corto). */
+export function nombrePeriodo(periodo?: string | null, corto = false): string {
+  const m = /^(\d{4})-(\d{2})/.exec(periodo ?? "");
+  if (!m) return "";
+  const mes = MESES_GASTO[Number(m[2]) - 1] ?? m[2];
+  return `${corto ? mes.slice(0, 3) : mes} ${m[1]}`;
+}
 
 function n(v: unknown): number {
   const x = Number(v);
@@ -115,6 +136,10 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     rechazado_por: (r.rechazado_por as string | null) ?? null,
     rechazado_at: (r.rechazado_at as string | null) ?? null,
     motivo_rechazo: (r.motivo_rechazo as string | null) ?? null,
+    gasto_origen_id: (r.gasto_origen_id as string | null) ?? null,
+    periodo: r.periodo ? String(r.periodo).slice(0, 7) : null,
+    baja_at: (r.baja_at as string | null) ?? null,
+    baja_por: (r.baja_por as string | null) ?? null,
   };
 }
 
@@ -150,5 +175,6 @@ export async function getGastosMesActual(): Promise<Gasto[]> {
     .order("fecha", { ascending: false });
 
   if (error) throw new Error(error.message);
-  return (data ?? []).map(mapRow);
+  // El alta de un mensual no suma: suma el pago de cada mes.
+  return (data ?? []).map(mapRow).filter((g) => !esAltaMensual(g));
 }

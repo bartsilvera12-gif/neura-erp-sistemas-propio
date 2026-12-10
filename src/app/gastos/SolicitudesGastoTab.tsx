@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { getGastos, type Gasto } from "@/lib/gastos/actions";
+import { getGastos, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
 import { getPermisosGasto } from "@/lib/gastos/servicios-client";
 import SolicitudGastoModal from "./SolicitudGastoModal";
 import { DetalleGasto, estadoGasto } from "./DetalleGasto";
@@ -170,11 +170,14 @@ export default function SolicitudesGastoTab() {
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">{g.solicitado_por || "—"}</td>
                   <td className="px-4 py-3 text-center">
-                    {g.recurrente
-                      ? <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual</span>
-                      : <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">Único</span>}
+                    {g.gasto_origen_id
+                      ? <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual · {nombrePeriodo(g.periodo, true)}</span>
+                      : g.recurrente
+                        ? <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual</span>
+                        : <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">Único</span>}
+                    {g.baja_at ? <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">De baja</span> : null}
                   </td>
-                  <td className="px-4 py-3 text-xs tabular-nums text-slate-500">{g.recurrente ? (g.dia_vencimiento ? `Día ${g.dia_vencimiento} · próx. ${fecha(g.fecha_vencimiento)}` : fecha(g.fecha_vencimiento)) : "—"}</td>
+                  <td className="px-4 py-3 text-xs tabular-nums text-slate-500">{g.baja_at ? "—" : g.recurrente ? (g.dia_vencimiento ? `Día ${g.dia_vencimiento} · próx. ${fecha(g.fecha_vencimiento)}` : fecha(g.fecha_vencimiento)) : g.gasto_origen_id ? fecha(g.fecha_vencimiento) : "—"}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
                     {gs(g.total ?? g.monto ?? 0)}
                     {g.moneda === "USD" && g.monto_origen ? <span className="block text-[11px] font-normal text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</span> : null}
@@ -195,7 +198,7 @@ export default function SolicitudesGastoTab() {
         </div>
       </div>
 
-      {viendo && <DetalleGasto g={viendo} esDirectorio={esDirectorio} onClose={() => setViendo(null)} onResuelto={() => { setViendo(null); load(); }} />}
+      {viendo && <DetalleGasto g={viendo} esDirectorio={esDirectorio} puedeAprobar={puedeAprobar} onClose={() => setViendo(null)} onResuelto={() => { setViendo(null); load(); }} onCambio={load} />}
 
       {modal && (
         <SolicitudGastoModal

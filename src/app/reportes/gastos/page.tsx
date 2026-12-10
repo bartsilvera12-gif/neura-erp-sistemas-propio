@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { getGastos, type Gasto } from "@/lib/gastos/actions";
+import { esAltaMensual, esMensual, getGastos, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
 import { FechaSelect } from "@/components/ui/FechaSelect";
 import { DetalleGasto, dia, estadoDe, fechaHora, gs, usd } from "@/app/gastos/DetalleGasto";
 
@@ -50,8 +50,10 @@ export default function ReporteGastosPage() {
   // Solo lo resuelto: aprobados y rechazados. Más recientes primero (por fecha de resolución).
   const resueltos = useMemo(() => {
     const cuando = (g: Gasto) => String(g.aprobado_at ?? g.rechazado_at ?? g.created_at ?? "");
+    // El alta aprobada de un gasto mensual no es plata gastada: lo que cuenta es el pago
+    // de cada mes (su propio gasto, aprobado por Directorio). El alta se ve en Gastos.
     return gastos
-      .filter((g) => g.estado === "aprobado" || g.estado === "rechazado")
+      .filter((g) => (g.estado === "aprobado" && !esAltaMensual(g)) || g.estado === "rechazado")
       .sort((a, b) => cuando(b).localeCompare(cuando(a)));
   }, [gastos]);
   const pendientes = useMemo(() => gastos.filter((g) => g.estado === "borrador").length, [gastos]);
@@ -63,8 +65,8 @@ export default function ReporteGastosPage() {
     const palabras = norm(q.trim()).split(/\s+/).filter(Boolean);
     return resueltos.filter((g) => {
       if (tipo && g.categoria !== tipo) return false;
-      if (recurrencia === "mensual" && !g.recurrente) return false;
-      if (recurrencia === "unico" && g.recurrente) return false;
+      if (recurrencia === "mensual" && !esMensual(g)) return false;
+      if (recurrencia === "unico" && esMensual(g)) return false;
       const f = (g.fecha ?? "").slice(0, 10);
       if (desde && f && f < desde) return false;
       if (hasta && f && f > hasta) return false;
@@ -82,7 +84,7 @@ export default function ReporteGastosPage() {
     return {
       aprobados: ap.length, montoAprobado: suma(ap),
       rechazados: re.length, montoRechazado: suma(re),
-      mensual: suma(ap.filter((g) => g.recurrente)),
+      mensual: suma(ap.filter(esMensual)),
     };
   }, [base]);
   // El total al pie suma solo lo aprobado: un rechazo no es plata gastada.
@@ -237,8 +239,8 @@ export default function ReporteGastosPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3 text-center">
-                      {g.recurrente
-                        ? <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual{g.dia_vencimiento ? ` · día ${g.dia_vencimiento}` : ""}</span>
+                      {esMensual(g)
+                        ? <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Mensual{g.gasto_origen_id ? ` · ${nombrePeriodo(g.periodo, true)}` : g.dia_vencimiento ? ` · día ${g.dia_vencimiento}` : ""}</span>
                         : <span className="text-xs text-slate-400">Único</span>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">

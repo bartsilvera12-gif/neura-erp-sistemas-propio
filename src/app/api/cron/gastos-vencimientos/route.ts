@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getChatPostgresPool } from "@/lib/supabase/chat-pg-pool";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
-import { marcarYListarVencimientos } from "@/lib/gastos/server/gastos-pg";
-import { notificarVencimientoGasto } from "@/lib/gastos/solicitud-gasto-notificar";
+import { generarGastosDelMes, marcarYListarVencimientos } from "@/lib/gastos/server/gastos-pg";
+import { notificarRevisionMensualGasto, notificarVencimientoGasto } from "@/lib/gastos/solicitud-gasto-notificar";
 
 export const runtime = "nodejs";
 
@@ -49,11 +49,24 @@ async function handle(req: NextRequest) {
   const appSchema = /^[a-z0-9_]+$/.test(appSchemaRaw) ? appSchemaRaw : "neura";
 
   let avisados = 0;
+  let generados = 0;
   const detalle: Array<{ empresa_id: string; avisos: number; error?: string }> = [];
   for (const empresaId of empresaIds) {
     try {
       const schema = await fetchDataSchemaForEmpresaId(empresaId);
       if (schema !== appSchema) continue; // solo el schema de la app
+      // Primero el gasto del mes de cada mensual que venció hoy (nace pendiente de revisión);
+      // después los avisos, que además corren el vencimiento al mes siguiente.
+      const delMes = await generarGastosDelMes(schema, empresaId, dryRun);
+      if (!dryRun) {
+        for (const g of delMes) {
+          await notificarRevisionMensualGasto(empresaId, {
+            gastoId: g.id, tipoGasto: g.categoria, descripcion: g.descripcion,
+            totalGs: Number(g.total) || 0, periodo: g.periodo,
+          });
+        }
+      }
+      generados += delMes.length;
       const rows = await marcarYListarVencimientos(schema, empresaId, dryRun);
       if (!dryRun) {
         for (const g of rows) {
@@ -73,7 +86,7 @@ async function handle(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, dry_run: dryRun, empresas: empresaIds.length, avisados, detalle });
+  return NextResponse.json({ ok: true, dry_run: dryRun, empresas: empresaIds.length, avisados, gastos_del_mes: generados, detalle });
 }
 
 export async function GET(req: NextRequest) { return handle(req); }

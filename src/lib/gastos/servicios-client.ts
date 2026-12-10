@@ -150,6 +150,13 @@ export const getGastosDirectorio = () =>
 export const resolverGastoDirectorio = (id: string, accion: "aprobar" | "rechazar", motivo = "") =>
   call<GastoResult>(`/api/gastos/directorio/${id}`, jsonInit("POST", { accion, motivo }));
 
+/** Historial de un gasto mensual: la solicitud original y el gasto de cada mes. */
+export const getHistorialGasto = (id: string) =>
+  call<{ origen_id: string; gastos: Record<string, unknown>[] }>(`/api/gastos/${id}/historial`, { cache: "no-store" });
+/** Da de baja un gasto mensual (no se vuelve a pedir) o lo reactiva. */
+export const bajaGastoMensual = (id: string, reactivar = false) =>
+  call<GastoResult>(`/api/gastos/${id}/baja`, jsonInit("POST", { reactivar }));
+
 export interface ClienteGastoOpcion { id: string; nombre: string; ruc: string | null }
 /** Buscador de clientes para asociar a un gasto. */
 export const buscarClientesGasto = (q: string) =>

@@ -145,6 +145,41 @@ export async function notificarSolicitudGasto(
   }
 }
 
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** 'YYYY-MM' → "diciembre 2026". */
+export function nombrePeriodoGasto(periodo: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})/.exec(periodo ?? "");
+  return m ? `${MESES[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : "";
+}
+
+/**
+ * Gasto mensual: llegó el vencimiento y nació el gasto de este mes → se le avisa al
+ * encargado (Guillermo) para que lo revise; después lo aprueba Directorio, como siempre.
+ */
+export async function notificarRevisionMensualGasto(
+  empresaId: string,
+  g: { gastoId: string; tipoGasto: string | null; descripcion: string | null; totalGs: number; periodo: string | null }
+): Promise<void> {
+  try {
+    const dest = await destinatariosAltaGasto(empresaId);
+    if (!dest.length) return;
+    const partes = [g.tipoGasto, g.descripcion, gs(g.totalGs)].filter(Boolean).join(" · ");
+    const mes = nombrePeriodoGasto(g.periodo);
+    const rows = dest.map((uid) => ({
+      empresa_id: empresaId,
+      usuario_id: uid,
+      tipo: "gasto_solicitud",
+      titulo: "Gasto mensual por revisar",
+      cuerpo: `${partes}${mes ? ` — ${mes}` : ""}. Vence hoy: revisalo y dale el visto bueno.`,
+      metadata: { gasto_id: g.gastoId, bandeja: "solicitudes", link: `/gastos?ver=${g.gastoId}` },
+    }));
+    const sb = await getChatServiceClientForEmpresa(empresaId);
+    await sb.from("usuario_notificaciones").insert(rows);
+  } catch (e) {
+    console.warn("[notificarRevisionMensualGasto]", e instanceof Error ? e.message : e);
+  }
+}
+
 /** Aviso de vencimiento (2 días antes) de un gasto mensual → Guillermo y Juliana. */
 export async function notificarVencimientoGasto(
   empresaId: string,

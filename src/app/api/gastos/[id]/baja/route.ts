@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from "next/server";
+import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
+import { successResponse, errorResponse } from "@/lib/api/response";
+import { requireGastosApiAccess, puedeAprobarGasto } from "@/lib/gastos/gastos-auth";
+import { bajaGastoMensual, GastoError } from "@/lib/gastos/server/gastos-pg";
+import { nombreUsuarioGasto } from "@/lib/gastos/solicitud-gasto-notificar";
+
+export const runtime = "nodejs";
+type RouteContext = { params: Promise<{ id: string }> };
+
+/**
+ * POST /api/gastos/[id]/baja — da de baja un gasto mensual (no se vuelve a pedir en los
+ * meses siguientes) o lo reactiva con `{ reactivar: true }`. Solo el encargado o un administrador.
+ */
+export async function POST(request: NextRequest, context: RouteContext) {
+  const auth = await requireGastosApiAccess(request);
+  if (!auth.ok) return NextResponse.json(errorResponse(auth.message), { status: auth.status });
+  try {
+    if (!(await puedeAprobarGasto(auth.empresaId, auth.usuarioCatalogId, auth.rol))) {
+      return NextResponse.json(errorResponse("Solo el encargado de gastos o un administrador puede dar de baja un gasto mensual."), { status: 403 });
+    }
+    const { id } = await context.params;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
+    const nombre = await nombreUsuarioGasto(auth.empresaId, auth.usuarioCatalogId);
+    const header = await bajaGastoMensual(schema, auth.empresaId, id, body.reactivar === true, auth.usuarioCatalogId, nombre);
+    return NextResponse.json(successResponse({ gasto: header }));
+  } catch (e) {
+    if (e instanceof GastoError) return NextResponse.json(errorResponse(e.message), { status: e.status });
+    console.error("[/api/gastos/[id]/baja]", e instanceof Error ? e.message : e);
+    return NextResponse.json(errorResponse("No se pudo cambiar el estado del gasto mensual."), { status: 500 });
+  }
+}

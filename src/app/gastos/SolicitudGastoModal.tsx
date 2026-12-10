@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import MontoInput from "@/components/ui/MontoInput";
+import { nombrePeriodo } from "@/lib/gastos/actions";
 import {
   crearSolicitudGasto, actualizarSolicitudGasto, aprobarSolicitudGasto, rechazarSolicitudGasto, getGastoDetalle, getCotizacionMercado, buscarClientesGasto,
   buscarProveedoresGasto, crearProveedorGasto,
@@ -59,6 +60,8 @@ export default function SolicitudGastoModal({
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [solicito, setSolicito] = useState<string | null>(null);
+  /** Gasto de UN mes de un gasto mensual: nombre del mes ("diciembre 2026"). No puede volverse mensual. */
+  const [mesDe, setMesDe] = useState<string | null>(null);
   /** Copia de lo guardado, para saber si el usuario cambió algo (ahí recién aparece "Guardar"). */
   const [original, setOriginal] = useState<string | null>(null);
   const [cotizInfo, setCotizInfo] = useState<{ fuente: string; stale?: boolean } | null>(null);
@@ -110,6 +113,7 @@ export default function SolicitudGastoModal({
       setForm(cargado);
       setOriginal(JSON.stringify(cargado));
       setSolicito((h.solicitado_por as string | null) ?? null);
+      setMesDe(h.gasto_origen_id ? nombrePeriodo(h.periodo as string | null) || "este mes" : null);
       setLoading(false);
     });
   }, [mode, gastoId]);
@@ -185,7 +189,7 @@ export default function SolicitudGastoModal({
   // ¿Hay cambios sin guardar? (solo al revisar una solicitud existente)
   const hayCambios = original != null && JSON.stringify(form) !== original;
 
-  const titulo = mode === "nuevo" ? "Nueva solicitud de gasto" : "Revisar solicitud de gasto";
+  const titulo = mode === "nuevo" ? "Nueva solicitud de gasto" : mesDe ? `Revisar gasto mensual · ${mesDe}` : "Revisar solicitud de gasto";
 
   return (
     <div className="fixed inset-0 z-[120] flex items-start justify-center bg-slate-900/60 px-0 pt-0 backdrop-blur-sm sm:px-4 sm:pt-10" onClick={onClose}>
@@ -221,6 +225,12 @@ export default function SolicitudGastoModal({
           ) : (
             <>
               {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+              {mesDe ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  <p className="font-semibold">Es el pago de <span className="capitalize">{mesDe}</span> de un gasto mensual.</p>
+                  <p className="mt-0.5 text-xs">Viene con el monto del último mes: si este mes cambió, corregilo antes de dar el visto bueno. Después lo aprueba Directorio.</p>
+                </div>
+              ) : null}
 
               {/* Tipo + recurrencia */}
               <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
@@ -234,13 +244,19 @@ export default function SolicitudGastoModal({
                     {TIPOS_GASTO.map((t) => <option key={t} value={t}>{t}</option>)}
                   </Select>
                 </Field>
-                <Field label="¿Cada cuánto?">
-                  <Segmented
-                    value={form.recurrencia}
-                    onChange={(v) => set("recurrencia", v as "unico" | "mensual")}
-                    options={[{ v: "unico", l: "Único" }, { v: "mensual", l: "Mensual" }]}
-                  />
-                </Field>
+                {mesDe ? (
+                  <Field label="¿Cada cuánto?">
+                    <div className="flex min-h-[42px] items-center rounded-xl border border-amber-200 bg-amber-50 px-3 text-sm font-semibold capitalize text-amber-800">Mensual · {mesDe}</div>
+                  </Field>
+                ) : (
+                  <Field label="¿Cada cuánto?">
+                    <Segmented
+                      value={form.recurrencia}
+                      onChange={(v) => set("recurrencia", v as "unico" | "mensual")}
+                      options={[{ v: "unico", l: "Único" }, { v: "mensual", l: "Mensual" }]}
+                    />
+                  </Field>
+                )}
                 {esOtros && (
                   <div className="sm:col-span-2">
                     <Field label="¿Qué tipo de gasto es? *">

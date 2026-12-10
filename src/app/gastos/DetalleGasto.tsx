@@ -5,8 +5,10 @@
  * (quién lo pidió, quién lo aprobó o rechazó y por qué). Lo usan la bandeja de Gastos
  * (para las solicitudes ya resueltas) y el reporte de Gastos.
  */
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import type { Gasto } from "@/lib/gastos/actions";
+import { mapRow, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
+import { bajaGastoMensual, getHistorialGasto } from "@/lib/gastos/servicios-client";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
 import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
 
@@ -39,12 +41,128 @@ function Dato({ l, v }: { l: string; v: React.ReactNode }) {
   );
 }
 
-export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
+/**
+ * Historial de un gasto mensual: la solicitud original y el gasto de cada mes, con su
+ * estado, monto y quién lo aprobó. Los meses aprobados por Directorio son los pagos hechos.
+ * El encargado puede dar de baja el mensual (deja de pedirse) o reactivarlo.
+ */
+function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAprobar: boolean; onCambio?: () => void }) {
+  const [filas, setFilas] = useState<Gasto[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const cargar = useCallback(async () => {
+    const r = await getHistorialGasto(g.id);
+    if (!r.ok) { setError(r.error); setFilas([]); return; }
+    setError(null);
+    setFilas(r.data.gastos.map(mapRow));
+  }, [g.id]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void cargar(); }, [cargar]);
+
+  const origen = filas?.find((x) => !x.gasto_origen_id) ?? null;
+  // Pago = el gasto de un mes aprobado por Directorio. El alta del mensual no es un pago.
+  const pagos = (filas ?? []).filter((x) => x.estado === "aprobado" && !!x.gasto_origen_id);
+  const totalPagado = pagos.reduce((s, x) => s + (x.total ?? x.monto ?? 0), 0);
+
+  async function cambiarBaja(reactivar: boolean) {
+    if (!origen || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await bajaGastoMensual(origen.id, reactivar);
+      if (!r.ok) { setError(r.error); return; }
+      setConfirmando(false);
+      await cargar();
+      onCambio?.();
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-200/70 bg-white p-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Historial de pagos</p>
+          <p className="mt-0.5 text-xs text-slate-500">Cada mes lo revisa el encargado y lo aprueba Directorio.</p>
+        </div>
+        {filas && pagos.length > 0 ? (
+          <p className="text-xs text-slate-500">
+            Pagado hasta ahora: <b className="tabular-nums text-slate-800">{gs(totalPagado)}</b> <span className="text-slate-400">({pagos.length} {pagos.length === 1 ? "pago" : "pagos"})</span>
+          </p>
+        ) : null}
+      </div>
+
+      {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
+
+      {filas === null ? (
+        <p className="mt-3 text-xs text-slate-400">Cargando…</p>
+      ) : filas.length === 0 ? (
+        <p className="mt-3 text-xs text-slate-400">Todavía no hay movimientos.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-slate-100">
+          {filas.map((x) => {
+            const est = estadoGasto(x);
+            const quien = x.estado === "aprobado"
+              ? [x.preaprobado_por ? `Visto bueno de ${x.preaprobado_por}` : null, x.aprobado_por ? `aprobó ${x.aprobado_por}` : null, x.aprobado_at ? fechaHora(x.aprobado_at) : null].filter(Boolean).join(" · ")
+              : x.estado === "rechazado"
+                ? [`Rechazó ${x.rechazado_por || "—"}`, x.motivo_rechazo ? `motivo: ${x.motivo_rechazo}` : null].filter(Boolean).join(" · ")
+                : x.preaprobado_at ? `Visto bueno de ${x.preaprobado_por || "—"} · espera a Directorio` : "Espera la revisión del encargado";
+            return (
+              <li key={x.id} className={`flex items-start justify-between gap-3 py-2.5 ${x.id === g.id ? "-mx-2 rounded-lg bg-[#4FAEB2]/[0.07] px-2" : ""}`}>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold capitalize text-slate-800">{x.gasto_origen_id ? nombrePeriodo(x.periodo) || "Mes" : "Alta del gasto mensual"}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 [overflow-wrap:anywhere]">{quien}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-semibold tabular-nums text-slate-800">{gs(x.total ?? x.monto ?? 0)}</p>
+                  <span className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${est.cls}`}>{est.label}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {origen?.baja_at ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+          <p className="text-xs text-slate-600">Dado de baja{origen.baja_por ? ` por ${origen.baja_por}` : ""} · {fechaHora(origen.baja_at)}. Ya no se pide en los meses siguientes.</p>
+          {puedeAprobar ? (
+            <button type="button" disabled={busy} onClick={() => void cambiarBaja(true)}
+              className="rounded-lg border border-[#4FAEB2]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10 disabled:opacity-60">
+              {busy ? "Guardando…" : "Reactivar"}
+            </button>
+          ) : null}
+        </div>
+      ) : origen && origen.estado === "aprobado" && puedeAprobar ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <p className="text-xs text-slate-500">{confirmando ? "¿Dar de baja este gasto mensual? No se va a pedir más; lo ya pagado queda en el historial." : "¿Este gasto ya no se paga más?"}</p>
+          <div className="flex shrink-0 gap-2">
+            {confirmando ? (
+              <button type="button" disabled={busy} onClick={() => setConfirmando(false)}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100">Cancelar</button>
+            ) : null}
+            <button type="button" disabled={busy} onClick={() => (confirmando ? void cambiarBaja(false) : setConfirmando(true))}
+              className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60">
+              {busy ? "Guardando…" : confirmando ? "Sí, dar de baja" : "Dar de baja"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function DetalleGasto({ g, onClose, esDirectorio = false, puedeAprobar = false, onResuelto, onCambio }: {
   g: Gasto; onClose: () => void;
   /** Directorio ve Aprobar / Rechazar cuando el gasto espera su decisión. */
   esDirectorio?: boolean;
+  /** El encargado (o un administrador) puede dar de baja o reactivar un gasto mensual. */
+  puedeAprobar?: boolean;
   onResuelto?: () => void;
+  /** Cambió algo del gasto mensual (baja / reactivación): refrescar la lista de atrás. */
+  onCambio?: () => void;
 }) {
+  const esMensual = !!g.recurrente || !!g.gasto_origen_id;
   const e = estadoGasto(g);
   const enDirectorio = g.estado === "borrador" && !!g.preaprobado_at;
   const total = g.total ?? g.monto ?? 0;
@@ -68,7 +186,8 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/50 p-5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${e.cls}`}>{e.label}</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">{g.recurrente ? "Mensual" : "Único"}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">{g.gasto_origen_id ? `Mensual · ${nombrePeriodo(g.periodo)}` : g.recurrente ? "Mensual" : "Único"}</span>
+            {g.baja_at ? <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Dado de baja</span> : null}
             {g.internacional ? <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">Compra internacional</span> : null}
           </div>
 
@@ -112,6 +231,7 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
             {g.cliente_id ? <Dato l="Cliente" v={g.cliente_nombre || "—"} /> : null}
             {g.recurrente ? <Dato l="Vencimiento" v={g.dia_vencimiento ? `Día ${g.dia_vencimiento} de cada mes (próximo: ${dia(g.fecha_vencimiento)})` : dia(g.fecha_vencimiento)} /> : null}
             {g.recurrente ? <Dato l="Hora del aviso" v={g.hora_aviso ? String(g.hora_aviso).slice(0, 5) : "—"} /> : null}
+            {g.gasto_origen_id ? <Dato l="Vencimiento" v={dia(g.fecha_vencimiento)} /> : null}
             {g.numero ? <Dato l="Número" v={g.numero} /> : null}
           </dl>
 
@@ -146,6 +266,8 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, onResuelto }: {
               <span className="text-lg font-bold tabular-nums text-[#2f6f72]">{gs(total)}</span>
             </div>
           </div>
+
+          {esMensual ? <HistorialMensual g={g} puedeAprobar={puedeAprobar} onCambio={onCambio} /> : null}
         </div>
 
         <div className="flex shrink-0 justify-end border-t border-slate-100 bg-white p-4">

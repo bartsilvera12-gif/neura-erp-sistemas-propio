@@ -159,11 +159,19 @@ export interface GastoRow {
   estado_contable: string | null;
   asiento_contable_id: string | null;
   cuenta_contrapartida_id: string | null;
+  /** Gasto de UN mes de un gasto mensual: apunta al mensual del que salió. */
+  gasto_origen_id: string | null;
+  /** Mes al que corresponde ('YYYY-MM'), solo en los gastos de un mes. */
+  periodo: string | null;
+  /** Gasto mensual dado de baja: ya no se pide revisión en los meses siguientes. */
+  baja_at: string | null;
+  baja_por: string | null;
   created_at: string;
   updated_at: string;
 }
 
 const HEADER_COLS = `
+  g.gasto_origen_id, to_char(g.periodo, 'YYYY-MM') AS periodo, g.baja_at, g.baja_por,
   g.id, g.empresa_id, g.numero, g.estado, g.proveedor_id,
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
@@ -689,8 +697,8 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
  * SQL: próxima fecha (de hoy en adelante, hora PY) en que cae el día del mes `dia`.
  * Si el mes no tiene ese día (ej. 31 en febrero) toma el último día del mes.
  */
-function sqlProximoVencimiento(dia: string): string {
-  const hoy = `(now() AT TIME ZONE 'America/Asuncion')::date`;
+function sqlProximoVencimiento(dia: string, desde = `(now() AT TIME ZONE 'America/Asuncion')::date`): string {
+  const hoy = `(${desde})`;
   const enMes = (ms: string) => `(${ms} + (LEAST(z.d, EXTRACT(day FROM (${ms} + interval '1 month' - interval '1 day'))::int) - 1))::date`;
   return `(SELECT CASE WHEN ${enMes("z.ms")} >= z.h THEN ${enMes("z.ms")} ELSE ${enMes("z.ms2")} END
              FROM (SELECT ${hoy} AS h, date_trunc('month', ${hoy})::date AS ms,
@@ -751,11 +759,12 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
   const client = await pool().connect();
   try {
     await client.query("BEGIN");
-    const { rows: cur } = await client.query<{ estado: string; preaprobado_at: string | null }>(
-      `SELECT estado, preaprobado_at FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+    const { rows: cur } = await client.query<{ estado: string; preaprobado_at: string | null; gasto_origen_id: string | null }>(
+      `SELECT estado, preaprobado_at, gasto_origen_id FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
       [id, empresaId]
     );
     if (!cur[0]) throw new GastoError("Solicitud no encontrada.", 404);
+    if (cur[0].gasto_origen_id && mensual) throw new GastoError("Este es el gasto de un mes puntual: no puede pasarse a mensual.", 409);
     if (cur[0].estado !== "borrador") throw new GastoError("Solo se pueden editar solicitudes pendientes.", 409);
     if (cur[0].preaprobado_at) throw new GastoError("Esta solicitud ya está en Directorio: no se puede modificar.", 409);
     await client.query(
@@ -992,7 +1001,7 @@ export async function listGastosVencenHoy(schemaRaw: string, empresaId: string):
     `SELECT id, categoria, descripcion, total, fecha_vencimiento, estado
        FROM ${tG}
       WHERE empresa_id = $1::uuid AND estado IN ('aprobado','borrador')
-        AND recurrente = true AND fecha_vencimiento IS NOT NULL
+        AND recurrente = true AND baja_at IS NULL AND fecha_vencimiento IS NOT NULL
         AND fecha_vencimiento <= ${HOY_PY}
         AND fecha_vencimiento >= ${HOY_PY} - 30
       ORDER BY fecha_vencimiento ASC`,
@@ -1012,7 +1021,7 @@ export async function marcarYListarVencimientos(schemaRaw: string, empresaId: st
   // Se dispara desde ese momento hasta el día del vencimiento (si el cron se atrasó).
   const filtro = `
     empresa_id = $1::uuid AND estado IN ('aprobado','borrador')
-    AND recurrente = true AND fecha_vencimiento IS NOT NULL
+    AND recurrente = true AND baja_at IS NULL AND fecha_vencimiento IS NOT NULL
     AND vencimiento_aviso_at IS NULL
     AND fecha_vencimiento >= ${HOY_PY}
     AND ((fecha_vencimiento - 2) + COALESCE(hora_aviso, '08:00'::time)) <= ${AHORA_PY}`;
@@ -1021,7 +1030,7 @@ export async function marcarYListarVencimientos(schemaRaw: string, empresaId: st
   if (!dryRun) {
     await pool().query(
       `UPDATE ${tG} SET fecha_vencimiento = ${sqlProximoVencimiento("dia_vencimiento")}, vencimiento_aviso_at = NULL
-        WHERE empresa_id = $1::uuid AND estado IN ('aprobado','borrador') AND recurrente = true
+        WHERE empresa_id = $1::uuid AND estado IN ('aprobado','borrador') AND recurrente = true AND baja_at IS NULL
           AND dia_vencimiento IS NOT NULL AND fecha_vencimiento < ${HOY_PY}`,
       [empresaId]
     );
@@ -1043,6 +1052,124 @@ export async function marcarYListarVencimientos(schemaRaw: string, empresaId: st
     [empresaId]
   );
   return rows;
+}
+
+// ============================================================================
+// GASTOS MENSUALES — un gasto por mes, con su propia aprobación.
+// El gasto mensual aprobado queda como "plantilla". El día de cada vencimiento nace
+// el gasto de ESE mes (borrador, enlazado por gasto_origen_id + periodo) y recorre el
+// flujo normal: visto bueno del encargado → Directorio. Aprobar el alta NO es pagar:
+// todos los vencimientos (también el primero) se revisan y aprueban uno por uno.
+// ============================================================================
+
+export interface GastoMesGenerado {
+  id: string;
+  categoria: string | null;
+  descripcion: string | null;
+  total: string | number | null;
+  fecha_vencimiento: string | null;
+  periodo: string | null;
+}
+
+/**
+ * Crea el gasto del mes de cada gasto mensual aprobado cuyo vencimiento llegó (desde la
+ * hora de aviso de ese día). Idempotente: un solo gasto por mensual y por mes (índice único).
+ * Nace con el monto del último mes aprobado (o el de la plantilla). `dryRun` solo lista.
+ * Llamar ANTES de marcarYListarVencimientos (que corre el vencimiento al mes siguiente).
+ */
+export async function generarGastosDelMes(schemaRaw: string, empresaId: string, dryRun = false): Promise<GastoMesGenerado[]> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const plantillas = `
+    SELECT g.*, date_trunc('month', g.fecha_vencimiento)::date AS per
+      FROM ${tG} g
+     WHERE g.empresa_id = $1::uuid AND g.estado = 'aprobado' AND g.recurrente = true
+       AND g.gasto_origen_id IS NULL AND g.baja_at IS NULL
+       AND g.dia_vencimiento IS NOT NULL AND g.fecha_vencimiento IS NOT NULL
+       AND g.fecha_vencimiento <= ${HOY_PY}
+       AND (g.fecha_vencimiento + COALESCE(g.hora_aviso, '08:00'::time)) <= ${AHORA_PY}
+       AND NOT EXISTS (SELECT 1 FROM ${tG} c WHERE c.gasto_origen_id = g.id AND c.periodo = date_trunc('month', g.fecha_vencimiento)::date)`;
+  if (dryRun) {
+    const { rows } = await pool().query<GastoMesGenerado>(
+      `SELECT p.id, p.categoria, p.descripcion, p.total, p.fecha_vencimiento, to_char(p.per, 'YYYY-MM') AS periodo FROM (${plantillas}) p`,
+      [empresaId]
+    );
+    return rows;
+  }
+  // u = último mes aprobado de ese mensual: de ahí sale el monto con el que nace el mes nuevo.
+  const de = (col: string) => `CASE WHEN u.id IS NOT NULL THEN u.${col} ELSE p.${col} END`;
+  const { rows } = await pool().query<GastoMesGenerado>(
+    `INSERT INTO ${tG}
+       (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
+        metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
+        fecha_vencimiento, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por,
+        cliente_id, proveedor_id, transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias,
+        gasto_origen_id, periodo)
+     SELECT p.empresa_id, 'borrador', p.tipo, false, NULL, p.categoria, p.descripcion,
+            p.metodo_pago, ${de("moneda")}, ${de("tipo_cambio")}, ${de("internacional")}, ${de("monto_origen")},
+            p.fecha_vencimiento, ${de("total")}, 0, ${de("total")}, ${de("total")}, ${HOY_PY}, p.solicitado_by, p.solicitado_por,
+            p.cliente_id, p.proveedor_id, p.transf_banco, p.transf_cuenta, p.transf_titular, p.transf_documento, p.transf_alias,
+            p.id, p.per
+       FROM (${plantillas}) p
+       LEFT JOIN LATERAL (
+         SELECT c.id, c.moneda, c.tipo_cambio, c.internacional, c.monto_origen, c.total
+           FROM ${tG} c WHERE c.gasto_origen_id = p.id AND c.estado = 'aprobado'
+          ORDER BY c.periodo DESC LIMIT 1
+       ) u ON true
+     ON CONFLICT (gasto_origen_id, periodo) WHERE gasto_origen_id IS NOT NULL DO NOTHING
+     RETURNING id, categoria, descripcion, total, fecha_vencimiento, to_char(periodo, 'YYYY-MM') AS periodo`,
+    [empresaId]
+  );
+  return rows;
+}
+
+/**
+ * Historial de un gasto mensual: la solicitud original (primer pago) y el gasto de cada
+ * mes, del más nuevo al más viejo. Acepta el id del mensual o el de cualquiera de sus meses.
+ */
+export async function listHistorialGastoMensual(schemaRaw: string, empresaId: string, id: string): Promise<{ origen_id: string; gastos: GastoRow[] } | null> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const tP = quoteSchemaTable(schema, "proveedores");
+  const { rows: o } = await pool().query<{ origen: string }>(
+    `SELECT COALESCE(gasto_origen_id, id)::text AS origen FROM ${tG} WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+    [id, empresaId]
+  );
+  if (!o[0]) return null;
+  const { rows } = await pool().query<GastoRow>(
+    `SELECT ${HEADER_COLS} FROM ${tG} g LEFT JOIN ${tP} p ON p.id = g.proveedor_id ${joinCliente(schema)}
+      WHERE g.empresa_id = $1::uuid AND (g.id = $2::uuid OR g.gasto_origen_id = $2::uuid)
+      ORDER BY (g.gasto_origen_id IS NULL) ASC, g.periodo DESC
+      LIMIT 240`,
+    [empresaId, o[0].origen]
+  );
+  return { origen_id: o[0].origen, gastos: rows };
+}
+
+/**
+ * Da de baja (o reactiva) un gasto mensual: de baja no se vuelve a pedir en los meses
+ * siguientes; lo ya aprobado queda en el historial. Al reactivar, el vencimiento pasa al próximo.
+ */
+export async function bajaGastoMensual(
+  schemaRaw: string, empresaId: string, id: string, reactivar: boolean,
+  userId: string | null, userNombre: string | null
+): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const { rows } = await pool().query<{ id: string }>(
+    reactivar
+      ? `UPDATE ${tG} SET baja_at = NULL, baja_by = NULL, baja_por = NULL, vencimiento_aviso_at = NULL,
+                fecha_vencimiento = CASE WHEN dia_vencimiento IS NULL THEN fecha_vencimiento ELSE ${sqlProximoVencimiento("dia_vencimiento")} END
+          WHERE id = $1::uuid AND empresa_id = $2::uuid AND recurrente = true AND gasto_origen_id IS NULL AND baja_at IS NOT NULL
+          RETURNING id`
+      : `UPDATE ${tG} SET baja_at = now(), baja_by = $3::uuid, baja_por = $4
+          WHERE id = $1::uuid AND empresa_id = $2::uuid AND recurrente = true AND gasto_origen_id IS NULL
+            AND baja_at IS NULL AND estado = 'aprobado'
+          RETURNING id`,
+    reactivar ? [id, empresaId] : [id, empresaId, userId, userNombre]
+  );
+  if (!rows[0]) throw new GastoError(reactivar ? "Este gasto mensual no está dado de baja." : "Solo se puede dar de baja un gasto mensual aprobado.", 409);
+  return (await getGasto(schema, empresaId, id))!.header;
 }
 
 export async function anularGasto(schemaRaw: string, empresaId: string, id: string, motivo: string, userId: string | null): Promise<GastoRow> {

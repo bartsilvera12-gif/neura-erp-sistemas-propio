@@ -34,6 +34,7 @@ interface Pedido {
   estado: Estado;
   condicion_venta: CondicionVenta;
   plazo_dias: number | null;
+  cantidad_cuotas: number | null;
   credito_datos: Record<string, unknown> | null;
   entidad_financiera_id: string | null;
   entidad_financiera_nombre: string | null;
@@ -132,7 +133,8 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
   const [fechaEstimada, setFechaEstimada] = useState<string>("");
   const [moneda, setMoneda] = useState<"PYG" | "USD">("PYG");
   const [condicion, setCondicion] = useState<CondicionVenta>("contado");
-  const [plazoDias, setPlazoDias] = useState<string>("30");
+  const [plazoDias, setPlazoDias] = useState<string>("60");
+  const [cantidadCuotas, setCantidadCuotas] = useState<string>("2");
   const [entidadFinId, setEntidadFinId] = useState<string>("");
   const [entidades, setEntidades] = useState<EntidadFinOpt[]>([]);
   const [descuentoCab, setDescuentoCab] = useState<string>("0");
@@ -352,7 +354,9 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
         setFechaEstimada(p.fecha_estimada ?? "");
         setMoneda(p.moneda === "USD" ? "USD" : "PYG");
         setCondicion(p.condicion_venta);
-        setPlazoDias(p.plazo_dias != null ? String(p.plazo_dias) : "30");
+        const cuotasVal = p.cantidad_cuotas != null ? p.cantidad_cuotas : (p.plazo_dias != null ? Math.max(2, Math.round(p.plazo_dias / 30)) : 2);
+        setCantidadCuotas(String(cuotasVal));
+        setPlazoDias(String(cuotasVal * 30));
         setEntidadFinId(p.entidad_financiera_id ?? "");
         setDescuentoCab(String(p.descuento ?? "0"));
         setObservaciones(p.observaciones ?? "");
@@ -395,7 +399,8 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
     fecha_estimada: fechaEstimada || null,
     moneda,
     condicion_venta: condicion,
-    plazo_dias: condicion === "credito" ? Number(plazoDias) || null : null,
+    cantidad_cuotas: condicion === "credito" ? Number(cantidadCuotas) || null : null,
+    plazo_dias: condicion === "credito" ? (Number(cantidadCuotas) || 0) * 30 || null : null,
     entidad_financiera_id: condicion === "credito" ? (entidadFinId || null) : null,
     descuento: Math.max(0, num(descuentoCab)),
     observaciones: observaciones.trim() || null,
@@ -440,7 +445,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
       setSaving(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clienteId, vendedorId, fecha, fechaEstimada, moneda, condicion, plazoDias, entidadFinId, descuentoCab, observaciones, items, isNew, pedidoId, router]);
+  }, [clienteId, vendedorId, fecha, fechaEstimada, moneda, condicion, cantidadCuotas, entidadFinId, descuentoCab, observaciones, items, isNew, pedidoId, router]);
 
   const accion = useCallback(
     async (
@@ -514,7 +519,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           {pedido ? (
             <div className="mt-1 text-xs text-slate-500">
               {pedido.condicion_venta === "credito" && pedido.entidad_financiera_nombre ? (
-                <>Crédito vía <span className="font-medium text-slate-700">{pedido.entidad_financiera_nombre}</span>{pedido.plazo_dias ? ` · ${pedido.plazo_dias} días` : ""}</>
+                <>Crédito vía <span className="font-medium text-slate-700">{pedido.entidad_financiera_nombre}</span>{pedido.cantidad_cuotas ? ` · ${pedido.cantidad_cuotas} cuotas` : pedido.plazo_dias ? ` · ${pedido.plazo_dias} días` : ""}</>
               ) : pedido.condicion_venta === "contado" ? (
                 <>Venta al contado</>
               ) : null}
@@ -677,16 +682,6 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
             />
           </label>
           <label className="text-sm">
-            <div className="text-slate-600 mb-1">Fecha estimada</div>
-            <input
-              type="date"
-              className={INPUT}
-              value={fechaEstimada}
-              onChange={(e) => setFechaEstimada(e.target.value)}
-              disabled={readOnly}
-            />
-          </label>
-          <label className="text-sm">
             <div className="text-slate-600 mb-1">Moneda</div>
             <select
               className={INPUT}
@@ -713,15 +708,19 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           {condicion === "credito" ? (
             <>
               <label className="text-sm">
-                <div className="text-slate-600 mb-1">Plazo crédito (días)</div>
-                <input
-                  type="number"
-                  min={0}
+                <div className="text-slate-600 mb-1">Cuotas *</div>
+                <select
                   className={INPUT}
-                  value={plazoDias}
-                  onChange={(e) => setPlazoDias(e.target.value)}
+                  value={cantidadCuotas}
+                  onChange={(e) => setCantidadCuotas(e.target.value)}
                   disabled={readOnly}
-                />
+                >
+                  {[2, 6, 10, 12, 15, 18].map((n) => (
+                    <option key={n} value={String(n)}>
+                      {n} cuotas mensuales
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="text-sm">
                 <div className="flex items-center justify-between mb-1">

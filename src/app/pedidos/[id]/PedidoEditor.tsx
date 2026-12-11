@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
+import FormularioCreditoModal from "./FormularioCreditoModal";
+import type { CreditoDatos } from "@/lib/pedidos/credito-datos";
 
 type Estado =
   | "borrador"
@@ -35,7 +37,7 @@ interface Pedido {
   condicion_venta: CondicionVenta;
   plazo_dias: number | null;
   cantidad_cuotas: number | null;
-  credito_datos: Record<string, unknown> | null;
+  credito_datos: CreditoDatos | null;
   entidad_financiera_id: string | null;
   entidad_financiera_nombre: string | null;
   moneda: string;
@@ -146,6 +148,8 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
 
   // Modal de alta rápida de cliente.
   const [showNuevoCli, setShowNuevoCli] = useState(false);
+  const [showFormCredito, setShowFormCredito] = useState(false);
+  const [creditoDatos, setCreditoDatos] = useState<CreditoDatos | null>(null);
   const [tiposServicio, setTiposServicio] = useState<{ slug: string; nombre: string }[]>([]);
   const [nuevoCli, setNuevoCli] = useState({
     nombre: "",
@@ -348,6 +352,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
         }
         const p = json.data.pedido;
         setPedido(p);
+        setCreditoDatos(p.credito_datos ?? null);
         setClienteId(p.cliente_id);
         setVendedorId(p.vendedor_usuario_id ?? "");
         setFecha(p.fecha);
@@ -754,9 +759,29 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           ) : null}
         </div>
         {condicion === "credito" ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 text-xs px-3 py-2">
-            <span className="mt-0.5 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full bg-amber-200 text-amber-800 text-[10px] font-bold">i</span>
-            <span>Al confirmar se envía como solicitud a la entidad elegida y queda en <b>analizando crédito</b>.</span>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 text-xs px-3 py-2">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full bg-amber-200 text-amber-800 text-[10px] font-bold">i</span>
+              <span>Al confirmar se envía como solicitud a la entidad elegida y queda en <b>analizando crédito</b>.</span>
+            </div>
+            {!isNew && pedidoId ? (
+              <button
+                type="button"
+                onClick={() => setShowFormCredito(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-50 shrink-0"
+              >
+                {pedido?.estado === "facturado" || pedido?.estado === "anulado" || pedido?.estado === "confirmado"
+                  ? "Ver formulario"
+                  : creditoDatos?.completado_at
+                    ? "Ver / editar formulario"
+                    : "Completar formulario"}
+                {creditoDatos?.iva_pdfs?.length ? (
+                  <span className="ml-1 inline-flex items-center justify-center rounded-full bg-amber-200 px-1.5 text-[10px] font-bold">{creditoDatos.iva_pdfs.length}/6</span>
+                ) : null}
+              </button>
+            ) : (
+              <span className="text-[11px] text-amber-700/80 italic">Guardá el pedido primero para completar el formulario.</span>
+            )}
           </div>
         ) : null}
       </div>
@@ -929,6 +954,20 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
             </div>
           </div>
         </div>
+      ) : null}
+
+      {showFormCredito && pedidoId ? (
+        <FormularioCreditoModal
+          pedidoId={pedidoId}
+          initial={creditoDatos}
+          readOnly={
+            pedido?.estado === "facturado" ||
+            pedido?.estado === "anulado" ||
+            pedido?.estado === "confirmado"
+          }
+          onClose={() => setShowFormCredito(false)}
+          onSaved={(d) => setCreditoDatos(d)}
+        />
       ) : null}
 
       {showNuevoCli ? (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
+import { pedidoConNumeroDisplay } from "@/lib/pedidos/numero";
 import { API_ERRORS } from "@/lib/api/errors";
 import { getPedidosSupabaseFromAuth } from "@/lib/pedidos/pedidos-service-client";
 import {
@@ -23,18 +24,35 @@ type SupabaseLike = Awaited<ReturnType<typeof getPedidosSupabaseFromAuth>> exten
 async function siguienteNumero(
   supabase: SupabaseLike,
   empresaId: string
-): Promise<string | null> {
+): Promise<{ n: number; display: string } | null> {
   try {
+    // Base para el contador: max(numero) existente en el tenant, para convivir
+    // con tenants como 'neura' (delivery) donde ya hay filas con numero integer
+    // y UNIQUE(empresa, numero). Fallback: lo guardado en pedidos_venta_numero_seq.
+    const { data: maxRow } = await supabase
+      .from("pedidos_venta")
+      .select("numero")
+      .eq("empresa_id", empresaId)
+      .order("numero", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const maxActual =
+      maxRow && typeof (maxRow as { numero?: unknown }).numero === "number"
+        ? (maxRow as { numero: number }).numero
+        : 0;
+
     const { data: row } = await supabase
       .from("pedidos_venta_numero_seq")
       .select("ultimo_numero")
       .eq("empresa_id", empresaId)
       .maybeSingle();
-    const actual =
+    const seqActual =
       row && typeof (row as { ultimo_numero?: unknown }).ultimo_numero === "number"
-        ? ((row as { ultimo_numero: number }).ultimo_numero)
+        ? (row as { ultimo_numero: number }).ultimo_numero
         : 0;
-    const siguiente = actual + 1;
+
+    const siguiente = Math.max(maxActual, seqActual) + 1;
+
     if (row) {
       const { error } = await supabase
         .from("pedidos_venta_numero_seq")
@@ -47,13 +65,13 @@ async function siguienteNumero(
     } else {
       const { error } = await supabase
         .from("pedidos_venta_numero_seq")
-        .insert([{ empresa_id: empresaId, ultimo_numero: 1 }]);
+        .insert([{ empresa_id: empresaId, ultimo_numero: siguiente }]);
       if (error) {
         console.error("[/api/pedidos] next_numero insert:", error.message);
         return null;
       }
     }
-    return "PV-" + String(siguiente).padStart(6, "0");
+    return { n: siguiente, display: "PV-" + String(siguiente).padStart(6, "0") };
   } catch (e) {
     console.error("[/api/pedidos] next_numero catch:", e instanceof Error ? e.message : e);
     return null;
@@ -135,7 +153,8 @@ export async function GET(request: NextRequest) {
       console.error("[/api/pedidos] enrich clientes:", e instanceof Error ? e.message : e);
     }
 
-    return NextResponse.json(successResponse({ pedidos: rows }));
+    const rowsNormalizadas = (rows ?? []).map((r) => pedidoConNumeroDisplay(r as Record<string, unknown>));
+    return NextResponse.json(successResponse({ pedidos: rowsNormalizadas }));
   } catch (err) {
     console.error("[/api/pedidos GET]", err instanceof Error ? err.message : err);
     return NextResponse.json(errorResponse("No se pudieron cargar los pedidos."), { status: 500 });
@@ -255,6 +274,8 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+    const numeroInt = numero.n;
+    const numeroDisplay = numero.display;
 
     const estadoInicial: EstadoPedido =
       body.estado === "confirmado" ? "confirmado" : "borrador";
@@ -283,7 +304,8 @@ export async function POST(request: NextRequest) {
 
     const insertCab = {
       empresa_id: auth.empresa_id,
-      numero,
+      numero: numeroInt,
+      numero_pv: numeroDisplay,
       cliente_id,
       cliente_nombre: clienteNombre,
       vendedor_usuario_id,
@@ -341,7 +363,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse(errItems.message), { status: 400 });
     }
 
-    return NextResponse.json(successResponse({ pedido: cab }));
+    const cabOut = pedidoConNumeroDisplay(cab as Record<string, unknown>);
+    return NextResponse.json(successResponse({ pedido: cabOut }));
   } catch (err) {
     console.error("[/api/pedidos POST]", err instanceof Error ? err.message : err);
     return NextResponse.json(errorResponse("No se pudo guardar el pedido."), { status: 500 });

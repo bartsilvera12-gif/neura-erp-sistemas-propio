@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { getPedidosSupabaseFromAuth } from "@/lib/pedidos/pedidos-service-client";
+import { pedidoConNumeroDisplay } from "@/lib/pedidos/numero";
 import { esUuid } from "@/lib/pedidos/types";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -64,5 +65,5 @@ export async function POST(request: NextRequest, { params }: RouteCtx) {
     .select()
     .single();
   if (error) return NextResponse.json(errorResponse(error.message), { status: 400 });
-  return NextResponse.json(successResponse({ pedido: data }));
+  return NextResponse.json(successResponse({ pedido: pedidoConNumeroDisplay(data as Record<string, unknown>) }));
 }

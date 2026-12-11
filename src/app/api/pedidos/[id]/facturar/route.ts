@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { getPedidosSupabaseFromAuth } from "@/lib/pedidos/pedidos-service-client";
+import { pedidoConNumeroDisplay } from "@/lib/pedidos/numero";
 import { esUuid, type EstadoPedido } from "@/lib/pedidos/types";
 import { obtenerSiguienteNumeroFacturaEmpresa } from "@/lib/facturacion/factura-suscripcion-servidor";
 import { fechaMasDiasCalendario } from "@/lib/fechas/calendario";
@@ -136,6 +137,6 @@ export async function POST(request: NextRequest, { params }: RouteCtx) {
   }
 
   return NextResponse.json(
-    successResponse({ pedido: upd, factura: facturaCreada, numero_factura: numeroFactura })
+    successResponse({ pedido: pedidoConNumeroDisplay(upd as Record<string, unknown>), factura: facturaCreada, numero_factura: numeroFactura })
   );
 }

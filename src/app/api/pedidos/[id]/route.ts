@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
+import { pedidoConNumeroDisplay } from "@/lib/pedidos/numero";
 import { API_ERRORS } from "@/lib/api/errors";
 import { getPedidosSupabaseFromAuth } from "@/lib/pedidos/pedidos-service-client";
 import { esUuid, recalcularTotales, type PedidoItem } from "@/lib/pedidos/types";
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest, { params }: RouteCtx) {
       .order("orden", { ascending: true });
     if (errIt) return NextResponse.json(errorResponse(errIt.message), { status: 400 });
 
-    return NextResponse.json(successResponse({ pedido: { ...cab, items: items ?? [] } }));
+    const cabOut = pedidoConNumeroDisplay(cab as Record<string, unknown>);
+    return NextResponse.json(successResponse({ pedido: { ...cabOut, items: items ?? [] } }));
   } catch (err) {
     console.error("[/api/pedidos/[id] GET]", err instanceof Error ? err.message : err);
     return NextResponse.json(errorResponse("Error al leer el pedido."), { status: 500 });
@@ -199,7 +201,7 @@ export async function PATCH(request: NextRequest, { params }: RouteCtx) {
       .select()
       .single();
     if (error) return NextResponse.json(errorResponse(error.message), { status: 400 });
-    return NextResponse.json(successResponse({ pedido: data }));
+    return NextResponse.json(successResponse({ pedido: pedidoConNumeroDisplay(data as Record<string, unknown>) }));
   } catch (err) {
     console.error("[/api/pedidos/[id] PATCH]", err instanceof Error ? err.message : err);
     return NextResponse.json(errorResponse("Error al actualizar el pedido."), { status: 500 });

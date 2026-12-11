@@ -717,7 +717,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
                 >
                   {[2, 6, 10, 12, 15, 18].map((n) => (
                     <option key={n} value={String(n)}>
-                      {n} cuotas mensuales
+                      {n} cuotas
                     </option>
                   ))}
                 </select>

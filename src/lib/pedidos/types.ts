@@ -28,6 +28,7 @@ export interface Pedido {
   fecha_estimada: string | null;
   condicion_venta: CondicionVenta;
   plazo_dias: number | null;
+  cantidad_cuotas: number | null;
   credito_datos: Record<string, unknown> | null;
   entidad_financiera_id: string | null;
   entidad_financiera_nombre: string | null;

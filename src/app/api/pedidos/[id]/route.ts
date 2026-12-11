@@ -88,6 +88,12 @@ export async function PATCH(request: NextRequest, { params }: RouteCtx) {
     else if (Number.isFinite(Number(body.plazo_dias))) {
       patch.plazo_dias = Math.max(0, Math.floor(Number(body.plazo_dias)));
     }
+    const CUOTAS_PERMITIDAS = new Set([2, 6, 10, 12, 15, 18]);
+    if (body.cantidad_cuotas === null) patch.cantidad_cuotas = null;
+    else if (CUOTAS_PERMITIDAS.has(Number(body.cantidad_cuotas))) {
+      patch.cantidad_cuotas = Number(body.cantidad_cuotas);
+      patch.plazo_dias = patch.cantidad_cuotas * 30;
+    }
     if (body.credito_datos === null) patch.credito_datos = null;
     else if (body.credito_datos && typeof body.credito_datos === "object") {
       patch.credito_datos = body.credito_datos;

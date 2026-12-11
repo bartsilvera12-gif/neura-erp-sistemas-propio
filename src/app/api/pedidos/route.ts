@@ -172,10 +172,17 @@ export async function POST(request: NextRequest) {
     const { subtotal, total, itemsSubtotales } = recalcularTotales(items, descuentoCab);
 
     const condicion_venta: CondicionVenta = body.condicion_venta === "credito" ? "credito" : "contado";
-    const plazo_dias =
-      condicion_venta === "credito" && Number.isFinite(Number(body.plazo_dias))
-        ? Math.max(0, Math.floor(Number(body.plazo_dias)))
+    const CUOTAS_PERMITIDAS = new Set([2, 6, 10, 12, 15, 18]);
+    const cantidad_cuotas =
+      condicion_venta === "credito" && CUOTAS_PERMITIDAS.has(Number(body.cantidad_cuotas))
+        ? Number(body.cantidad_cuotas)
         : null;
+    const plazo_dias =
+      cantidad_cuotas != null
+        ? cantidad_cuotas * 30
+        : condicion_venta === "credito" && Number.isFinite(Number(body.plazo_dias))
+          ? Math.max(0, Math.floor(Number(body.plazo_dias)))
+          : null;
     const credito_datos =
       condicion_venta === "credito" && body.credito_datos && typeof body.credito_datos === "object"
         ? (body.credito_datos as Record<string, unknown>)
@@ -269,6 +276,7 @@ export async function POST(request: NextRequest) {
       estado: estadoInicial,
       condicion_venta,
       plazo_dias,
+      cantidad_cuotas,
       credito_datos,
       entidad_financiera_id,
       entidad_financiera_nombre,

@@ -25,19 +25,35 @@ async function siguienteNumero(
   empresaId: string
 ): Promise<string | null> {
   try {
-    const rpc = (supabase as unknown as {
-      rpc: (
-        fn: string,
-        args: Record<string, unknown>
-      ) => Promise<{ data: unknown; error: { message: string } | null }>;
-    }).rpc;
-    const { data, error } = await rpc("next_numero_pedido_venta", { p_empresa_id: empresaId });
-    if (error) {
-      console.error("[/api/pedidos] next_numero rpc:", error.message);
-      return null;
+    const { data: row } = await supabase
+      .from("pedidos_venta_numero_seq")
+      .select("ultimo_numero")
+      .eq("empresa_id", empresaId)
+      .maybeSingle();
+    const actual =
+      row && typeof (row as { ultimo_numero?: unknown }).ultimo_numero === "number"
+        ? ((row as { ultimo_numero: number }).ultimo_numero)
+        : 0;
+    const siguiente = actual + 1;
+    if (row) {
+      const { error } = await supabase
+        .from("pedidos_venta_numero_seq")
+        .update({ ultimo_numero: siguiente })
+        .eq("empresa_id", empresaId);
+      if (error) {
+        console.error("[/api/pedidos] next_numero update:", error.message);
+        return null;
+      }
+    } else {
+      const { error } = await supabase
+        .from("pedidos_venta_numero_seq")
+        .insert([{ empresa_id: empresaId, ultimo_numero: 1 }]);
+      if (error) {
+        console.error("[/api/pedidos] next_numero insert:", error.message);
+        return null;
+      }
     }
-    const s = typeof data === "string" ? data : data != null ? String(data) : null;
-    return s && s.length > 0 ? s : null;
+    return "PV-" + String(siguiente).padStart(6, "0");
   } catch (e) {
     console.error("[/api/pedidos] next_numero catch:", e instanceof Error ? e.message : e);
     return null;

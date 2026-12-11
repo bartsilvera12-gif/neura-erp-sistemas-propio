@@ -39,12 +39,14 @@ function refVacia(): CreditoReferencia {
 
 export default function FormularioCreditoModal({
   pedidoId,
+  clienteId,
   initial,
   readOnly,
   onClose,
   onSaved,
 }: {
   pedidoId: string;
+  clienteId: string | null;
   initial: CreditoDatos | null;
   readOnly: boolean;
   onClose: () => void;
@@ -94,29 +96,86 @@ export default function FormularioCreditoModal({
     void cargarUrls();
   }, [cargarUrls]);
 
+  // Autofill desde el cliente seleccionado (solo campos vacíos; no pisa lo que ya cargó el usuario)
+  useEffect(() => {
+    if (!clienteId || readOnly) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/clientes/${clienteId}`);
+        if (!res.ok) return;
+        const j = (await res.json()) as { success?: boolean; data?: { cliente?: Record<string, unknown> } };
+        const cli = j?.data?.cliente;
+        if (!cli || cancelado) return;
+        const str = (k: string) => (typeof cli[k] === "string" ? (cli[k] as string).trim() : "");
+        setPersonales((p) => ({
+          ...p,
+          ci: p.ci || str("documento") || str("ruc") || "",
+          nombres:
+            p.nombres ||
+            str("nombre_contacto") ||
+            str("nombre") ||
+            str("razon_social") ||
+            "",
+          celular: p.celular || str("telefono") || str("telefono_secundario") || "",
+          direccion: p.direccion || str("direccion") || "",
+          ciudad: p.ciudad || str("ciudad") || "",
+        }));
+      } catch {
+        /* silencioso: prefill es best-effort */
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [clienteId, readOnly]);
+
   const updRef = (idx: number, patch: Partial<CreditoReferencia>) => {
     setRefs((arr) => arr.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
-  const subir = async (file: File) => {
+  const subirUno = async (file: File): Promise<CreditoAdjunto | null> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await apiFetch(`/api/pedidos/${pedidoId}/credito/adjuntos`, {
+      method: "POST",
+      body: fd,
+    });
+    const j = (await res.json()) as {
+      success?: boolean;
+      error?: string;
+      data?: { adjunto?: CreditoAdjunto };
+    };
+    if (!res.ok || !j.success) throw new Error(j.error ?? `HTTP ${res.status}`);
+    return j.data?.adjunto ?? null;
+  };
+
+  const subir = async (files: FileList | File[]) => {
+    const lista = Array.from(files);
+    if (lista.length === 0) return;
     setUploading(true);
     setErr(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await apiFetch(`/api/pedidos/${pedidoId}/credito/adjuntos`, {
-        method: "POST",
-        body: fd,
-      });
-      const j = (await res.json()) as {
-        success?: boolean;
-        error?: string;
-        data?: { adjunto?: CreditoAdjunto };
-      };
-      if (!res.ok || !j.success) throw new Error(j.error ?? `HTTP ${res.status}`);
-      if (j.data?.adjunto) {
-        setAdjuntos((arr) => [...arr, j.data!.adjunto!]);
+      const restante = CREDITO_PDFS_ESPERADOS - adjuntos.length;
+      if (restante <= 0) throw new Error(`Ya cargaste los ${CREDITO_PDFS_ESPERADOS} PDFs.`);
+      const aSubir = lista.slice(0, restante);
+      const nuevos: CreditoAdjunto[] = [];
+      let errorParcial: string | null = null;
+      for (const f of aSubir) {
+        try {
+          const a = await subirUno(f);
+          if (a) nuevos.push(a);
+        } catch (e) {
+          errorParcial = (e as Error).message;
+        }
+      }
+      if (nuevos.length) {
+        setAdjuntos((arr) => [...arr, ...nuevos]);
         await cargarUrls();
+      }
+      if (errorParcial) setErr(errorParcial);
+      if (lista.length > aSubir.length) {
+        setErr(`Se cargaron ${aSubir.length} archivos (máximo ${CREDITO_PDFS_ESPERADOS}).`);
       }
     } catch (e) {
       setErr((e as Error).message);
@@ -253,10 +312,11 @@ export default function FormularioCreditoModal({
                     ref={fileInput}
                     type="file"
                     accept="application/pdf,.pdf"
+                    multiple
                     disabled={uploading}
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void subir(f);
+                      const fs = e.target.files;
+                      if (fs && fs.length > 0) void subir(fs);
                     }}
                     className="text-xs file:mr-2 file:rounded-md file:border file:border-slate-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-50"
                   />

@@ -959,6 +959,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
       {showFormCredito && pedidoId ? (
         <FormularioCreditoModal
           pedidoId={pedidoId}
+          clienteId={clienteId || null}
           initial={creditoDatos}
           readOnly={
             pedido?.estado === "facturado" ||

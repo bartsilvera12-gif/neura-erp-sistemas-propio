@@ -57,14 +57,30 @@ export async function PATCH(request: NextRequest, { params }: RouteCtx) {
       .eq("id", id)
       .maybeSingle();
     if (!cur) return NextResponse.json(errorResponse("Pedido no encontrado."), { status: 404 });
-    if ((cur as { estado: string }).estado !== "borrador") {
+
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+
+    // Si el request SÓLO toca credito_datos, lo aceptamos también en
+    // analizando_credito / credito_rechazado (el vendedor completa el
+    // formulario después de enviar la solicitud).
+    const soloCreditoDatos =
+      Object.keys(body).length > 0 &&
+      Object.keys(body).every((k) => k === "credito_datos");
+    const estadoActual = (cur as { estado: string }).estado;
+    const estadosParaCreditoDatos = new Set(["borrador", "analizando_credito", "credito_rechazado"]);
+    const puedeEditar = soloCreditoDatos
+      ? estadosParaCreditoDatos.has(estadoActual)
+      : estadoActual === "borrador";
+    if (!puedeEditar) {
       return NextResponse.json(
-        errorResponse("Sólo se puede editar un pedido en borrador."),
+        errorResponse(
+          soloCreditoDatos
+            ? `No se puede actualizar el formulario de crédito en estado ${estadoActual}.`
+            : "Sólo se puede editar un pedido en borrador."
+        ),
         { status: 400 }
       );
     }
-
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (esUuid(body.cliente_id)) patch.cliente_id = String(body.cliente_id);

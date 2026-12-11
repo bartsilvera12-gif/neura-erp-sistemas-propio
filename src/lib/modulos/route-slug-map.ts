@@ -40,6 +40,7 @@ const SIDEBAR_SLUG_HREF_ORDER: { slug: string; href: string }[] = [
   { slug: "proyectos", href: "/dashboard/produccion" },
   { slug: "agenda", href: "/dashboard/agenda" },
   { slug: "etiquetas", href: "/dashboard/etiquetas" },
+  { slug: "pedidos", href: "/pedidos" },
 ];
 
 const OMNICANAL_DASHBOARD_SLUGS = [
@@ -161,5 +162,6 @@ export function pathRequiresModuleSlug(pathname: string): string | null {
   if (p.startsWith("/crm")) return "crm";
   if (p.startsWith("/marketing")) return "marketing";
   if (p.startsWith("/sorteos")) return "sorteos";
+  if (p.startsWith("/pedidos")) return "pedidos";
   return null;
 }

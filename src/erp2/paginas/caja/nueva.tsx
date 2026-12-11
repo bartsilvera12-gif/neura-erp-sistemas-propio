@@ -111,6 +111,39 @@ type CartLine = {
   precio_mods?: number;
 };
 
+/**
+ * Imprime el KuDE (factura electrónica en PDF) apenas se cobra: el PDF se trae con el Bearer y se
+ * imprime desde un iframe oculto (sin pestaña nueva, así no lo frena el bloqueador de popups).
+ * Si el navegador no deja imprimir desde el iframe, se abre en una pestaña.
+ */
+async function imprimirKude(facturaId: string): Promise<boolean> {
+  try {
+    const { data } = await browserClient().auth.getSession();
+    const token = data.session?.access_token;
+    const res = await fetch(`/api/facturas/${facturaId}/sifen/kude`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) return false;
+    const url = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: "application/pdf" }));
+    const marco = document.createElement("iframe");
+    marco.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    marco.src = url;
+    marco.onload = () => {
+      setTimeout(() => {
+        try {
+          marco.contentWindow?.focus();
+          marco.contentWindow?.print();
+        } catch {
+          window.open(url, "_blank", "noopener");
+        }
+      }, 300);
+    };
+    document.body.appendChild(marco);
+    setTimeout(() => { marco.remove(); URL.revokeObjectURL(url); }, 10 * 60_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Abre el ticket imprimible en una pestaña nueva, adjuntando el Bearer. Ancho: el de Configuración › Facturación. */
 async function imprimirTicket(ventaId: string, ancho: 58 | 80 = 80) {
   try {
@@ -231,7 +264,7 @@ function CajaPageContenido() {
   const [cobroOpen, setCobroOpen] = useState(false);
   const [cobrando, setCobrando] = useState(false);
   const [cobroError, setCobroError] = useState<string | null>(null);
-  const [ventaOk, setVentaOk] = useState<{ id: string; numero: string; vuelto: number; impreso: boolean; ancho: 58 | 80; factura_id?: string | null; numero_factura?: string | null } | null>(null);
+  const [ventaOk, setVentaOk] = useState<{ id: string; numero: string; vuelto: number; impreso: boolean; ancho: 58 | 80; factura_id?: string | null; numero_factura?: string | null; kude?: boolean; fe_error?: string } | null>(null);
   const isSubmittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string | null>(null);
 
@@ -1099,7 +1132,7 @@ function CajaPageContenido() {
           ...(modsParaEnviar(l.mods) ? { mods: modsParaEnviar(l.mods) } : {}),
         };
       });
-      const venta = await apiFetch<{ venta_id: string; numero_control: string; total: number; vuelto?: number; factura_id?: string | null; numero_factura?: string | null; aviso_presupuesto?: string; aviso_pedido?: string; cuenta_cerrada?: boolean; faltan?: number }>("/api/caja/venta", {
+      const venta = await apiFetch<{ venta_id: string; numero_control: string; total: number; vuelto?: number; factura_id?: string | null; numero_factura?: string | null; factura_electronica?: { estado: string | null; imprimible: boolean; error?: string }; aviso_presupuesto?: string; aviso_pedido?: string; cuenta_cerrada?: boolean; faltan?: number }>("/api/caja/venta", {
         method: "POST",
         body: JSON.stringify({
           caja_id: caja.id,
@@ -1173,9 +1206,12 @@ function CajaPageContenido() {
       // Receta 71: "Imprimir automáticamente al cobrar" (Configuración › Tickets y facturación; default sí).
       const autoTicket = cfgFact?.ticket_venta?.imprimir_al_cobrar !== false;
       const anchoCfg = cfgFact?.ticket_venta?.ancho_mm ?? anchoTicket(cfgFact?.impresion_tipo_default);
-      if (autoTicket) void imprimirTicket(venta.venta_id, anchoCfg);
+      // Factura electrónica ya firmada (a SIFEN va al final del día): se imprime el KuDE al instante.
+      const kude = !!(venta.factura_id && venta.factura_electronica?.imprimible);
+      if (kude) void imprimirKude(venta.factura_id as string);
+      else if (autoTicket) void imprimirTicket(venta.venta_id, anchoCfg);
       consumidorFinalRef.current = false;
-      setVentaOk({ id: venta.venta_id, numero: venta.numero_control, vuelto: Number(venta.vuelto) || 0, impreso: autoTicket, ancho: anchoCfg, factura_id: venta.factura_id, numero_factura: venta.numero_factura });
+      setVentaOk({ id: venta.venta_id, numero: venta.numero_control, vuelto: Number(venta.vuelto) || 0, impreso: autoTicket && !kude, ancho: anchoCfg, factura_id: venta.factura_id, numero_factura: venta.numero_factura, kude, fe_error: venta.factura_electronica?.error });
       setCobroOpen(false);
       vaciarCarrito();
       setClienteId("");
@@ -1435,8 +1471,12 @@ function CajaPageContenido() {
           style={{ animation: "fade-in 0.2s ease-out" }}>
           <CheckCircle2 className="h-5 w-5 shrink-0" />
           <span className="min-w-0 flex-1 lg:flex-none">Venta <strong>{ventaOk.numero}</strong> registrada.{ventaOk.impreso ? " Ticket enviado a imprimir." : null}</span>
-          {/* Neura: no hay ticket impreso; la factura se emite a SIFEN desde Facturas. */}
-          {ventaOk.factura_id ? (
+          {/* Factura electrónica: firmada al cobrar (KuDE impreso); a SIFEN se manda al final del día. */}
+          {ventaOk.factura_id && ventaOk.kude ? (
+            <button type="button" onClick={() => void imprimirKude(ventaOk.factura_id as string)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 lg:min-h-0"><Printer className="h-4 w-4" /> Imprimir factura {ventaOk.numero_factura}</button>
+          ) : ventaOk.factura_id && ventaOk.fe_error ? (
+            <a href={`/facturas/${ventaOk.factura_id}`} target="_blank" rel="noreferrer" title={ventaOk.fe_error} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-sm font-semibold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-50 lg:min-h-0"><Receipt className="h-4 w-4" /> Factura {ventaOk.numero_factura}: no se pudo generar, revisar</a>
+          ) : ventaOk.factura_id ? (
             <a href={`/facturas/${ventaOk.factura_id}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 lg:min-h-0"><Receipt className="h-4 w-4" /> Emitir factura {ventaOk.numero_factura}</a>
           ) : null}
           {ventaOk.vuelto > 0 ? (

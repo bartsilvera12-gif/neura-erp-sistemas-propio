@@ -1,9 +1,26 @@
+import type { Pool } from "pg";
 import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 import { crearVenta, usrCaja, type VentaInput } from "@/lib/erp2/caja";
 import { marcarPedidoVendido, validarPedidoVendible } from "@/lib/erp2/ordenes";
 import { marcarPedidoFacturado, validarPedidoCobrable } from "@/lib/pedidos/server/pedidos-pg";
+import { ESTADOS_IMPRIMIBLES, prepararFacturaElectronica } from "@/lib/sifen/preparar-factura-electronica";
 
 export const runtime = "nodejs";
+
+/** La empresa factura con SIFEN (modo "sifen" y configuración SIFEN activa). */
+async function facturaConSifen(pool: Pool, empresaId: string): Promise<boolean> {
+  try {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM neura.empresa_facturacion_modo m
+         JOIN neura.empresa_sifen_config s ON s.empresa_id = m.empresa_id AND s.activo
+        WHERE m.empresa_id = $1::uuid AND m.modo = 'sifen' AND m.activo`,
+      [empresaId]
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Venta del POS. Con factura: crea la factura de Neura (se emite a SIFEN desde Facturas) y, al
@@ -46,7 +63,14 @@ export async function POST(request: Request) {
         aviso_pedido = "La venta se hizo, pero el pedido no se pudo marcar como facturado: avisá a soporte.";
       }
     }
-    return ok({ ...venta, aviso_pedido }, 201);
+    // Factura electrónica: se genera y firma ya (para imprimirla al instante); a SIFEN se manda
+    // con el envío del final del día. Si falla, la venta no se toca: se reintenta desde Facturas.
+    let factura_electronica: { estado: string | null; imprimible: boolean; error?: string } | undefined;
+    if (venta.factura_id && !venta.reusada && (await facturaConSifen(c.pool, c.empresaId))) {
+      const r = await prepararFacturaElectronica(request, venta.factura_id);
+      factura_electronica = { ...r, imprimible: !!r.estado && ESTADOS_IMPRIMIBLES.has(r.estado) };
+    }
+    return ok({ ...venta, aviso_pedido, factura_electronica }, 201);
   } catch (err) {
     return fallo(err, "POST /caja/venta");
   }

@@ -13,5 +13,12 @@ export async function register() {
     } catch {
       /* noop */
     }
+    // Facturas electrónicas: envío a SIFEN al final del día (22:00 PY) y consulta de resultados.
+    try {
+      const { iniciarEnvioDiarioSifen } = await import("@/lib/sifen/envio-diario");
+      iniciarEnvioDiarioSifen();
+    } catch (e) {
+      console.error("[instrumentation] envío diario SIFEN", e instanceof Error ? e.message : e);
+    }
   }
 }

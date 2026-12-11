@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getFacturasSupabaseFromAuth } from "@/lib/facturacion/facturas-service-client";
 import { errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { ESTADOS_IMPRIMIBLES } from "@/lib/sifen/estados-imprimibles";
 import { downloadSifenObject } from "@/lib/sifen/sifen-storage";
 import { buildKudePdfBuffer, type KudeBranding } from "@/lib/sifen/kude-pdf";
 import {
@@ -97,7 +98,7 @@ async function loadKudeBranding(
 
 /**
  * GET /api/facturas/[id]/sifen/kude
- * PDF KuDE a partir del XML firmado. Solo si `estado_sifen` = aprobado.
+ * PDF KuDE a partir del XML firmado. Desde que está firmado (ver ESTADOS_IMPRIMIBLES).
  * Query: `download=1` → Content-Disposition attachment.
  */
 export async function GET(
@@ -149,9 +150,10 @@ export async function GET(
       });
     }
 
-    if (String(feRow.estado_sifen) !== "aprobado") {
+    // Se imprime apenas está firmado (CDC + QR): a SIFEN se manda al final del día.
+    if (!ESTADOS_IMPRIMIBLES.has(String(feRow.estado_sifen))) {
       return NextResponse.json(
-        errorResponse("El KuDE solo está disponible con SIFEN en estado «aprobado»."),
+        errorResponse("El KuDE está disponible cuando la factura electrónica ya está firmada."),
         { status: 403 }
       );
     }

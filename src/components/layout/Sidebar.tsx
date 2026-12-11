@@ -54,6 +54,7 @@ import {
   Landmark,
   LifeBuoy,
   Bot,
+  ClipboardList,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
@@ -190,6 +191,7 @@ const MENU_STRUCTURE: MenuItem[] = [
     { label: "Categorías", href: "/inventario/categorias" },
   ]},
   { key: "clientes", slug: "clientes", label: "Clientes", href: "/clientes", icon: Users },
+  { key: "pedidos", slug: "pedidos", label: "Pedidos de venta", href: "/pedidos", icon: ClipboardList },
   {
     key: "compras",
     slug: "compras",
@@ -404,7 +406,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     id: "comercial",
     title: "Comercial",
     icon: Briefcase,
-    itemKeys: ["clientes", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
+    itemKeys: ["clientes", "pedidos", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
   },
   {
     id: "finanzas",

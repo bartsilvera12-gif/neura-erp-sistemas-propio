@@ -96,6 +96,25 @@ const ESTADOS_LABEL: Record<Estado, string> = {
   anulado: "Anulado",
 };
 
+const ESTADOS_BADGE: Record<Estado, string> = {
+  borrador: "bg-slate-100 text-slate-700 ring-slate-200",
+  confirmado: "bg-blue-50 text-blue-700 ring-blue-200",
+  analizando_credito: "bg-amber-50 text-amber-800 ring-amber-200",
+  credito_rechazado: "bg-rose-50 text-rose-700 ring-rose-200",
+  facturado: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  anulado: "bg-red-50 text-red-700 ring-red-200",
+};
+
+function SeccionTitulo({ titulo, hint }: { titulo: string; hint?: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
+      <span className="h-5 w-1 rounded-full bg-[#4FAEB2]" aria-hidden />
+      <h2 className="text-sm font-semibold text-slate-800">{titulo}</h2>
+      {hint ? <span className="text-xs text-slate-400">· {hint}</span> : null}
+    </div>
+  );
+}
+
 export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) {
   const router = useRouter();
   const isNew = pedidoId == null;
@@ -475,30 +494,38 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto pb-28">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <Link href="/pedidos" className="text-sm text-slate-500 hover:underline">
-            ← Pedidos
+          <Link href="/pedidos" className="text-sm text-slate-500 hover:underline inline-flex items-center gap-1">
+            <span aria-hidden>←</span> Pedidos
           </Link>
-          <h1 className="text-2xl font-semibold text-slate-800">
-            {isNew ? "Nuevo pedido" : `Pedido ${pedido?.numero ?? ""}`}
-          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold text-slate-800">
+              {isNew ? "Nuevo pedido" : `Pedido ${pedido?.numero ?? ""}`}
+            </h1>
+            {pedido ? (
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${ESTADOS_BADGE[pedido.estado]}`}>
+                <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" aria-hidden />
+                {ESTADOS_LABEL[pedido.estado]}
+              </span>
+            ) : null}
+          </div>
           {pedido ? (
-            <div className="text-sm text-slate-500">
-              Estado:{" "}
-              <span className="font-medium text-slate-700">{ESTADOS_LABEL[pedido.estado]}</span>
+            <div className="mt-1 text-xs text-slate-500">
               {pedido.condicion_venta === "credito" && pedido.entidad_financiera_nombre ? (
-                <> · Entidad: <span className="font-medium text-slate-700">{pedido.entidad_financiera_nombre}</span></>
+                <>Crédito vía <span className="font-medium text-slate-700">{pedido.entidad_financiera_nombre}</span>{pedido.plazo_dias ? ` · ${pedido.plazo_dias} días` : ""}</>
+              ) : pedido.condicion_venta === "contado" ? (
+                <>Venta al contado</>
               ) : null}
-              {pedido.factura_id ? <> · Factura vinculada</> : null}
+              {pedido.factura_id ? <> · <span className="text-emerald-700">Factura vinculada</span></> : null}
               {pedido.estado === "credito_rechazado" && pedido.motivo_rechazo_credito ? (
-                <div className="text-xs text-rose-700 mt-1">
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-xs text-rose-700 ring-1 ring-rose-100">
                   Motivo: {pedido.motivo_rechazo_credito}
                 </div>
               ) : null}
               {pedido.estado === "anulado" && pedido.motivo_anulacion ? (
-                <div className="text-xs text-red-700 mt-1">
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-0.5 text-xs text-red-700 ring-1 ring-red-100">
                   Motivo: {pedido.motivo_anulacion}
                 </div>
               ) : null}
@@ -593,7 +620,8 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shadow-sm">
+        <SeccionTitulo titulo="Datos del pedido" hint="cliente, fechas y condición" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <label className="text-sm">
             <div className="flex items-center justify-between mb-1">
@@ -727,42 +755,45 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           ) : null}
         </div>
         {condicion === "credito" ? (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs p-3">
-            Pedido a crédito: al confirmar se envía como solicitud a la entidad elegida
-            y queda en <b>analizando crédito</b>. El formulario detallado (garantes,
-            scoring, documentos) se guardará en <code className="mx-1">credito_datos</code>.
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 text-xs px-3 py-2">
+            <span className="mt-0.5 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full bg-amber-200 text-amber-800 text-[10px] font-bold">i</span>
+            <span>Al confirmar se envía como solicitud a la entidad elegida y queda en <b>analizando crédito</b>.</span>
           </div>
         ) : null}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4">
-        <div className="flex items-center justify-between mb-2">
-          <div className="font-medium text-slate-700">Ítems</div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shadow-sm">
+        <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
+          <div className="flex items-center gap-2">
+            <span className="h-5 w-1 rounded-full bg-[#4FAEB2]" aria-hidden />
+            <h2 className="text-sm font-semibold text-slate-800">Ítems</h2>
+            <span className="text-xs text-slate-400">· {items.length} línea{items.length === 1 ? "" : "s"}</span>
+          </div>
           {!readOnly ? (
             <button
               type="button"
               onClick={addLinea}
-              className="text-sm text-[#4FAEB2] hover:underline"
+              className="inline-flex items-center gap-1 rounded-md border border-[#4FAEB2]/40 bg-[#4FAEB2]/10 px-2.5 py-1 text-xs font-medium text-[#3f9699] hover:bg-[#4FAEB2]/20"
             >
               + Agregar línea
             </button>
           ) : null}
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-lg border border-slate-100">
           <table className="w-full text-sm">
-            <thead className="text-slate-500">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="text-left py-1 px-2">Descripción</th>
-                <th className="text-right py-1 px-2 w-24">Cant.</th>
-                <th className="text-right py-1 px-2 w-32">Precio</th>
-                <th className="text-right py-1 px-2 w-28">Dto.</th>
-                <th className="text-right py-1 px-2 w-32">Subtotal</th>
+                <th className="text-left py-2 px-3 font-medium">Descripción</th>
+                <th className="text-right py-2 px-3 w-24 font-medium">Cant.</th>
+                <th className="text-right py-2 px-3 w-32 font-medium">Precio</th>
+                <th className="text-right py-2 px-3 w-28 font-medium">Dto.</th>
+                <th className="text-right py-2 px-3 w-32 font-medium">Subtotal</th>
                 <th className="w-8" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {items.map((it, i) => (
-                <tr key={i} className="border-t border-slate-100">
+                <tr key={i} className="hover:bg-slate-50/60 transition-colors">
                   <td className="py-1 px-2">
                     <input
                       className={INPUT}
@@ -860,34 +891,44 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4">
-        <label className="text-sm block">
-          <div className="text-slate-600 mb-1">Observaciones</div>
-          <textarea
-            className={INPUT}
-            rows={3}
-            value={observaciones}
-            onChange={(e) => setObservaciones(e.target.value)}
-            disabled={readOnly}
-          />
-        </label>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shadow-sm">
+        <SeccionTitulo titulo="Observaciones" hint="opcional" />
+        <textarea
+          className={INPUT}
+          rows={3}
+          value={observaciones}
+          onChange={(e) => setObservaciones(e.target.value)}
+          disabled={readOnly}
+          placeholder="Notas internas, instrucciones de entrega, condiciones especiales…"
+        />
       </div>
 
       {!readOnly ? (
-        <div className="flex justify-end gap-2">
-          <Link
-            href="/pedidos"
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-          >
-            Volver
-          </Link>
-          <button
-            onClick={() => void guardar()}
-            disabled={saving}
-            className="rounded-lg bg-[#4FAEB2] text-white px-4 py-2 text-sm font-medium hover:bg-[#3f9699] disabled:opacity-50"
-          >
-            {saving ? "Guardando…" : isNew ? "Crear pedido" : "Guardar cambios"}
-          </button>
+        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur shadow-[0_-4px_12px_-6px_rgba(0,0,0,0.08)]">
+          <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex items-baseline gap-2">
+              <span className="text-xs uppercase tracking-wide text-slate-500">Total</span>
+              <span className="text-xl font-semibold text-slate-800 tabular-nums">
+                {Math.round(totales.total).toLocaleString("es-PY")}
+              </span>
+              <span className="text-xs text-slate-400">{moneda === "PYG" ? "Gs." : "USD"}</span>
+            </div>
+            <div className="flex gap-2">
+              <Link
+                href="/pedidos"
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm hover:bg-slate-50"
+              >
+                Volver
+              </Link>
+              <button
+                onClick={() => void guardar()}
+                disabled={saving}
+                className="rounded-lg bg-[#4FAEB2] text-white px-5 py-2 text-sm font-medium hover:bg-[#3f9699] disabled:opacity-50 shadow-sm"
+              >
+                {saving ? "Guardando…" : isNew ? "Crear pedido" : "Guardar cambios"}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

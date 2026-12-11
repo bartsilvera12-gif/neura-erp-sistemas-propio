@@ -306,7 +306,7 @@ export async function POST(request: NextRequest) {
       empresa_id: auth.empresa_id,
       numero: numeroInt,
       numero_pv: numeroDisplay,
-      origen: "comercial",
+      origen: "erp",
       cliente_id,
       cliente_nombre: clienteNombre ?? "",
       vendedor_usuario_id,

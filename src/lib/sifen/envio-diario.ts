@@ -3,9 +3,11 @@
  *
  * Las facturas de la caja se generan y firman al cobrar (se imprimen al instante) y quedan en
  * "firmado". Este proceso:
- *  1. ENVÍA las "firmado" (y reintenta las "error_envio") desde la hora de envío (22:00, hora de
- *     Paraguay). Las de días anteriores que hayan quedado sin mandar (servidor caído a las 22:00)
- *     salen en cuanto corre. Solo las de los últimos días: las más viejas quedan para revisar a mano.
+ *  1. ENVÍA las "firmado" desde la hora de envío (22:00, hora de Paraguay). Las de días anteriores
+ *     que hayan quedado sin mandar (servidor caído a las 22:00) salen en cuanto corre. Las que la SET
+ *     no recibió ("error_envio": SET caída, corte de red) se reenvían solas una vez por hora, a
+ *     cualquier hora, con el MISMO XML firmado (el CDC del KuDE impreso no cambia). Solo las de los
+ *     últimos días: las más viejas quedan para revisar a mano.
  *  2. CONSULTA el resultado de las "enviado" (aprobado / rechazado) cada tanto, a cualquier hora.
  *
  * Corre solo (ver `iniciarEnvioDiarioSifen`, desde instrumentation) y también se puede disparar
@@ -27,7 +29,7 @@ export const HORA_ENVIO = Number(process.env.SIFEN_ENVIO_DIARIO_HORA ?? 22);
 /** Solo facturas de los últimos N días (SIFEN pide transmitirlas dentro de las 72 h). */
 const DIAS_ATRAS = 3;
 /** Un "error_envio" se reintenta recién pasado este tiempo desde el último intento. */
-const REINTENTO_MIN = 30;
+const REINTENTO_MIN = 60;
 /** Una "enviado" se consulta pasado este tiempo desde el envío / última consulta. */
 const CONSULTA_MIN = 10;
 const MAX_POR_CORRIDA = 500;
@@ -94,14 +96,15 @@ async function procesarEmpresa(
       WHERE fe.empresa_id = $1::uuid
         AND fe.created_at > now() - make_interval(days => $2)
         AND fe.xml_firmado_path IS NOT NULL
-        AND (fe.estado_sifen = 'firmado'
-             -- Reintento solo de fallas de conexión: si SIFEN contestó con un código (ej. 0160 XML mal
-             -- formado) reenviar no lo arregla; queda para revisar desde Facturas.
-             OR (fe.estado_sifen = 'error_envio' AND fe.updated_at < now() - make_interval(mins => $3)
-                 AND coalesce(fe.error, '') !~ 'C[oó]digo [0-9]{4}'))
-        AND ($4::boolean
-             OR (fe.created_at AT TIME ZONE '${ZONA}')::date < (now() AT TIME ZONE '${ZONA}')::date
-             OR extract(hour FROM now() AT TIME ZONE '${ZONA}') >= $5)
+        AND (
+             -- Firmadas: las de hoy desde la hora de envío; las de días anteriores, siempre.
+             (fe.estado_sifen = 'firmado'
+              AND ($4::boolean
+                   OR (fe.created_at AT TIME ZONE '${ZONA}')::date < (now() AT TIME ZONE '${ZONA}')::date
+                   OR extract(hour FROM now() AT TIME ZONE '${ZONA}') >= $5))
+             -- Envío fallado (la SET caída responde incluso "0160 XML mal formado"): se reenvía
+             -- solo una vez por hora, a cualquier hora, con el mismo XML firmado.
+             OR (fe.estado_sifen = 'error_envio' AND fe.updated_at < now() - make_interval(mins => $3)))
       ORDER BY fe.created_at
       LIMIT ${MAX_POR_CORRIDA}`,
     [empresaId, DIAS_ATRAS, REINTENTO_MIN, forzarEnvio, HORA_ENVIO]

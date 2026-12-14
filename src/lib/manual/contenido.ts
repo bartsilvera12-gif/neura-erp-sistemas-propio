@@ -45,6 +45,15 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   "qa-center": ["Comercial", "QA Center"],
   "qa-resultados": ["Comercial", "QA Center"],
   "gestion-clientes": ["Comercial", "Gestión Clientes"],
+  finalizadas: ["Omnicanal", "Finalizadas"],
+  monitoreo: ["Omnicanal", "Monitoreo"],
+  campanas: ["Omnicanal", "Campañas"],
+  "chat-interno": ["Omnicanal", "Chat interno"],
+  "soporte-dashboard": ["Soporte", "Dashboard"],
+  "ticket-filtrar": ["Soporte", "Tickets"],
+  "ticket-detalle": ["Soporte", "Tickets"],
+  neurita: ["Soporte", "Neurita"],
+  "soporte-config": ["Soporte", "Configuración"],
   "chat-responder": ["Omnicanal", "Conversaciones"],
   "chat-transferir": ["Omnicanal", "Conversaciones"],
   "chat-finalizar": ["Omnicanal", "Conversaciones"],
@@ -256,6 +265,63 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  {
+    id: "finalizadas", grupo: "Atención al cliente", ruta: "/dashboard/conversaciones-finalizadas", titulo: "Revisar las conversaciones finalizadas",
+    resumen: "Cómo terminó cada chat, quién lo cerró y qué quedó pendiente.",
+    bloques: [
+      { img: "finalizadas", alt: "Conversaciones finalizadas con sus filtros", pasos: [
+        { t: "Cada renglón es una conversación cerrada.", d: "Con la fecha, el contacto, el canal, la cola, quién la atendió y quién la cerró." },
+        { t: "Más a la derecha están el estado y el subestado con que se cerró, la próxima acción y el comentario.", d: "Es lo que el asesor cargó al finalizar." },
+        { t: "Elegí el período con Desde y Hasta.", marca: "Desde" },
+        { t: "Filtrá por cola o por agente.", marca: "Cola" },
+        { t: "Filtrá por estado y subestado para ver, por ejemplo, solo las ventas o solo los reclamos.", marca: "Estado" },
+        { t: "El semáforo marca hace cuánto fue el último mensaje del asesor.", d: "Sirve para encontrar a quién hay que volver a escribirle." },
+        { t: "Tocá Aplicar filtros.", marca: "Aplicar filtros" },
+      ] },
+      { img: "finalizadas", alt: "Botón para descargar las finalizadas", pasos: [
+        { t: "Para trabajar la lista en Excel, tocá Descargar Excel (CSV).", d: "Baja lo que está filtrado en ese momento.", marca: "Descargar Excel (CSV)" },
+      ], consejo: "Si el cliente vuelve a escribir, la conversación se abre sola de nuevo en Conversaciones: no hace falta buscarla acá." },
+    ],
+  },
+  {
+    id: "monitoreo", grupo: "Atención al cliente", ruta: "/dashboard/monitoreo", titulo: "Controlar la atención en vivo",
+    resumen: "Chats sin asignar, sin primera respuesta y carga de cada agente.",
+    bloques: [
+      { img: "monitoreo", alt: "Pantalla de Monitoreo", pasos: [
+        { t: "Arriba está el resumen del momento.", d: "Leads de hoy, colas activas, agentes asignados, chats sin asignar, pendientes de primera respuesta, chats pendientes y canales activos.", marca: "Resumen general" },
+        { t: "Chats sin asignar muestra las conversaciones que nadie tomó.", d: "Con cuánto llevan esperando, el canal, la cola y por qué no se asignaron.", marca: "Chats sin asignar (recientes)" },
+        { t: "En cada renglón, el ojo abre el chat en el inbox." },
+        { t: "Las flechas lo transfieren a una cola o a un agente." },
+        { t: "Actualizar vuelve a traer la lista.", marca: "Actualizar" },
+      ], ojo: "Un chat queda sin asignar cuando la cola es manual, no hay agentes en estado Disponible o está esperando en la cola. Si la lista crece, revisá quién está disponible." },
+      { img: "monitoreo-2", alt: "Lista de chats en espera en Monitoreo", pasos: [
+        { t: "Más abajo siguen los chats que esperan en cola y los que todavía no tuvieron una respuesta de una persona." },
+      ] },
+      { img: "monitoreo", alt: "Botones de Monitoreo", pasos: [
+        { t: "Ir al inbox abre Conversaciones.", marca: "Ir al inbox" },
+        { t: "Colas y enrutamiento abre la configuración de quién atiende cada cola.", marca: "Colas y enrutamiento" },
+      ] },
+    ],
+  },
+  {
+    id: "campanas", grupo: "Atención al cliente", ruta: "/dashboard/campanas", titulo: "Mandar una campaña de WhatsApp",
+    resumen: "Envíos masivos con plantillas aprobadas, y cómo ver el resultado.",
+    bloques: [
+      { img: "campanas", alt: "Lista de campañas de WhatsApp", pasos: [
+        { t: "Arriba ves el total de campañas, los mensajes enviados y cuántos respondieron." },
+        { t: "Cada renglón es una campaña con su plantilla y su estado.", d: "Borrador todavía no salió; Completada ya se envió.", marca: "Estado" },
+        { t: "Las columnas muestran a cuántos iba, cuántos se enviaron, cuántos fallaron y cuántos respondieron.", marca: "Fallidos" },
+        { t: "Para armar una, tocá Nueva campaña.", marca: "Nueva campaña" },
+      ] },
+      { img: "campana-nueva", alt: "Ventana para crear una campaña", pasos: [
+        { t: "Poné un nombre que la identifique.", d: "Por ejemplo: Promo marzo.", marca: "Nombre de la campaña" },
+        { t: "Elegí el canal de WhatsApp desde el que sale.", marca: "Canal WhatsApp" },
+        { t: "Elegí la cola que va a recibir las respuestas.", d: "Es opcional: si no elegís, se usan las reglas del canal.", marca: "Cola de respuesta" },
+        { t: "Elegí la plantilla.", d: "Solo se pueden usar plantillas aprobadas por WhatsApp. Si no aparece la tuya, tocá «Sincronizar plantillas aprobadas».", marca: "Plantilla" },
+        { t: "Tocá Crear borrador y continuar.", d: "En el paso siguiente se cargan los destinatarios y se confirma el envío.", marca: "Crear borrador y continuar" },
+      ], ojo: "Una campaña les escribe a clientes reales y no se puede deshacer. Revisá la plantilla y la lista de destinatarios antes de confirmar el envío." },
+    ],
+  },
   // ── Soporte ───────────────────────────────────────────────────────────────────────────
   {
     id: "tickets", grupo: "Soporte", ruta: "/dashboard/soporte/tickets", titulo: "Seguir los tickets",
@@ -270,6 +336,89 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  {
+    id: "soporte-dashboard", grupo: "Soporte", ruta: "/dashboard/soporte", titulo: "Ver cómo viene Soporte",
+    resumen: "Cuántos tickets hay en cada estado y de qué tipo son.",
+    bloques: [
+      { img: "soporte-dashboard", alt: "Dashboard de Soporte", pasos: [
+        { t: "Arriba elegís el período con Desde y Hasta.", marca: "Desde" },
+        { t: "Las tarjetas cuentan los tickets de ese período por estado.", d: "Total, pendientes, en proceso, falta información, en revisión, resueltos, cerrados y con SLA vencido.", marca: "Total de tickets" },
+        { t: "Tocá una tarjeta para abrir esos tickets." },
+        { t: "Los cuatro accesos llevan a cargar un ticket, a los tuyos, a todos y a los reportes.", marca: "Mis tickets" },
+        { t: "Abajo, los gráficos muestran los tickets por estado y por tipo de solicitud.", marca: "Tickets por estado" },
+      ], consejo: "«SLA vencidos» son los tickets que pasaron el tiempo comprometido para su clasificación. Son los primeros para mirar." },
+    ],
+  },
+  {
+    id: "ticket-filtrar", grupo: "Soporte", ruta: "/dashboard/soporte/tickets", titulo: "Encontrar un ticket",
+    resumen: "Buscar y filtrar por cliente, estado, tipo, responsable o fecha.",
+    bloques: [
+      { img: "tickets-filtros", alt: "Listado de tickets con los filtros abiertos", pasos: [
+        { t: "Las pestañas de arriba separan los tickets por estado, con la cantidad de cada uno." },
+        { t: "Tocá la lupa para buscar por número, motivo o cliente.", marca: "Buscar tickets" },
+        { t: "Con Hoy y Ayer ves los de ese día.", marca: "Hoy" },
+        { t: "Tocá Filtros para abrir los demás.", marca: "Filtros" },
+        { t: "Elegí el cliente, el estado, el tipo o el responsable.", marca: "Todos los clientes" },
+        { t: "Con Columnas elegís qué datos se muestran en la tabla.", marca: "Columnas" },
+      ], consejo: "«Mis tickets» muestra los que tenés asignados y «Cargados por mí» los que cargaste vos: son la forma más rápida de ver lo tuyo." },
+    ],
+  },
+  {
+    id: "ticket-detalle", grupo: "Soporte", ruta: "/dashboard/soporte/tickets", titulo: "Trabajar un ticket",
+    resumen: "Leerlo, tomarlo, cambiarle el estado y ver los accesos del proyecto.",
+    bloques: [
+      { img: "ticket-detalle", alt: "Un ticket abierto", texto: "En el listado de Tickets, tocá un ticket para abrirlo.", pasos: [
+        { t: "Arriba están el número y el motivo del ticket." },
+        { t: "La franja de datos muestra el proyecto, el cliente, el tipo, la clasificación, el responsable y el SLA.", d: "El SLA es el tiempo comprometido para resolverlo, en horas laborales.", marca: "SLA" },
+        { t: "Tocá Tomar para asignártelo.", marca: "Tomar" },
+        { t: "Cambiá el estado a medida que avanza.", d: "En proceso, Falta información, Listo para revisión, Resuelto…", marca: "Estado del ticket" },
+        { t: "En A cargo elegís el área o la persona que tiene la próxima acción.", marca: "A cargo" },
+      ] },
+      { img: "ticket-detalle", alt: "Pestañas del ticket", pasos: [
+        { t: "Descripción tiene lo que reportó el cliente.", marca: "Descripción" },
+        { t: "Archivos tiene las capturas y documentos adjuntos." },
+        { t: "Historial muestra cada cambio de estado y quién lo hizo.", marca: "Historial" },
+        { t: "Relaciones muestra otros tickets vinculados a este.", marca: "Relaciones" },
+        { t: "Con Editar corregís el motivo, el tipo o la clasificación.", marca: "Editar" },
+      ] },
+      { img: "ticket-detalle-2", alt: "Datos y accesos del proyecto dentro del ticket", pasos: [
+        { t: "A la derecha están las fechas: creado, actualizado y entrega estimada." },
+        { t: "Debajo están los accesos del proyecto: link, usuario, repositorio y contraseña.", d: "Son los mismos que se cargan en la pestaña Credenciales del proyecto. Se copian con el ícono de la derecha." },
+      ], ojo: "Un ticket en Revisión cliente se cierra solo a las 24 horas. Si el cliente avisa que sigue mal, reabrilo en vez de cargar otro." },
+    ],
+  },
+  {
+    id: "neurita", grupo: "Soporte", ruta: "/dashboard/soporte/neurita", titulo: "Ver qué hizo Neurita",
+    resumen: "Cuántos tickets resolvió el agente de IA, cuánto tardó y cuánto costó.",
+    bloques: [
+      { img: "neurita", alt: "Panel de Neurita", pasos: [
+        { t: "Elegí el período: Hoy, 7 días, 30 días o Este mes.", marca: "7 días" },
+        { t: "Las primeras tarjetas son el gasto: hoy, este mes y el total histórico." },
+        { t: "Resueltos cuenta los tickets que resolvió, y debajo cuántos tiene abiertos ahora.", marca: "Resueltos" },
+        { t: "Costo por ticket es el gasto dividido por los resueltos.", marca: "Costo por ticket" },
+        { t: "«Le volvieron» es el porcentaje de tickets que hubo que reabrir.", d: "Cuanto más bajo, mejor resuelve a la primera.", marca: "Le volvieron" },
+        { t: "Abajo, el gráfico muestra el gasto día por día." },
+        { t: "Descargar PDF baja el informe.", marca: "Descargar PDF" },
+      ] },
+    ],
+  },
+  {
+    id: "soporte-config", grupo: "Soporte", ruta: "/dashboard/soporte/configuracion", titulo: "Configurar Soporte",
+    resumen: "Estados, tipos de solicitud, prioridades, tiempos de respuesta y equipos.",
+    bloques: [
+      { img: "soporte-config", alt: "Configuración de Soporte, pestaña Estados", pasos: [
+        { t: "Cada pestaña es un catálogo del módulo.", d: "Estados, Tipos de solicitud, Prioridades, SLA, Equipos y Notificaciones.", marca: "Tipos de solicitud" },
+        { t: "En Estados, cada renglón es un estado del ticket, con su color y su orden." },
+        { t: "«Área de la próxima acción» dice a quién le toca cuando el ticket está en ese estado.", marca: "Área de la próxima acción" },
+        { t: "«Detiene SLA» pausa el reloj mientras el ticket está en ese estado.", d: "Por ejemplo, mientras se espera una respuesta del cliente.", marca: "Detiene SLA" },
+      ], ojo: "Los cambios se guardan solos al salir de cada campo, y afectan a todos los tickets. Es una pantalla para administradores." },
+      { img: "soporte-config-sla", alt: "Configuración de Soporte, pestaña SLA", pasos: [
+        { t: "En SLA se define cuántas horas laborales hay para resolver cada clasificación.", d: "Por ejemplo: un error urgente, 2 horas; un cambio funcional, 48.", marca: "SLA (horas)" },
+        { t: "Cada clasificación tiene además una prioridad sugerida." },
+        { t: "Para sumar una, elegí el tipo, escribí el nombre y las horas, y tocá Nueva clasificación.", marca: "Nueva clasificación" },
+      ] },
+    ],
+  },
   // ── Proyectos ─────────────────────────────────────────────────────────────────────────
   {
     id: "proyecto-nuevo", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Crear un proyecto",
@@ -628,6 +777,24 @@ export const GUIAS: Guia[] = [
         { t: "Si hace falta, dejá una nota para el equipo.", d: "Por ejemplo: feriado el viernes." },
         { t: "Tocá Guardar en esa semana.", marca: "Guardar" },
       ], consejo: "Todo el equipo ve quién está de guardia con el botón Guardias, arriba a la derecha." },
+    ],
+  },
+  {
+    id: "chat-interno", grupo: "Equipo", ruta: "/dashboard/chat-interno", titulo: "Hablar con el equipo por el chat interno",
+    resumen: "Mensajes directos y grupos entre compañeros, sin salir del sistema.",
+    bloques: [
+      { img: "chat-interno", alt: "Chat interno", pasos: [
+        { t: "A la izquierda están tus conversaciones. Tocá una para abrirla." },
+        { t: "Buscá a una persona o una conversación por nombre.", marca: "Buscar persona o conversación" },
+        { t: "Con el + armás un grupo.", marca: "Nuevo grupo" },
+        { t: "Escribí abajo. Con @ mencionás a alguien.", marca: "Escribí @ para mencionar a alguien" },
+        { t: "Al lado tenés el clip para adjuntar, los emojis y el micrófono para un audio.", marca: "Adjuntar" },
+      ] },
+      { img: "chat-interno", alt: "Herramientas del chat interno", pasos: [
+        { t: "La lupa busca dentro de la conversación.", marca: "Buscar mensajes" },
+        { t: "La estrella muestra los mensajes que destacaste.", marca: "Mensajes destacados" },
+        { t: "El último botón abre los archivos y links que se mandaron en ese chat.", marca: "Archivos y enlaces del chat" },
+      ], consejo: "Lo que tiene que ver con un cliente o un proyecto conviene dejarlo en los comentarios del proyecto o del ticket: ahí lo ve el que lo tome después." },
     ],
   },
 ];

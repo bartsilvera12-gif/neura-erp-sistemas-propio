@@ -125,24 +125,28 @@
   },
   "panel-omnicanal": {
    "Conversaciones": {
-    "x": 20.8,
-    "y": 36.6
+    "x": 23.4,
+    "y": 41.1
    },
    "Finalizadas": {
-    "x": 46.9,
-    "y": 36.6
+    "x": 48.5,
+    "y": 41.1
    },
    "Monitoreo": {
-    "x": 72.9,
-    "y": 36.6
+    "x": 73.6,
+    "y": 41.1
    },
    "Historial omnicanal": {
-    "x": 20.8,
-    "y": 55
+    "x": 23.4,
+    "y": 61.9
    },
    "Campañas": {
-    "x": 46.9,
-    "y": 55
+    "x": 48.5,
+    "y": 61.9
+   },
+   "Chat interno": {
+    "x": 73.6,
+    "y": 61.9
    }
   },
   "panel-soporte": {
@@ -990,6 +994,236 @@
    "Cambiar": {
     "x": 32.5,
     "y": 23.9
+   }
+  },
+  "finalizadas": {
+   "Desde": {
+    "x": 22,
+    "y": 37.8
+   },
+   "Cola": {
+    "x": 78.2,
+    "y": 79.1
+   },
+   "Estado": {
+    "x": 22,
+    "y": 48.8
+   },
+   "Aplicar filtros": {
+    "x": 22,
+    "y": 67.4
+   },
+   "Descargar Excel (CSV)": {
+    "x": 82,
+    "y": 16.5
+   }
+  },
+  "monitoreo": {
+   "Resumen general": {
+    "x": 23.2,
+    "y": 27.8
+   },
+   "Chats sin asignar (recientes)": {
+    "x": 23.2,
+    "y": 60.1
+   },
+   "Actualizar": {
+    "x": 80.5,
+    "y": 60.6
+   },
+   "Ir al inbox": {
+    "x": 89.2,
+    "y": 13.3
+   },
+   "Colas y enrutamiento": {
+    "x": 76.6,
+    "y": 13.3
+   }
+  },
+  "campanas": {
+   "Estado": {
+    "x": 69.3,
+    "y": 49
+   },
+   "Fallidos": {
+    "x": 90.2,
+    "y": 49
+   },
+   "Nueva campaña": {
+    "x": 87.4,
+    "y": 17.6
+   }
+  },
+  "campana-nueva": {
+   "Nombre de la campaña": {
+    "x": 18.3,
+    "y": 17.2
+   },
+   "Canal WhatsApp": {
+    "x": 18.3,
+    "y": 26.5
+   },
+   "Cola de respuesta": {
+    "x": 18.3,
+    "y": 36.3
+   },
+   "Plantilla": {
+    "x": 18.3,
+    "y": 55.1
+   },
+   "Crear borrador y continuar": {
+    "x": 64.7,
+    "y": 67.4
+   }
+  },
+  "chat-interno": {
+   "Buscar persona o conversación": {
+    "x": 23.7,
+    "y": 24.8
+   },
+   "Nuevo grupo": {
+    "x": 40.5,
+    "y": 13.8
+   },
+   "Escribí @ para mencionar a alguien": {
+    "x": 50.3,
+    "y": 92.3
+   },
+   "Adjuntar": {
+    "x": 47,
+    "y": 92.3
+   },
+   "Buscar mensajes": {
+    "x": 85.9,
+    "y": 14.1
+   },
+   "Mensajes destacados": {
+    "x": 88.7,
+    "y": 14.1
+   },
+   "Archivos y enlaces del chat": {
+    "x": 94.3,
+    "y": 14.1
+   }
+  },
+  "soporte-dashboard": {
+   "Desde": {
+    "x": 66.3,
+    "y": 12.9
+   },
+   "Total de tickets": {
+    "x": 21.6,
+    "y": 33.9
+   },
+   "Mis tickets": {
+    "x": 45.5,
+    "y": 43.6
+   },
+   "Tickets por estado": {
+    "x": 22,
+    "y": 55.8
+   }
+  },
+  "tickets-filtros": {
+   "Buscar tickets": {
+    "x": 21.6,
+    "y": 32.4
+   },
+   "Hoy": {
+    "x": 42.2,
+    "y": 32.4
+   },
+   "Filtros": {
+    "x": 25.1,
+    "y": 32.4
+   },
+   "Todos los clientes": {
+    "x": 22.5,
+    "y": 39.6
+   },
+   "Columnas": {
+    "x": 32.4,
+    "y": 32.4
+   }
+  },
+  "ticket-detalle": {
+   "SLA": {
+    "x": 88.4,
+    "y": 45
+   },
+   "Tomar": {
+    "x": 58.3,
+    "y": 64.8
+   },
+   "Estado del ticket": {
+    "x": 22,
+    "y": 60.3
+   },
+   "A cargo": {
+    "x": 44.2,
+    "y": 60.3
+   },
+   "Descripción": {
+    "x": 22,
+    "y": 72.9
+   },
+   "Historial": {
+    "x": 40.4,
+    "y": 72.9
+   },
+   "Relaciones": {
+    "x": 47.5,
+    "y": 72.9
+   },
+   "Editar": {
+    "x": 20.3,
+    "y": 36.1
+   }
+  },
+  "neurita": {
+   "7 días": {
+    "x": 27.4,
+    "y": 23.6
+   },
+   "Resueltos": {
+    "x": 62.9,
+    "y": 31.9
+   },
+   "Costo por ticket": {
+    "x": 75.9,
+    "y": 32.9
+   },
+   "Le volvieron": {
+    "x": 89.1,
+    "y": 31.9
+   },
+   "Descargar PDF": {
+    "x": 85.9,
+    "y": 14.3
+   }
+  },
+  "soporte-config": {
+   "Tipos de solicitud": {
+    "x": 28.7,
+    "y": 22.6
+   },
+   "Área de la próxima acción": {
+    "x": 46.6,
+    "y": 41.4
+   },
+   "Detiene SLA": {
+    "x": 83.8,
+    "y": 47.9
+   }
+  },
+  "soporte-config-sla": {
+   "SLA (horas)": {
+    "x": 52.1,
+    "y": 40.3
+   },
+   "Nueva clasificación": {
+    "x": 22,
+    "y": 95
    }
   }
  }

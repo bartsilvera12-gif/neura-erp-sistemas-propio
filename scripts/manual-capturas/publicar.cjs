@@ -1,9 +1,6 @@
 const fs = require("fs"), path = require("path"), sharp = require("sharp");
 const S = process.argv[2];
 (async () => {
-  let pg = fs.readFileSync("src/app/manual/page.tsx", "utf8");
-  pg = pg.replace("Expand, FolderKanban,", "Expand, FolderKanban, Gauge, ShieldCheck,").replace('detalle: "Cómo viene el trabajo: estados, tiempos y carga del equipo", Icono: BarChart3', 'detalle: "Cómo viene el trabajo: estados, tiempos y carga del equipo", Icono: Gauge');
-  fs.writeFileSync("src/app/manual/page.tsx", pg);
   const med = JSON.parse(fs.readFileSync(path.join(S, "marcas-t1.json"), "utf8"));
   const mj = JSON.parse(fs.readFileSync("src/lib/manual/marcas.json", "utf8"));
   const nuevas = Object.keys(med);

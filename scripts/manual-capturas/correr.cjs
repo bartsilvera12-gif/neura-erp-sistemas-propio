@@ -1,6 +1,6 @@
 // Corre una lista de pasos (archivo JSON). Pasos: {ir}, {clic:"texto"}, {sel:"css"}, {escribir:[sel,texto]}, {tecla}, {espera}, {foto}, {mapa:true}, {scroll:[sel,x,y]}, {difuminar:[...]}, {medir:[...]}
 const fs = require("fs");
-const { abrir, ir, foto, mapa, difuminar, difuminarAuto, medir, limpiar } = require("./cap.cjs");
+const { abrir, ir, foto, mapa, difuminar, difuminarAuto, medir, limpiar, PERMITIDOS } = require("./cap.cjs");
 (async () => {
   const pasos = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   const { ctx, page, bloqueados } = await abrir();
@@ -9,6 +9,7 @@ const { abrir, ir, foto, mapa, difuminar, difuminarAuto, medir, limpiar } = requ
     for (const p of pasos) {
       try {
         if (p.clic || p.rol || p.sel) await limpiar(page);
+        if (p.permitir !== undefined) { PERMITIDOS.length = 0; if (p.permitir) PERMITIDOS.push(p.permitir); continue; }
         if (p.ir) await ir(page, p.ir, p.espera0 || 3500);
         else if (p.clic) { const l = page.getByText(p.clic, { exact: p.exacto !== false }).filter({ visible: true }); await l.nth(p.n || 0).click({ timeout: 6000 }); await page.waitForTimeout(p.espera || 1800); }
         else if (p.rol) { await page.getByRole(p.rol[0], { name: p.rol[1], exact: true }).filter({ visible: true }).nth(p.n || 0).click({ timeout: 6000 }); await page.waitForTimeout(p.espera || 1800); }

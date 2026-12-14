@@ -1,0 +1,19 @@
+[
+ {"ir":"/panel/omnicanal"},{"auto":true,"op":{"imagenes":false}},{"medir":["panel-omnicanal","Conversaciones","Finalizadas","Monitoreo","Historial omnicanal","Campañas","Chat interno"]},{"foto":"panel-omnicanal"},
+ {"permitir":"/dashboard/conversaciones-finalizadas"},{"ir":"/dashboard/conversaciones-finalizadas","espera0":6000},{"permitir":""},{"auto":true},
+ {"medir":["finalizadas","Descargar Excel (CSV)","Desde","Cola","Agente asignado","Estado","Subestado","Rubro","Semáforo (últ. msg asesor)","Nombre o número","Aplicar filtros","Limpiar","Finalización","Próxima acción"]},{"foto":"finalizadas"},
+ {"permitir":"/dashboard/monitoreo"},{"ir":"/dashboard/monitoreo","espera0":7000},{"permitir":""},{"auto":true},
+ {"medir":["monitoreo","Colas y enrutamiento","Ir al inbox","Actualizar","Ocultar","Resumen general","Chats sin asignar (recientes)","Chats sin primera respuesta humana"]},{"foto":"monitoreo"},{"mapa":true},
+ {"rueda":600},{"auto":true},{"foto":"monitoreo-2"},
+ {"ir":"/dashboard/campanas"},{"auto":true},{"medir":["campanas","Nueva campaña","Buscar por nombre, plantilla, proveedor…","Todos los estados","Todos los proveedores","Mensajes enviados","Respondieron","Estado","Fallidos"]},{"foto":"campanas"},
+ {"clic":"Nueva campaña"},{"auto":true},{"medir":["campana-nueva","Nombre de la campaña","Canal WhatsApp","Cola de respuesta","Plantilla","Sincronizar plantillas aprobadas","Crear borrador y continuar","Cancelar"]},{"foto":"campana-nueva"},
+ {"ir":"/dashboard/chat-interno"},{"auto":true},{"medir":["chat-interno","Buscar persona o conversación","Nuevo grupo","Escribí @ para mencionar a alguien","Adjuntar","Emojis","Grabar audio","Enviar","Buscar mensajes","Mensajes destacados","Archivos y enlaces del chat","Ver mi perfil"]},{"foto":"chat-interno"},
+ {"ir":"/dashboard/soporte"},{"auto":true},{"medir":["soporte-dashboard","Cargar ticket","Mis tickets","Todos los tickets","Reportes","Tickets por estado","Por tipo de solicitud","Desde","Total de tickets","SLA vencidos"]},{"foto":"soporte-dashboard"},
+ {"ir":"/dashboard/soporte/tickets"},{"clic":"Filtros"},{"auto":true},{"medir":["tickets-filtros","Buscar tickets","Filtros","Columnas","Hoy","Ayer","Mis tickets","Cargados por mí","Todos los clientes","Todos los estados","Todos los tipos","Cualquier responsable","Cargar ticket","Todos","Falta información","Revisión cliente"]},{"foto":"tickets-filtros"},
+ {"ir":"/dashboard/soporte/tickets"},{"sel":"tbody tr td:nth-child(3)"},{"espera":1},{"auto":true},{"medir":["ticket-detalle","Editar","Más acciones","En proceso","Tomar","Descripción","Archivos","Historial","Relaciones","Información clave","Estado del ticket","A cargo","SLA","Clasificación"]},{"foto":"ticket-detalle"},
+ {"rol":["button","Historial"]},{"auto":true},{"foto":"ticket-historial"},{"mapa":true},
+ {"rueda":500},{"auto":true},{"foto":"ticket-detalle-2"},{"mapa":true},
+ {"ir":"/dashboard/soporte/neurita"},{"auto":true},{"medir":["neurita","Descargar PDF","Hoy","7 días","30 días","Este mes","Gasto hoy","Resueltos","Costo por ticket","Le volvieron","Tarda (mediana)"]},{"foto":"neurita"},
+ {"ir":"/dashboard/soporte/configuracion"},{"auto":true},{"medir":["soporte-config","Estados","Tipos de solicitud","Prioridades","SLA","Equipos","Notificaciones","Detiene SLA","Área de la próxima acción"]},{"foto":"soporte-config"},
+ {"clic":"SLA"},{"auto":true},{"medir":["soporte-config-sla","Nueva clasificación","SLA (horas)","Clasificación"]},{"foto":"soporte-config-sla"}
+]

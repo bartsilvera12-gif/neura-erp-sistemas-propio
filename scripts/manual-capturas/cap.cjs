@@ -15,7 +15,7 @@ async function abrir() {
     if (m === "GET" || m === "HEAD" || m === "OPTIONS") return route.continue();
     const u = new URL(r.url());
     if (u.pathname.startsWith("/auth/v1/token")) return route.continue();
-    if (PERMITIDOS.some((p) => u.pathname.startsWith(p))) return route.continue();
+    if (PERMITIDOS.includes(u.pathname)) return route.continue();
     bloqueados.push(m + " " + u.pathname);
     return route.abort();
   });
@@ -157,4 +157,4 @@ async function difuminarAuto(page, mantener = [], op = {}) {
     return n;
   }, [VOCAB, mantener, op]);
 }
-module.exports = { difuminarAuto, abrir, ir, limpiar, difuminar, medir, foto, mapa, BASE, DIR };
+module.exports = { PERMITIDOS, difuminarAuto, abrir, ir, limpiar, difuminar, medir, foto, mapa, BASE, DIR };

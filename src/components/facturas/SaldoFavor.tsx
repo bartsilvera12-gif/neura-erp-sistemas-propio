@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Wallet } from "lucide-react";
+import { ChevronDown, Wallet } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
 
@@ -59,7 +59,13 @@ export function useSaldosFavor(clienteId: string | null | undefined, opts: { tod
   return { ...data, cargando, recargar };
 }
 
-/** Tarjeta con el saldo a favor, su origen y a qué facturas se aplicó. No se muestra si nunca hubo. */
+const CLAVE_ABIERTO = "saldo-favor-detalle-abierto";
+
+/**
+ * Saldo a favor, su origen y a qué facturas se aplicó. No se muestra si nunca hubo.
+ * Es un renglón que se despliega: cerrado muestra solo cuánto hay disponible; abierto,
+ * el detalle. En la ficha de un cliente arranca cerrado y recuerda cómo lo dejó el usuario.
+ */
 export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrarCliente = false, titulo = "Saldo a favor", clienteId, onDescontado }: {
   saldos: SaldoFavorItem[]; disponible: number; disponibleUsd?: number; mostrarCliente?: boolean; titulo?: string;
   /** Con cliente: ofrece descontar ahora el saldo de sus facturas de suscripción pendientes. */
@@ -68,7 +74,19 @@ export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrar
 }) {
   const [descontando, setDescontando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  // La lista de toda la empresa (Cobranzas) es para leerla: arranca abierta. La de un cliente, cerrada.
+  const [abierto, setAbierto] = useState<boolean>(() => {
+    if (mostrarCliente) return true;
+    try { return window.localStorage.getItem(CLAVE_ABIERTO) === "1"; } catch { return false; }
+  });
+  function alternar() {
+    setAbierto((v) => {
+      if (!mostrarCliente) { try { window.localStorage.setItem(CLAVE_ABIERTO, v ? "0" : "1"); } catch { /* sin storage */ } }
+      return !v;
+    });
+  }
   if (saldos.length === 0) return null;
+  const usados = saldos.reduce((n, s) => n + s.aplicaciones.length, 0);
   const hay = disponible > 0 || disponibleUsd > 0;
   async function descontar() {
     if (!clienteId) return;
@@ -90,25 +108,40 @@ export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrar
     }
   }
   return (
-    <div className={`rounded-xl border p-4 ${hay ? "border-emerald-200 bg-emerald-50/60" : "border-slate-200 bg-slate-50"}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-800">{titulo}</h3>
-        <p className={`text-lg font-bold tabular-nums ${hay ? "text-emerald-700" : "text-slate-500"}`}>
-          {fmtMonto(disponible, "GS")}{disponibleUsd > 0 ? ` + ${fmtMonto(disponibleUsd, "USD")}` : ""}
-          <span className="ml-1 text-xs font-medium text-slate-500">disponible</span>
-        </p>
-      </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Se descuenta solo de las facturas de suscripción pendientes y de las próximas que se generen. Si no alcanza para una factura, cobra lo que queda y el resto sigue a pagar.
+    <div className={`rounded-xl border ${hay ? "border-emerald-200 bg-emerald-50/60" : "border-slate-200 bg-white"}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <button type="button" onClick={alternar} aria-expanded={abierto}
+          className="group flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md ${hay ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-400"}`}>
+            <Wallet className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+          </span>
+          <span className="text-xs font-semibold text-slate-700">{titulo}</span>
+          <span className={`text-sm font-bold tabular-nums ${hay ? "text-emerald-700" : "text-slate-400"}`}>
+            {fmtMonto(disponible, "GS")}{disponibleUsd > 0 ? ` + ${fmtMonto(disponibleUsd, "USD")}` : ""}
+          </span>
+          <span className="truncate text-[11px] text-slate-400">
+            {hay ? "disponible" : usados > 0 ? "ya se usó todo" : "disponible"}
+          </span>
+        </button>
         {clienteId && hay && (
           <button type="button" disabled={descontando} onClick={() => void descontar()}
-            className="ml-2 font-semibold text-[#3F8E91] hover:underline disabled:opacity-50">
+            className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50">
             {descontando ? "Descontando…" : "Descontar ahora"}
           </button>
         )}
+        <button type="button" onClick={alternar} aria-expanded={abierto}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10">
+          {abierto ? "Ocultar detalle" : "Ver detalle"}
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${abierto ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+      </div>
+      {aviso && <p className="px-3 pb-2 text-xs font-medium text-slate-700">{aviso}</p>}
+      {abierto && (
+      <div className="border-t border-slate-200/70 px-3 pb-3 pt-2">
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        Se descuenta solo de las facturas de suscripción pendientes y de las próximas que se generen. Si no alcanza para una factura, cobra lo que queda y el resto sigue a pagar.
       </p>
-      {aviso && <p className="mt-1 text-xs font-medium text-slate-700">{aviso}</p>}
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-2 space-y-2">
         {saldos.map((s) => (
           <li key={s.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -147,6 +180,8 @@ export function SaldoFavorPanel({ saldos, disponible, disponibleUsd = 0, mostrar
           </li>
         ))}
       </ul>
+      </div>
+      )}
     </div>
   );
 }

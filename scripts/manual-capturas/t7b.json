@@ -1,0 +1,5 @@
+[
+ {"ir":"/gastos"},{"espera":2000},{"sel":"button:has-text(\"Gastos mensuales\")"},{"espera":2000},{"clic":"Ver","n":3},{"espera":1500},{"rueda":900},{"auto":true},{"medir":["gasto-mensual-detalle","Ver historial"]},{"foto":"gasto-mensual-detalle"},
+ {"clic":"Ver historial"},{"espera":2500},{"auto":true},{"medir":["gasto-historial-factura","Subir factura","Factura:"]},{"foto":"gasto-historial-factura"},
+ {"ir":"/gestion-clientes"},{"espera":2500},{"escribir":["input[placeholder^=\"Nombre, RUC\"]","sa"]},{"espera":3000},{"js":"const i=document.querySelector(\"input[placeholder^=\\\"Nombre, RUC\\\"]\");const c=[...document.querySelectorAll(\"main button, main li, main [role=option]\")].filter(e=>e.getBoundingClientRect().top>i.getBoundingClientRect().bottom&&e.offsetParent);if(c[0])c[0].click()"},{"espera":5000},{"auto":true},{"js":"[...document.querySelectorAll(\"button\")].filter(b=>b.textContent.includes(\"Contratos\")).forEach(b=>{b.style.filter=\"\";b.querySelectorAll(\"*\").forEach(e=>e.style.filter=\"\")})"},{"medir":["cliente-contratos-boton","Contratos","Contactos"]},{"foto":"cliente-contratos-boton"}
+]

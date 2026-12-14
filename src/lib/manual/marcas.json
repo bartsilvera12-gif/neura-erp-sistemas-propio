@@ -2514,6 +2514,44 @@
     "x": 79.5,
     "y": 45.2
    }
+  },
+  "gasto-factura": {
+   "Factura": {
+    "x": 30.4,
+    "y": 76.1
+   },
+   "Subir factura": {
+    "x": 62.2,
+    "y": 77.5
+   }
+  },
+  "cliente-contratos-boton": {
+   "Contratos": {
+    "x": 41.3,
+    "y": 50.8
+   }
+  },
+  "cliente-contratos": {
+   "Elegir archivo": {
+    "x": 26.6,
+    "y": 47
+   }
+  },
+  "gasto-mensual-detalle": {
+   "Ver historial": {
+    "x": 59.4,
+    "y": 80.6
+   }
+  },
+  "gasto-historial-factura": {
+   "Factura:": {
+    "x": 29.1,
+    "y": 54.2
+   },
+   "Subir factura": {
+    "x": 65.7,
+    "y": 54.2
+   }
   }
  }
 }

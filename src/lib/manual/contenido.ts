@@ -87,6 +87,8 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   "gasto-solicitar": ["Finanzas", "Gastos"],
   "gasto-aprobar": ["Finanzas", "Gastos"],
   "gastos-mensuales": ["Finanzas", "Gastos"],
+  "gasto-factura": ["Finanzas", "Gastos"],
+  "cliente-contratos": ["Comercial", "Gestión Clientes"],
   compras: ["Finanzas", "Compras", "panel-finanzas-2"],
   "compra-nueva": ["Finanzas", "Compras", "panel-finanzas-2"],
   "compras-pagos": ["Finanzas", "Pagos a proveedores", "panel-finanzas-2"],
@@ -247,6 +249,23 @@ export const GUIAS: Guia[] = [
         { t: "Con Filtros facturas elegís qué facturas ver.", marca: "Filtros facturas" },
         { t: "Para atender a otro cliente, tocá Cambiar.", marca: "Cambiar" },
       ], ojo: "Cobrar, Anular, Cambio de plan y Cambio de fecha modifican la cuenta del cliente de verdad. Usalos solo cuando corresponde." },
+    ],
+  },
+  {
+    id: "cliente-contratos", grupo: "Clientes y ventas", ruta: "/gestion-clientes", titulo: "Guardar y descargar los contratos de un cliente",
+    resumen: "Subir los contratos firmados a la ficha del cliente y bajarlos cuando hagan falta.",
+    bloques: [
+      { img: "cliente-contratos-boton", alt: "Ficha del cliente en Gestión de clientes", pasos: [
+        { t: "Buscá al cliente en Gestión de clientes." },
+        { t: "En la fila de botones de su ficha, tocá Contratos.", marca: "Contratos" },
+      ] },
+      { img: "cliente-contratos", alt: "Contratos del cliente", pasos: [
+        { t: "Tocá Elegir archivo y buscá el contrato.", d: "Puede ser PDF, Word o una foto, de hasta 20 MB.", marca: "Elegir archivo" },
+        { t: "Ponele un nombre que se entienda.", d: "Por ejemplo: Contrato de servicio 2026." },
+        { t: "Tocá Subir contrato." },
+        { t: "Abajo queda la lista de contratos, con quién subió cada uno y cuándo." },
+        { t: "Tocá Descargar para bajar el archivo." },
+      ], consejo: "Se pueden guardar varios contratos por cliente: el original, las renovaciones y los anexos." },
     ],
   },
   // ── Atención al cliente ───────────────────────────────────────────────────────────────
@@ -1325,6 +1344,27 @@ export const GUIAS: Guia[] = [
         { t: "Últimos meses muestra los meses anteriores que se pagaron.", marca: "Últimos meses" },
         { t: "Tocá Revisar o Ver para abrir la solicitud de ese mes.", marca: "Revisar" },
       ], consejo: "Arriba de la tabla está el resumen: cuántos gastos mensuales hay activos, cuánto suman por mes y cuántos ya se pagaron este mes." },
+    ],
+  },
+  {
+    id: "gasto-factura", grupo: "Gastos y compras", ruta: "/gastos", titulo: "Subir la factura de un gasto",
+    resumen: "Guardar la factura (foto o PDF) junto al gasto, también en los de todos los meses.",
+    bloques: [
+      { img: "gasto-factura", alt: "Detalle de un gasto con el bloque Factura", pasos: [
+        { t: "En la lista de gastos, tocá Ver en el gasto." },
+        { t: "Abajo del total está el bloque Factura.", d: "Dice si todavía no tiene o quién la subió y cuándo.", marca: "Factura" },
+        { t: "Tocá Subir factura y elegí el archivo.", d: "Puede ser una foto (JPG, PNG, WebP) o un PDF, de hasta 10 MB.", marca: "Subir factura" },
+        { t: "Cuando ya está subida, aparecen Ver factura y Reemplazar." },
+      ], consejo: "La factura se puede subir en cualquier momento, antes o después de que aprueben el gasto." },
+      { img: "gasto-mensual-detalle", alt: "Detalle de un gasto mensual", pasos: [
+        { t: "En un gasto de todos los meses, la factura va en el mes que corresponde.", d: "Entrá a la pestaña Gastos mensuales y tocá Ver en el gasto." },
+        { t: "Tocá Ver historial.", marca: "Ver historial" },
+      ] },
+      { img: "gasto-historial-factura", alt: "Historial de pagos con la factura de cada mes", pasos: [
+        { t: "Cada mes tiene su renglón Factura.", marca: "Factura:" },
+        { t: "Tocá Subir factura en el mes que estás cargando.", marca: "Subir factura" },
+        { t: "Queda anotado quién la subió y cuándo, mes por mes." },
+      ], consejo: "En la pestaña Gastos mensuales, los meses que ya tienen factura llevan un ícono de hoja en la columna Últimos meses." },
     ],
   },
   {

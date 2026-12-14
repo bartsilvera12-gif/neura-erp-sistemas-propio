@@ -98,29 +98,41 @@
    }
   },
   "panel-finanzas": {
-   "Caja": {
-    "x": 20.8,
-    "y": 36.6
+   "Vender": {
+    "x": 23.4,
+    "y": 41.1
+   },
+   "Turnos y arqueo": {
+    "x": 48.5,
+    "y": 41.1
+   },
+   "Órdenes de venta": {
+    "x": 73.6,
+    "y": 41.1
+   },
+   "Pedidos": {
+    "x": 23.4,
+    "y": 61.9
+   },
+   "Deliverys": {
+    "x": 48.5,
+    "y": 61.9
+   },
+   "Factura manual": {
+    "x": 73.6,
+    "y": 61.9
    },
    "Cobranzas": {
-    "x": 46.9,
-    "y": 36.6
+    "x": 23.4,
+    "y": 82.6
    },
    "Pagos": {
-    "x": 72.9,
-    "y": 36.6
+    "x": 48.5,
+    "y": 82.6
    },
-   "Reportes": {
-    "x": 20.8,
-    "y": 91.9
-   },
-   "Compras": {
-    "x": 46.9,
-    "y": 55
-   },
-   "Proveedores": {
-    "x": 46.9,
-    "y": 73.4
+   "Gastos": {
+    "x": 73.6,
+    "y": 82.6
    }
   },
   "panel-omnicanal": {
@@ -1224,6 +1236,370 @@
    "Nueva clasificación": {
     "x": 22,
     "y": 95
+   }
+  },
+  "panel-finanzas-2": {
+   "Cobranzas": {
+    "x": 23.4,
+    "y": 48.8
+   },
+   "Pagos": {
+    "x": 48.5,
+    "y": 48.8
+   },
+   "Gastos": {
+    "x": 73.6,
+    "y": 48.8
+   },
+   "Compras": {
+    "x": 23.4,
+    "y": 69.5
+   },
+   "Pagos a proveedores": {
+    "x": 48.3,
+    "y": 69.6
+   },
+   "Proveedores": {
+    "x": 73.6,
+    "y": 69.5
+   },
+   "Reportes": {
+    "x": 48.5,
+    "y": 90.3
+   }
+  },
+  "gastos": {
+   "Nueva solicitud de gasto": {
+    "x": 36.7,
+    "y": 27
+   },
+   "Buscar por tipo, descripción, cliente o quién la pidió…": {
+    "x": 21.2,
+    "y": 44.4
+   },
+   "Tipo: Todos": {
+    "x": 39.2,
+    "y": 50.6
+   },
+   "Estado": {
+    "x": 79.5,
+    "y": 66
+   },
+   "Ver reporte de gastos": {
+    "x": 20.3,
+    "y": 27
+   }
+  },
+  "gasto-nuevo": {
+   "Tipo de gasto *": {
+    "x": 26.6,
+    "y": 20.3
+   },
+   "¿Cada cuánto?": {
+    "x": 50.5,
+    "y": 20.3
+   },
+   "Descripción *": {
+    "x": 26.6,
+    "y": 29.5
+   },
+   "Proveedor (opcional)": {
+    "x": 26.6,
+    "y": 38.8
+   },
+   "Cliente (opcional)": {
+    "x": 26.6,
+    "y": 50.6
+   }
+  },
+  "gasto-nuevo-2": {
+   "Moneda": {
+    "x": 26.6,
+    "y": 47
+   },
+   "Compra internacional": {
+    "x": 29.8,
+    "y": 58.1
+   },
+   "Método de pago": {
+    "x": 26.6,
+    "y": 65.5
+   },
+   "Crear solicitud": {
+    "x": 64.2,
+    "y": 90.4
+   }
+  },
+  "gasto-detalle": {
+   "Esperando a Directorio": {
+    "x": 30.4,
+    "y": 23.1
+   },
+   "Interés internacional 10 %": {
+    "x": 30.4,
+    "y": 75.7
+   },
+   "Aprobar": {
+    "x": 50.3,
+    "y": 32.4
+   },
+   "Rechazar": {
+    "x": 30.4,
+    "y": 32.4
+   }
+  },
+  "pagos": {
+   "Facturas con saldo": {
+    "x": 24.5,
+    "y": 25.9
+   },
+   "Buscar por nombre de cliente": {
+    "x": 21.6,
+    "y": 39.8
+   },
+   "Tipo de servicio": {
+    "x": 73.4,
+    "y": 39.8
+   },
+   "Cobrados": {
+    "x": 87.9,
+    "y": 14.1
+   }
+  },
+  "pago-cobrar": {
+   "Facturas pendientes": {
+    "x": 31.9,
+    "y": 20.4
+   },
+   "Total a cobrar": {
+    "x": 32.8,
+    "y": 53.9
+   },
+   "Fecha de la transferencia": {
+    "x": 31.9,
+    "y": 59.4
+   },
+   "Titular (quién envía)": {
+    "x": 31.9,
+    "y": 68.1
+   },
+   "Enviar a aprobación": {
+    "x": 31.9,
+    "y": 88.3
+   }
+  },
+  "comisiones": {
+   "Mes a consultar": {
+    "x": 72.2,
+    "y": 27.9
+   },
+   "Base comisionable": {
+    "x": 23.6,
+    "y": 46.1
+   },
+   "Comisión estimada": {
+    "x": 38.6,
+    "y": 46.1
+   },
+   "Total pendiente de cobro": {
+    "x": 53.5,
+    "y": 47
+   },
+   "Líneas excluidas": {
+    "x": 68.5,
+    "y": 46.1
+   },
+   "Recalcular": {
+    "x": 78.5,
+    "y": 13.1
+   },
+   "Configuración": {
+    "x": 87.8,
+    "y": 13.1
+   }
+  },
+  "comisiones-2": {
+   "Progreso de escala": {
+    "x": 44.2,
+    "y": 40.8
+   }
+  },
+  "compras": {
+   "Solicitudes de compra por aprobar": {
+    "x": 24.8,
+    "y": 32.7
+   },
+   "Órdenes aprobadas por recibir": {
+    "x": 24.8,
+    "y": 62.8
+   },
+   "Recibir mercadería": {
+    "x": 84.7,
+    "y": 76.1
+   }
+  },
+  "compras-ordenes": {
+   "Estado": {
+    "x": 71.8,
+    "y": 42.7
+   },
+   "Buscar por N° OC o proveedor…": {
+    "x": 21.3,
+    "y": 35.8
+   },
+   "Nueva orden de compra": {
+    "x": 80,
+    "y": 26.7
+   }
+  },
+  "compras-pagos": {
+   "Dólares": {
+    "x": 92.5,
+    "y": 16.3
+   },
+   "A pagar": {
+    "x": 22,
+    "y": 24.7
+   },
+   "Vence esta semana": {
+    "x": 45.2,
+    "y": 26.9
+   },
+   "Cuentas a pagar": {
+    "x": 20.3,
+    "y": 40.9
+   },
+   "Vencidas": {
+    "x": 57,
+    "y": 50.8
+   },
+   "Pagos realizados": {
+    "x": 31.7,
+    "y": 40.9
+   },
+   "Excel": {
+    "x": 82.4,
+    "y": 50.8
+   }
+  },
+  "proveedores": {
+   "Buscar por nombre, RUC, vendedor, teléfono o rubro…": {
+    "x": 22,
+    "y": 25.8
+   },
+   "Estado de cuenta": {
+    "x": 82.7,
+    "y": 38.7
+   },
+   "Nuevo proveedor": {
+    "x": 87.8,
+    "y": 16.1
+   }
+  },
+  "proveedor-nuevo": {
+   "Razón social *": {
+    "x": 56.9,
+    "y": 17.6
+   },
+   "RUC (opcional)": {
+    "x": 78,
+    "y": 26.8
+   },
+   "Rubros (opcional)": {
+    "x": 56.9,
+    "y": 36.1
+   },
+   "Contacto": {
+    "x": 57.8,
+    "y": 48.2
+   },
+   "Condiciones de pago": {
+    "x": 57.8,
+    "y": 82.6
+   },
+   "Crear proveedor": {
+    "x": 85.6,
+    "y": 95.4
+   }
+  },
+  "compras-roles": {
+   "Buscar usuario…": {
+    "x": 20.3,
+    "y": 26
+   },
+   "Confirma": {
+    "x": 55.9,
+    "y": 34.2
+   },
+   "Paga": {
+    "x": 72.1,
+    "y": 34.2
+   },
+   "Recibe": {
+    "x": 87.9,
+    "y": 34.2
+   }
+  },
+  "panel-administracion": {
+   "Configuración": {
+    "x": 3.7,
+    "y": 69.7
+   },
+   "Facturación": {
+    "x": 48.5,
+    "y": 41.1
+   },
+   "Equipos y supervisión": {
+    "x": 73.6,
+    "y": 41.1
+   },
+   "Roles del flujo de compra": {
+    "x": 23.4,
+    "y": 61.9
+   },
+   "Panel de Control": {
+    "x": 48.5,
+    "y": 61.9
+   }
+  },
+  "gastos-mensuales": {
+   "Vence": {
+    "x": 44.5,
+    "y": 57.5
+   },
+   "Últimos meses": {
+    "x": 70.1,
+    "y": 57.5
+   },
+   "Revisar": {
+    "x": 91.7,
+    "y": 64
+   }
+  },
+  "compra-nueva": {
+   "Proveedor *": {
+    "x": 22,
+    "y": 32
+   },
+   "Condición": {
+    "x": 45.5,
+    "y": 41.3
+   },
+   "Moneda": {
+    "x": 22,
+    "y": 50.7
+   },
+   "Ver qué está por debajo del stock mínimo": {
+    "x": 35.8,
+    "y": 91.1
+   },
+   "Observación para el proveedor (opcional)": {
+    "x": 73.5,
+    "y": 54.2
+   },
+   "Crear orden de compra": {
+    "x": 73.5,
+    "y": 76.9
    }
   }
  }

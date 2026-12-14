@@ -60,7 +60,17 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   "chat-ticket": ["Omnicanal", "Conversaciones"],
   tickets: ["Soporte", "Tickets"],
   cobranzas: ["Finanzas", "Cobranzas"],
-  reportes: ["Finanzas", "Reportes"],
+  reportes: ["Finanzas", "Reportes", "panel-finanzas-2"],
+  "pagos-cobrar": ["Finanzas", "Pagos"],
+  comisiones: ["Comercial", "Comisiones"],
+  "gasto-solicitar": ["Finanzas", "Gastos"],
+  "gasto-aprobar": ["Finanzas", "Gastos"],
+  "gastos-mensuales": ["Finanzas", "Gastos"],
+  compras: ["Finanzas", "Compras", "panel-finanzas-2"],
+  "compra-nueva": ["Finanzas", "Compras", "panel-finanzas-2"],
+  "compras-pagos": ["Finanzas", "Pagos a proveedores", "panel-finanzas-2"],
+  proveedores: ["Finanzas", "Proveedores", "panel-finanzas-2"],
+  "compras-roles": ["Administración", "Roles del flujo de compra"],
   "usuario-nuevo": ["RRHH", "Usuarios y accesos"],
   guardias: ["RRHH", "Guardias"],
 };
@@ -72,6 +82,7 @@ export const PANELES: Record<string, string> = {
   Omnicanal: "panel-omnicanal",
   Soporte: "panel-soporte",
   RRHH: "panel-rrhh",
+  Administración: "panel-administracion",
 };
 /** La captura donde se ve el renglón en el menú, si no es la de Inicio. */
 export const MENUS: Record<string, string> = {};
@@ -739,6 +750,195 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  {
+    id: "pagos-cobrar", grupo: "Cobros", ruta: "/pagos", titulo: "Registrar el pago de un cliente",
+    resumen: "Cargar una transferencia contra las facturas pendientes del cliente.",
+    bloques: [
+      { img: "pagos", alt: "Pantalla de Pagos con las facturas pendientes", pasos: [
+        { t: "Arriba ves cuántas facturas tienen saldo y cuánto suman.", marca: "Facturas con saldo" },
+        { t: "Buscá al cliente por nombre.", marca: "Buscar por nombre de cliente" },
+        { t: "También podés filtrar por vencimiento o por tipo de servicio.", marca: "Tipo de servicio" },
+        { t: "Cada renglón es una factura con su vencimiento, su total y su saldo." },
+        { t: "En el renglón del cliente, tocá Cobrar.", d: "El botón está al final del renglón, a la derecha." },
+      ] },
+      { img: "pago-cobrar", alt: "Ventana para registrar un cobro", pasos: [
+        { t: "Tildá las facturas que está pagando.", d: "Vienen todas tildadas; destildá las que no entran en este pago.", marca: "Facturas pendientes" },
+        { t: "Revisá que el total a cobrar coincida con la transferencia.", marca: "Total a cobrar" },
+        { t: "Cargá la fecha de la transferencia y el banco de origen.", marca: "Fecha de la transferencia" },
+        { t: "Cargá el titular de la cuenta que envía y el número de operación.", marca: "Titular (quién envía)" },
+        { t: "Adjuntá el comprobante.", d: "Es obligatorio. Sirve una foto o un PDF." },
+        { t: "Tocá Enviar a aprobación.", marca: "Enviar a aprobación" },
+      ], ojo: "El cobro no queda firme en el momento: queda pendiente de aprobación en Conciliación bancaria. Recién cuando se aprueba, la factura figura como cobrada." },
+      { img: "pagos", alt: "Pestañas Pendientes y Cobrados", pasos: [
+        { t: "En Cobrados ves los pagos ya registrados, con su método, quién lo cargó y el recibo.", marca: "Cobrados" },
+      ] },
+    ],
+  },
+  {
+    id: "comisiones", grupo: "Cobros", ruta: "/comisiones", titulo: "Ver las comisiones del mes",
+    resumen: "Cuánto comisiona cada vendedor y qué le falta cobrar.",
+    bloques: [
+      { img: "comisiones", alt: "Pantalla de Comisiones", pasos: [
+        { t: "Elegí el mes que querés mirar.", marca: "Mes a consultar" },
+        { t: "Base comisionable es lo cobrado en el mes que cuenta para comisión.", marca: "Base comisionable" },
+        { t: "Comisión estimada es lo que corresponde pagar según la política activa.", marca: "Comisión estimada" },
+        { t: "Total pendiente de cobro es lo vendido que todavía no se cobró.", d: "Eso todavía no comisiona.", marca: "Total pendiente de cobro" },
+        { t: "Líneas excluidas son los cobros que no comisionan en este período. Tocá «Ver detalle» para ver por qué.", marca: "Líneas excluidas" },
+      ], ojo: "Si aparece el aviso amarillo, hay movimientos de clientes sin vendedor asignado: no le suman a nadie. Se arregla cargando el vendedor en la ficha del cliente." },
+      { img: "comisiones-2", alt: "Comisiones por vendedor", pasos: [
+        { t: "Más abajo está el detalle por vendedor: su base, su comisión y lo que tiene pendiente." },
+        { t: "La barra muestra cuánto le falta para alcanzar la siguiente escala.", marca: "Progreso de escala" },
+        { t: "Tocá la flecha del renglón para ver sus movimientos uno por uno." },
+      ] },
+      { img: "comisiones", alt: "Botones de Comisiones", pasos: [
+        { t: "Recalcular vuelve a hacer la cuenta del mes con los datos de ahora.", marca: "Recalcular" },
+        { t: "Configuración abre la política: porcentajes y escalas.", d: "Es para administradores.", marca: "Configuración" },
+      ] },
+    ],
+  },
+
+  // ── Gastos y compras ──────────────────────────────────────────────────────────────────
+  {
+    id: "gasto-solicitar", grupo: "Gastos y compras", ruta: "/gastos", titulo: "Pedir un gasto",
+    resumen: "Cargar la solicitud para que la aprueben.",
+    bloques: [
+      { img: "gastos", alt: "Solicitudes de gasto", pasos: [
+        { t: "Tocá Nueva solicitud de gasto.", marca: "Nueva solicitud de gasto" },
+      ] },
+      { img: "gasto-nuevo", alt: "Formulario de nueva solicitud de gasto", pasos: [
+        { t: "Elegí el tipo de gasto.", marca: "Tipo de gasto *" },
+        { t: "Indicá si es por única vez o si se repite todos los meses.", marca: "¿Cada cuánto?" },
+        { t: "Escribí qué gasto es.", d: "Por ejemplo: alquiler de la oficina, una suscripción, la luz.", marca: "Descripción *" },
+        { t: "Si corresponde, elegí a quién se le paga.", d: "Si el proveedor no está en la lista, lo cargás ahí mismo.", marca: "Proveedor (opcional)" },
+        { t: "Si el gasto es por un cliente, elegilo y queda en su ficha.", marca: "Cliente (opcional)" },
+      ] },
+      { img: "gasto-nuevo-2", alt: "Monto y método de pago del gasto", pasos: [
+        { t: "Elegí la moneda y escribí el monto.", d: "Si es en dólares, el sistema lo pasa a guaraníes con la cotización del día.", marca: "Moneda" },
+        { t: "Si es una compra del exterior, tildá Compra internacional.", d: "Le suma un 10% al total.", marca: "Compra internacional" },
+        { t: "Elegí el método de pago.", marca: "Método de pago" },
+        { t: "Revisá el total y tocá Crear solicitud.", marca: "Crear solicitud" },
+      ], consejo: "Los gastos mensuales piden además el día de vencimiento: el sistema avisa dos días antes para que no se pase." },
+    ],
+  },
+  {
+    id: "gasto-aprobar", grupo: "Gastos y compras", ruta: "/gastos", titulo: "Seguir y aprobar los gastos",
+    resumen: "En qué estado está cada solicitud y cómo se aprueba o rechaza.",
+    bloques: [
+      { img: "gastos", alt: "Lista de solicitudes de gasto", pasos: [
+        { t: "Las pestañas separan las solicitudes por estado.", d: "Por aprobar, Aprobadas y Rechazadas." },
+        { t: "Buscá por tipo, descripción, cliente o quién la pidió.", marca: "Buscar por tipo, descripción, cliente o quién la pidió…" },
+        { t: "Filtrá por único o mensual, por tipo o por quién lo solicitó.", marca: "Tipo: Todos" },
+        { t: "La columna Estado dice en qué paso está cada una.", marca: "Estado" },
+        { t: "Tocá Ver o Revisar al final del renglón para abrirla." },
+      ] },
+      { img: "gasto-detalle", alt: "Detalle de una solicitud de gasto", pasos: [
+        { t: "Arriba dice en qué paso está y quién ya dio el visto bueno.", marca: "Esperando a Directorio" },
+        { t: "Abajo está la cuenta completa: monto, cotización usada, interés internacional y total.", marca: "Interés internacional 10 %" },
+        { t: "Si te toca decidir, tocá Aprobar.", marca: "Aprobar" },
+        { t: "O Rechazar, escribiendo el motivo.", marca: "Rechazar" },
+      ], ojo: "Una solicitud pasa por dos manos: primero recibe el visto bueno y después la aprueba Directorio. Los botones Aprobar y Rechazar solo le aparecen a quien le toca decidir en ese paso." },
+      { img: "gastos", alt: "Botón del reporte de gastos", pasos: [
+        { t: "Ver reporte de gastos muestra cuánto se gastó, por tipo y por mes.", marca: "Ver reporte de gastos" },
+      ] },
+    ],
+  },
+  {
+    id: "gastos-mensuales", grupo: "Gastos y compras", ruta: "/gastos", titulo: "Controlar los gastos de todos los meses",
+    resumen: "Suscripciones, alquileres y servicios: cuáles vencen y cuáles ya se pagaron.",
+    bloques: [
+      { img: "gastos-mensuales", alt: "Pestaña Gastos mensuales", texto: "En Gastos, tocá la pestaña Gastos mensuales.", pasos: [
+        { t: "Cada renglón es un gasto que se repite todos los meses." },
+        { t: "Vence dice qué día del mes hay que pagarlo.", marca: "Vence" },
+        { t: "La columna del mes muestra cómo viene: si vence, si espera aprobación o si ya está pagado." },
+        { t: "Últimos meses muestra los meses anteriores que se pagaron.", marca: "Últimos meses" },
+        { t: "Tocá Revisar o Ver para abrir la solicitud de ese mes.", marca: "Revisar" },
+      ], consejo: "Arriba de la tabla está el resumen: cuántos gastos mensuales hay activos, cuánto suman por mes y cuántos ya se pagaron este mes." },
+    ],
+  },
+  {
+    id: "compras", grupo: "Gastos y compras", ruta: "/compras", titulo: "Seguir las compras",
+    resumen: "Qué está por aprobar y qué mercadería falta recibir.",
+    bloques: [
+      { img: "compras", alt: "Pantalla de Compras", pasos: [
+        { t: "Arriba están las solicitudes de compra que esperan aprobación.", marca: "Solicitudes de compra por aprobar" },
+        { t: "Si te toca aprobar, tocá Revisar en el renglón." },
+        { t: "Abajo están las órdenes ya aprobadas, que esperan la mercadería.", marca: "Órdenes aprobadas por recibir" },
+        { t: "Cuando llega, tocá Recibir mercadería y cargá lo que llegó.", d: "Recién ahí entra al stock.", marca: "Recibir mercadería" },
+        { t: "Ver reporte muestra las facturas de proveedor ya registradas." },
+      ], ojo: "Recibí solo lo que llegó de verdad. Si vino menos de lo pedido, cargá la cantidad real: el stock se mueve con lo que recibís, no con lo que se pidió." },
+      { img: "compras-ordenes", alt: "Lista de órdenes de compra", pasos: [
+        { t: "En la pestaña Órdenes de compra está la lista completa, con el estado de cada una.", marca: "Estado" },
+        { t: "Buscá por número de orden o por proveedor.", marca: "Buscar por N° OC o proveedor…" },
+        { t: "Con Ver abrís la orden para leerla o bajar el PDF." },
+      ] },
+    ],
+  },
+  {
+    id: "compra-nueva", grupo: "Gastos y compras", ruta: "/compras", titulo: "Pedir una compra",
+    resumen: "Armar la orden de compra para un proveedor.",
+    bloques: [
+      { img: "compras-ordenes", alt: "Botón Nueva orden de compra", texto: "En Compras, entrá a la pestaña Órdenes de compra.", pasos: [
+        { t: "Tocá Nueva orden de compra.", marca: "Nueva orden de compra" },
+      ] },
+      { img: "compra-nueva", alt: "Formulario de nueva orden de compra", pasos: [
+        { t: "Buscá al proveedor. Si no existe, lo creás ahí mismo.", marca: "Proveedor *" },
+        { t: "Elegí si es al contado o a crédito.", marca: "Condición" },
+        { t: "Elegí la moneda.", marca: "Moneda" },
+        { t: "Buscá o escaneá cada producto y poné la cantidad." },
+        { t: "«Ver qué está por debajo del stock mínimo» te sugiere qué reponer.", marca: "Ver qué está por debajo del stock mínimo" },
+        { t: "Si hace falta, dejá una observación para el proveedor.", marca: "Observación para el proveedor (opcional)" },
+        { t: "Revisá el total estimado y tocá Crear orden de compra.", marca: "Crear orden de compra" },
+      ], ojo: "Crear la orden no mueve el stock ni paga nada: es el pedido. Primero se aprueba, y el stock entra cuando se recibe la mercadería." },
+    ],
+  },
+  {
+    id: "compras-pagos", grupo: "Gastos y compras", ruta: "/compras/pagos", titulo: "Ver qué hay que pagarles a los proveedores",
+    resumen: "Lo que se debe, ordenado por vencimiento.",
+    bloques: [
+      { img: "compras-pagos", alt: "Pagos a proveedores", pasos: [
+        { t: "Elegí la moneda: las deudas en guaraníes y en dólares se ven por separado.", marca: "Dólares" },
+        { t: "A pagar es el total que se debe hoy.", marca: "A pagar" },
+        { t: "Las tarjetas lo reparten por vencimiento: lo que vence esta semana, lo que está por vencer y lo vencido por antigüedad.", marca: "Vence esta semana" },
+        { t: "Cuentas a pagar lista cada factura pendiente.", marca: "Cuentas a pagar" },
+        { t: "Filtrá las vencidas o las que vencen esta semana.", marca: "Vencidas" },
+        { t: "Pagos realizados muestra lo que ya se pagó.", marca: "Pagos realizados" },
+        { t: "Excel baja la lista.", marca: "Excel" },
+      ], consejo: "Acá aparecen las compras y los gastos a crédito hasta que se pagan. Lo que se compra al contado no pasa por esta pantalla." },
+    ],
+  },
+  {
+    id: "proveedores", grupo: "Gastos y compras", ruta: "/proveedores", titulo: "Cargar y consultar proveedores",
+    resumen: "Los datos de a quién le comprás y cómo le pagás.",
+    bloques: [
+      { img: "proveedores", alt: "Lista de proveedores", pasos: [
+        { t: "Buscá por nombre, RUC, vendedor, teléfono o rubro.", marca: "Buscar por nombre, RUC, vendedor, teléfono o rubro…" },
+        { t: "Estado de cuenta muestra lo que se le compró y lo que se le debe.", marca: "Estado de cuenta" },
+        { t: "Los tres puntos del renglón abren las demás acciones, como editar." },
+        { t: "Para sumar uno, tocá Nuevo proveedor.", marca: "Nuevo proveedor" },
+      ] },
+      { img: "proveedor-nuevo", alt: "Formulario de nuevo proveedor", pasos: [
+        { t: "Escribí la razón social. Es lo único obligatorio.", marca: "Razón social *" },
+        { t: "Cargá el RUC si lo tenés.", marca: "RUC (opcional)" },
+        { t: "Los rubros sirven después para filtrar y buscar.", marca: "Rubros (opcional)" },
+        { t: "En Contacto van el teléfono, el correo y el vendedor que te atiende.", marca: "Contacto" },
+        { t: "En Condiciones de pago elegís si le pagás al contado o a crédito, y en qué moneda.", marca: "Condiciones de pago" },
+        { t: "Tocá Crear proveedor.", marca: "Crear proveedor" },
+      ], consejo: "Si tenés muchos para cargar, usá Importar Excel en la lista de proveedores." },
+    ],
+  },
+  {
+    id: "compras-roles", grupo: "Gastos y compras", ruta: "/compras/roles", titulo: "Definir quién aprueba, paga y recibe las compras",
+    resumen: "Los tres roles del flujo de compra, por usuario.",
+    bloques: [
+      { img: "compras-roles", alt: "Roles del flujo de compra", pasos: [
+        { t: "Cada renglón es un usuario. Buscalo por nombre.", marca: "Buscar usuario…" },
+        { t: "Confirma: aprueba o rechaza las solicitudes de compra.", marca: "Confirma" },
+        { t: "Paga: confirma el pago de las órdenes.", marca: "Paga" },
+        { t: "Recibe: registra la mercadería cuando llega.", marca: "Recibe" },
+        { t: "Tildá o destildá la casilla del rol para cada usuario." },
+      ], ojo: "El cambio se guarda al tildar. Es una pantalla para administradores: quien no tenga ningún rol puede pedir compras, pero no aprobarlas, pagarlas ni recibirlas." },
+    ],
+  },
   // ── Reportes ──────────────────────────────────────────────────────────────────────────
   {
     id: "reportes", grupo: "Reportes", ruta: "/reportes", titulo: "Sacar un reporte",

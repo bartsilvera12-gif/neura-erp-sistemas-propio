@@ -1,0 +1,22 @@
+[
+ {"ir":"/panel/finanzas"},{"auto":true,"op":{"imagenes":false}},{"medir":["panel-finanzas","Vender","Turnos y arqueo","Órdenes de venta","Pedidos","Deliverys","Factura manual","Cobranzas","Pagos","Gastos"]},{"foto":"panel-finanzas"},
+ {"rueda":500},{"auto":true,"op":{"imagenes":false}},{"medir":["panel-finanzas-2","Cobranzas","Pagos","Gastos","Compras","Pagos a proveedores","Proveedores","Reportes","Comisiones"]},{"foto":"panel-finanzas-2"},{"mapa":true},
+ {"ir":"/panel/administracion"},{"auto":true,"op":{"imagenes":false}},{"mapa":true},{"foto":"panel-administracion"},
+ {"ir":"/gastos"},{"auto":true},{"medir":["gastos","Ver reporte de gastos","Nueva solicitud de gasto","Solicitudes","Gastos mensuales","Buscar por tipo, descripción, cliente o quién la pidió…","Único","Tipo: Todos","Solicitó: Todos","Por aprobar","Aprobadas","Rechazadas","Estado","Recurrencia","Vencimiento"]},{"foto":"gastos"},
+ {"clic":"Nueva solicitud de gasto"},{"espera":1},{"auto":true},{"medir":["gasto-nuevo","Tipo de gasto *","¿Cada cuánto?","Mensual","Descripción *","Proveedor (opcional)","Cliente (opcional)","Moneda","Dólares US$","Compra internacional","Crear solicitud","Cancelar"]},{"foto":"gasto-nuevo"},
+ {"rueda":500},{"auto":true},{"medir":["gasto-nuevo-2","Moneda","Dólares US$","Compra internacional","Método de pago","Total","Crear solicitud"]},{"foto":"gasto-nuevo-2"},
+ {"ir":"/gastos"},{"sel":"tbody tr td:nth-child(2)"},{"espera":1},{"auto":true},{"medir":["gasto-detalle","Esperando a Directorio","Rechazar","Aprobar","Método de pago","Vencimiento","Interés internacional 10 %","Total","Cerrar"]},{"foto":"gasto-detalle"},
+ {"ir":"/gastos"},{"sel":"button:has-text('Gastos mensuales')"},{"espera":1},{"auto":true},{"foto":"gastos-mensuales"},{"mapa":true},
+ {"ir":"/pagos"},{"auto":true},{"medir":["pagos","Pendientes","Cobrados","Facturas con saldo","Saldo pendiente","Buscar por nombre de cliente","Desde (vencimiento)","Tipo de servicio","Facturas pendientes de cobro"]},{"foto":"pagos"},
+ {"clic":"Cobrar"},{"espera":1},{"js":"for (const e of document.querySelectorAll('[role=dialog] *, .fixed *')) { if (e.children.length === 0 && /no tiene facturas pendientes/.test(e.textContent)) e.style.visibility = 'hidden'; }"},{"auto":true},{"medir":["pago-cobrar","Facturas pendientes","Total a cobrar","Fecha de la transferencia","Banco de origen","Titular (quién envía)","N° de comprobante / operación","Comprobante","Enviar a aprobación","Cancelar"]},{"foto":"pago-cobrar"},
+ {"ir":"/pagos"},{"clic":"Cobrados"},{"espera":1},{"auto":true},{"foto":"pagos-cobrados"},{"mapa":true},
+ {"ir":"/comisiones"},{"auto":true},{"medir":["comisiones","Recalcular","Configuración","Mes a consultar","Base comisionable","Comisión estimada","Total pendiente de cobro","Líneas excluidas","Ir a Clientes","Por vendedor"]},{"foto":"comisiones"},
+ {"rueda":600},{"auto":true},{"medir":["comisiones-2","Progreso de escala","Comisión","Pendiente","Base"]},{"foto":"comisiones-2"},
+ {"ir":"/compras"},{"auto":true},{"medir":["compras","Compras","Órdenes de compra","Solicitudes de compra por aprobar","Órdenes aprobadas por recibir","Revisar","Recibir mercadería","Facturas de proveedor registradas","Ver reporte"]},{"foto":"compras"},
+ {"clic":"Órdenes de compra"},{"espera":1},{"auto":true},{"medir":["compras-ordenes","Nueva orden de compra","Buscar por N° OC o proveedor…","Todos los estados","Estado","Ver","Recibir"]},{"foto":"compras-ordenes"},
+ {"clic":"Nueva orden de compra"},{"espera":1},{"auto":true},{"foto":"compra-nueva"},{"mapa":true},
+ {"ir":"/compras/pagos"},{"auto":true},{"medir":["compras-pagos","Guaraníes","Dólares","A pagar","Vence esta semana","Más de 90 días","Cuentas a pagar","Pagos realizados","Vencidas","Excel","Buscar por proveedor, RUC, factura o compra…"]},{"foto":"compras-pagos"},
+ {"ir":"/proveedores"},{"auto":true},{"medir":["proveedores","Exportar Excel","Importar Excel","Nuevo proveedor","Buscar por nombre, RUC, vendedor, teléfono o rubro…","Estado de cuenta","Condición","Compras"]},{"foto":"proveedores"},
+ {"clic":"Nuevo proveedor"},{"espera":1},{"auto":true},{"medir":["proveedor-nuevo","Razón social *","RUC (opcional)","Rubros (opcional)","Contacto","Vendedor / contacto (opcional)","Condiciones de pago","Crear proveedor","Cancelar"]},{"foto":"proveedor-nuevo"},
+ {"ir":"/compras/roles"},{"auto":true},{"medir":["compras-roles","Buscar usuario…","Confirma","Paga","Recibe"]},{"foto":"compras-roles"}
+]

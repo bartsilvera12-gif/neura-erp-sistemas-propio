@@ -1,0 +1,5 @@
+[
+ {"ir":"/panel/administracion"},{"auto":true,"op":{"imagenes":false}},{"medir":["panel-administracion","Configuración","Facturación","Equipos y supervisión","Roles del flujo de compra","Panel de Control"]},{"foto":"panel-administracion"},
+ {"ir":"/gastos"},{"sel":"button:has-text('Gastos mensuales')"},{"espera":1},{"auto":true},{"medir":["gastos-mensuales","Gastos mensuales","Vence","Por mes","Últimos meses","Pagado","Revisar","Ver"]},{"foto":"gastos-mensuales"},
+ {"ir":"/compras"},{"clic":"Órdenes de compra"},{"espera":1},{"clic":"Nueva orden de compra"},{"espera":1},{"auto":true},{"medir":["compra-nueva","Proveedor *","Entrega esperada (opcional)","Condición","Crédito","Moneda","Productos a pedir","Nuevo producto","Ver qué está por debajo del stock mínimo","Total estimado","Observación para el proveedor (opcional)","Crear orden de compra"]},{"foto":"compra-nueva"}
+]

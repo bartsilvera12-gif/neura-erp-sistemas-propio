@@ -402,12 +402,27 @@ function ListaTema({ tema, guias, rubro }: { tema: (typeof TEMAS)[number]; guias
   const delTema = useMemo(() => guias.filter((g) => g.grupo === tema.grupo), [guias, tema.grupo]);
   const hallazgos = useMemo(() => buscarEnGuias(delTema, q, rubro), [delTema, q, rubro]);
   const buscando = palabras(q).length > 0;
+  const pasosDe = useMemo(() => new Map(delTema.map((g) => [g.id, diapositivas(g, rubro).length])), [delTema, rubro]);
+  const totalPasos = [...pasosDe.values()].reduce((a, b) => a + b, 0);
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-12">
       <Link href="/manual" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-500 no-underline hover:text-slate-800">
         <ArrowLeft className="h-4 w-4" /> Volver
       </Link>
-      <h1 className="flex items-center gap-3 text-2xl font-bold text-slate-900"><tema.Icono className="h-7 w-7 text-[var(--brand)]" /> {tema.titulo}</h1>
+      {/* Cabecera del tema: qué cubre, cuánto hay y un botón para verlo todo en orden. */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[var(--brand)]/10 text-[var(--brand)]"><tema.Icono className="h-7 w-7" /></span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-slate-900">{tema.titulo}</h1>
+          <p className="text-base text-slate-600">{tema.detalle}</p>
+          <p className="mt-1 text-sm text-slate-500">{delTema.length} {delTema.length === 1 ? "guía" : "guías"} · {totalPasos} pasos en total</p>
+        </div>
+        {delTema.length > 1 ? (
+          <Link href={`/manual?guia=${delTema[0].id}`} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white no-underline">
+            Verlas en orden <ArrowRight className="h-5 w-5" />
+          </Link>
+        ) : null}
+      </div>
       <Buscador q={q} setQ={setQ} placeholder={`Buscá un paso en ${tema.titulo}. Por ejemplo: ${tema.detalle.split(/[,:]/)[0].toLowerCase()}`} />
       {buscando ? (
         hallazgos.length ? (
@@ -421,18 +436,32 @@ function ListaTema({ tema, guias, rubro }: { tema: (typeof TEMAS)[number]; guias
       ) : (
         <>
           <p className="text-base text-slate-600">Tocá lo que querés hacer.</p>
-          <div className="space-y-2">{delTema.map((g) => <FilaGuia key={g.id} g={g} />)}</div>
+          <div className="space-y-2.5">{delTema.map((g, k) => <FilaGuia key={g.id} g={g} n={k + 1} pasos={pasosDe.get(g.id) ?? 0} />)}</div>
         </>
       )}
     </div>
   );
 }
 
-function FilaGuia({ g }: { g: Guia }) {
+/** Una guía en la lista del tema: su número, la pantalla que explica en miniatura, de qué trata y cuántos pasos tiene. */
+function FilaGuia({ g, n, pasos }: { g: Guia; n: number; pasos: number }) {
+  const carpetas = useContext(ContextoRubro);
+  const img = g.bloques.find((b) => b.img)?.img;
   return (
-    <Link href={`/manual?guia=${g.id}`} className="flex min-h-16 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 no-underline transition hover:border-[var(--brand)]">
-      <span className="min-w-0 flex-1 text-base font-semibold text-slate-800">{g.titulo}</span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+    <Link href={`/manual?guia=${g.id}`} className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 no-underline transition hover:border-[var(--brand)] hover:shadow-sm sm:gap-4">
+      <span className="relative hidden aspect-[16/10] w-32 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 sm:block">
+        {img ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/guias/${carpetaDe(img, carpetas)}/${img}.webp`} alt="" loading="lazy" className="h-full w-full object-cover object-left-top transition-transform duration-300 group-hover:scale-105" />
+        ) : null}
+      </span>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--brand)]/10 text-sm font-bold text-[var(--brand)]">{n}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-semibold text-slate-800">{g.titulo}</span>
+        {g.resumen ? <span className="block text-sm leading-snug text-slate-500">{g.resumen}</span> : null}
+        <span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{pasos} pasos</span>
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[var(--brand)]" aria-hidden />
     </Link>
   );
 }

@@ -181,20 +181,20 @@
   },
   "panel-rrhh": {
    "Gestión de Personal": {
-    "x": 20.8,
-    "y": 36.6
+    "x": 23.4,
+    "y": 41.1
    },
    "Usuarios y accesos": {
-    "x": 46.9,
-    "y": 36.6
+    "x": 48.5,
+    "y": 41.1
    },
    "Guardias": {
-    "x": 75.1,
-    "y": 3.5
+    "x": 73.6,
+    "y": 41.1
    },
    "Organigrama": {
-    "x": 20.8,
-    "y": 55
+    "x": 23.4,
+    "y": 61.9
    }
   },
   "clientes": {
@@ -2241,6 +2241,278 @@
    "Acciones de Accesorios": {
     "x": 94,
     "y": 71
+   }
+  },
+  "personal": {
+   "Funcionarios": {
+    "x": 72.5,
+    "y": 15.4
+   },
+   "Buscar por nombre, cargo, área o código…": {
+    "x": 20.3,
+    "y": 22.7
+   },
+   "Todas las áreas": {
+    "x": 65.1,
+    "y": 22.7
+   },
+   "Antigüedad": {
+    "x": 72.1,
+    "y": 37.7
+   },
+   "Actividad": {
+    "x": 85.6,
+    "y": 37.7
+   }
+  },
+  "personal-ficha": {
+   "Llegadas tardías": {
+    "x": 64.9,
+    "y": 26.7
+   },
+   "Datos y contrato": {
+    "x": 23.8,
+    "y": 52.8
+   },
+   "Información del cargo": {
+    "x": 74.1,
+    "y": 51.4
+   },
+   "Editar": {
+    "x": 65,
+    "y": 52.8
+   },
+   "Subir documento": {
+    "x": 74.1,
+    "y": 89.7
+   },
+   "Documentos": {
+    "x": 74.1,
+    "y": 77.8
+   },
+   "Historial": {
+    "x": 83.6,
+    "y": 43.3
+   }
+  },
+  "personal-asistencia": {
+   "% asistencia": {
+    "x": 24.5,
+    "y": 67.8
+   },
+   "Registrar": {
+    "x": 37.5,
+    "y": 59.1
+   }
+  },
+  "personal-incidencias": {
+   "Período": {
+    "x": 51.3,
+    "y": 63.8
+   },
+   "Registrar": {
+    "x": 23.5,
+    "y": 59.1
+   }
+  },
+  "personal-desempeno": {
+   "Nueva evaluación": {
+    "x": 23.5,
+    "y": 59.1
+   }
+  },
+  "personal-vacaciones": {
+   "Disponibles": {
+    "x": 60,
+    "y": 61.8
+   },
+   "Nueva solicitud": {
+    "x": 58.3,
+    "y": 52.4
+   }
+  },
+  "usuario-ver": {
+   "Datos personales": {
+    "x": 7.8,
+    "y": 36.4
+   },
+   "Editar": {
+    "x": 87.7,
+    "y": 18.5
+   },
+   "Dar de baja": {
+    "x": 78.8,
+    "y": 18.5
+   }
+  },
+  "usuario-accesos": {
+   "Nivel de acceso": {
+    "x": 5.5,
+    "y": 36
+   },
+   "Área": {
+    "x": 50.6,
+    "y": 36
+   }
+  },
+  "planes": {
+   "Buscar por nombre, código, descripción…": {
+    "x": 21.2,
+    "y": 39.8
+   },
+   "Todas las periodicidades": {
+    "x": 83,
+    "y": 39.8
+   },
+   "Periodicidad": {
+    "x": 61.9,
+    "y": 51.3
+   },
+   "Nuevo plan": {
+    "x": 89.6,
+    "y": 17.6
+   }
+  },
+  "plan-nuevo": {
+   "Nombre del plan *": {
+    "x": 5.5,
+    "y": 24.8
+   },
+   "Descripción": {
+    "x": 5.5,
+    "y": 34
+   },
+   "Tipo de servicio *": {
+    "x": 5.5,
+    "y": 49
+   },
+   "Precio *": {
+    "x": 5.5,
+    "y": 75.7
+   }
+  },
+  "plan-ver": {
+   "Límites del plan": {
+    "x": 7.8,
+    "y": 34.4
+   },
+   "Editar": {
+    "x": 79.8,
+    "y": 18.3
+   },
+   "Desactivar": {
+    "x": 87.2,
+    "y": 18.3
+   }
+  },
+  "config": {
+   "Editar": {
+    "x": 47.3,
+    "y": 19.1
+   },
+   "Facturación": {
+    "x": 26,
+    "y": 37.8
+   },
+   "Políticas del sistema": {
+    "x": 52.4,
+    "y": 37.8
+   },
+   "Preferencias": {
+    "x": 78.7,
+    "y": 37.6
+   },
+   "Apariencia": {
+    "x": 26,
+    "y": 66.6
+   },
+   "Métricas": {
+    "x": 52.4,
+    "y": 66.6
+   },
+   "Comisiones": {
+    "x": 78.7,
+    "y": 66.6
+   }
+  },
+  "config-2": {
+   "Ayuda en línea": {
+    "x": 63.5,
+    "y": 3.9
+   },
+   "Tipificaciones": {
+    "x": 52.4,
+    "y": 32.8
+   },
+   "Plan de Cuentas": {
+    "x": 78.7,
+    "y": 32.8
+   },
+   "Bancos": {
+    "x": 26,
+    "y": 63.1
+   },
+   "Organigrama": {
+    "x": 52.4,
+    "y": 62.8
+   }
+  },
+  "config-facturacion": {
+   "Modo de facturación": {
+    "x": 22,
+    "y": 36.8
+   },
+   "Sin factura fiscal": {
+    "x": 24.8,
+    "y": 42.9
+   },
+   "Facturación electrónica SIFEN": {
+    "x": 50,
+    "y": 42.9
+   },
+   "Autoimpresor / factura impresa": {
+    "x": 75.2,
+    "y": 42.9
+   },
+   "Tipo de impresión por defecto": {
+    "x": 22,
+    "y": 64.6
+   },
+   "Configurar SIFEN": {
+    "x": 84.4,
+    "y": 83.7
+   }
+  },
+  "config-facturacion-2": {
+   "Activar gestión tributaria de clientes": {
+    "x": 91.4,
+    "y": 23.4
+   },
+   "Prefijo de factura": {
+    "x": 26.3,
+    "y": 45.1
+   },
+   "Días de vencimiento por defecto": {
+    "x": 26.3,
+    "y": 76.3
+   },
+   "Interés moratorio": {
+    "x": 62,
+    "y": 76.3
+   }
+  },
+  "equipos-supervision": {
+   "Asignar agente al supervisor": {
+    "x": 25.9,
+    "y": 60.2
+   },
+   "Equipo por supervisor": {
+    "x": 25.9,
+    "y": 72.2
+   },
+   "Colas y enrutamiento": {
+    "x": 79.5,
+    "y": 45.2
    }
   }
  }

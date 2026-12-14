@@ -94,6 +94,18 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   "compras-roles": ["Administración", "Roles del flujo de compra"],
   "usuario-nuevo": ["RRHH", "Usuarios y accesos"],
   guardias: ["RRHH", "Guardias"],
+  "personal-lista": ["RRHH", "Gestión de Personal"],
+  "personal-ficha": ["RRHH", "Gestión de Personal"],
+  "personal-asistencia": ["RRHH", "Gestión de Personal"],
+  "personal-incidencias": ["RRHH", "Gestión de Personal"],
+  "personal-desempeno": ["RRHH", "Gestión de Personal"],
+  "personal-vacaciones": ["RRHH", "Gestión de Personal"],
+  "usuario-editar": ["RRHH", "Usuarios y accesos"],
+  organigrama: ["RRHH", "Organigrama"],
+  planes: ["Comercial", "Planes"],
+  configuracion: ["Administración", "Configuración"],
+  "config-facturacion": ["Administración", "Facturación"],
+  "equipos-supervision": ["Administración", "Equipos y supervisión"],
 };
 /** La captura de la portada que abre cada renglón del menú. */
 export const PANELES: Record<string, string> = {
@@ -1411,6 +1423,213 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  // ── Personal (RRHH) ───────────────────────────────────────────────────────────────────
+  {
+    id: "personal-lista", grupo: "Personal", ruta: "/personal", titulo: "Ver al equipo y buscar a un funcionario",
+    resumen: "La lista de todo el personal, con su área, su antigüedad y su actividad.",
+    bloques: [
+      { img: "personal", alt: "Gestión de Personal", pasos: [
+        { t: "Arriba ves cuántos funcionarios hay, cuántos activos y cuántos inactivos.", marca: "Funcionarios" },
+        { t: "Buscá por nombre, cargo, área o código.", marca: "Buscar por nombre, cargo, área o código…" },
+        { t: "Filtrá por estado o por área.", d: "Las pastillas de abajo también filtran por área con un toque.", marca: "Todas las áreas" },
+        { t: "Tocá el título de una columna para ordenar la lista.", marca: "Antigüedad" },
+        { t: "La columna Actividad resume asistencias, incidencias y reconocimientos de cada uno.", marca: "Actividad" },
+        { t: "Tocá un renglón para abrir la ficha del funcionario." },
+      ], consejo: "Acá aparecen los mismos usuarios que en Usuarios y accesos. Para sumar a alguien nuevo, primero se crea su usuario." },
+    ],
+  },
+  {
+    id: "personal-ficha", grupo: "Personal", ruta: "/personal", titulo: "La ficha del funcionario: datos, contrato y documentos",
+    resumen: "Todo lo de una persona en un solo lugar: sus datos, su cargo y sus papeles.",
+    bloques: [
+      { img: "personal-ficha", alt: "Ficha del funcionario", pasos: [
+        { t: "Arriba está el resumen: asistencia, llegadas tardías, incidencias y reconocimientos.", marca: "Llegadas tardías" },
+        { t: "Las pestañas separan cada tema.", d: "Datos y contrato, Asistencia, Incidencias, Desempeño, Vacaciones, Documentos e Historial." },
+        { t: "En Datos y contrato están sus datos personales, el tipo de contrato, la fecha de ingreso y el cupo de vacaciones." },
+        { t: "A la derecha, Información del cargo muestra su área, cargo, supervisor y modalidad.", marca: "Información del cargo" },
+        { t: "Tocá Editar para completar lo que falta.", marca: "Editar" },
+      ] },
+      { img: "personal-editar", alt: "Editar los datos del cargo", pasos: [
+        { t: "Poné el código de empleado y el cargo." },
+        { t: "Elegí el área, la modalidad y quién es su supervisor." },
+        { t: "Indicá cuántos días de vacaciones le corresponden por año.", d: "Ese número es el cupo que se usa en la pestaña Vacaciones." },
+        { t: "Tocá Guardar." },
+      ], ojo: "El nombre, el correo, el teléfono y el salario no se cambian acá: se editan desde Usuarios y accesos." },
+      { img: "personal-ficha", alt: "Documentos del funcionario", pasos: [
+        { t: "Tocá Subir documento para guardar un papel de la persona.", d: "Por ejemplo el contrato firmado, la cédula o un certificado.", marca: "Subir documento" },
+        { t: "En la pestaña Documentos está la lista completa de lo subido.", marca: "Documentos" },
+        { t: "La pestaña Historial junta en una línea de tiempo todo lo que se fue cargando.", marca: "Historial" },
+      ] },
+    ],
+  },
+  {
+    id: "personal-asistencia", grupo: "Personal", ruta: "/personal", titulo: "Registrar la asistencia",
+    resumen: "Marcar cada jornada: presente, llegada tardía, ausencia o permiso.",
+    bloques: [
+      { img: "personal-asistencia", alt: "Pestaña Asistencia", pasos: [
+        { t: "Abrí la ficha del funcionario y entrá a la pestaña Asistencia." },
+        { t: "Elegí el mes que querés mirar." },
+        { t: "Los cuadros resumen el mes: porcentaje de asistencia, presentes, tardes, ausentes y justificadas.", marca: "% asistencia" },
+        { t: "Tocá Registrar para cargar una jornada.", marca: "Registrar" },
+      ] },
+      { img: "personal-asistencia-nueva", alt: "Registrar una jornada", pasos: [
+        { t: "Elegí la fecha." },
+        { t: "Elegí el estado de ese día.", d: "Presente, llegada tardía, ausente o con permiso." },
+        { t: "Si querés, anotá la hora de entrada y de salida." },
+        { t: "Podés agregar una observación." },
+        { t: "Tocá Registrar." },
+      ], consejo: "Si te equivocaste de mes, cambiá el mes arriba: la lista muestra solo las marcas de ese período." },
+    ],
+  },
+  {
+    id: "personal-incidencias", grupo: "Personal", ruta: "/personal", titulo: "Registrar una incidencia o un reconocimiento",
+    resumen: "Dejar asentadas llegadas tardías, ausencias, amonestaciones, suspensiones y reconocimientos.",
+    bloques: [
+      { img: "personal-incidencias", alt: "Pestaña Incidencias", pasos: [
+        { t: "Abrí la ficha del funcionario y entrá a la pestaña Incidencias." },
+        { t: "Filtrá por tipo, por estado o por período.", d: "De entrada muestra los últimos 12 meses.", marca: "Período" },
+        { t: "Tocá Registrar para cargar una nueva.", marca: "Registrar" },
+      ] },
+      { img: "personal-incidencia-nueva", alt: "Registrar una incidencia", pasos: [
+        { t: "Elegí el tipo.", d: "Llegada tardía, ausencia, amonestación, suspensión o reconocimiento." },
+        { t: "Elegí la fecha." },
+        { t: "Elegí el estado." },
+        { t: "Escribí qué pasó, con el detalle que haga falta.", d: "Por ejemplo: Ingreso a las 08:27 (27 min de atraso). Sin descripción no deja registrar." },
+        { t: "Tocá Registrar." },
+      ], consejo: "Los reconocimientos también van acá. Sirven para que lo bueno quede tan anotado como lo malo." },
+    ],
+  },
+  {
+    id: "personal-desempeno", grupo: "Personal", ruta: "/personal", titulo: "Cargar una evaluación de desempeño",
+    resumen: "Puntuar a la persona por competencias en cada período.",
+    bloques: [
+      { img: "personal-desempeno", alt: "Pestaña Desempeño", pasos: [
+        { t: "Abrí la ficha del funcionario y entrá a la pestaña Desempeño." },
+        { t: "Tocá Nueva evaluación.", marca: "Nueva evaluación" },
+      ] },
+      { img: "personal-evaluacion-nueva", alt: "Nueva evaluación de desempeño", pasos: [
+        { t: "Escribí el período.", d: "Por ejemplo: 2º semestre 2026." },
+        { t: "Puntuá cada competencia tocando las estrellas, de 1 a 5.", d: "Vienen cargadas Responsabilidad, Trabajo en equipo, Calidad y Proactividad." },
+        { t: "Con Agregar competencia sumás otra; con el tacho la quitás." },
+        { t: "Escribí las fortalezas, lo que tiene que mejorar y un comentario general." },
+        { t: "Abajo ves el promedio. Tocá Guardar." },
+      ] },
+    ],
+  },
+  {
+    id: "personal-vacaciones", grupo: "Personal", ruta: "/personal", titulo: "Cargar vacaciones y permisos",
+    resumen: "Pedir días, ver cuántos le quedan y seguir la aprobación.",
+    bloques: [
+      { img: "personal-vacaciones", alt: "Pestaña Vacaciones", pasos: [
+        { t: "Abrí la ficha del funcionario y entrá a la pestaña Vacaciones." },
+        { t: "Arriba ves el cupo del año, los días aprobados, los gozados y los disponibles.", marca: "Disponibles" },
+        { t: "Tocá Nueva solicitud.", marca: "Nueva solicitud" },
+      ] },
+      { img: "personal-vacacion-nueva", alt: "Nueva solicitud de vacaciones", pasos: [
+        { t: "Elegí el tipo.", d: "Vacaciones, permiso o licencia." },
+        { t: "Elegí desde y hasta qué día.", d: "Los días se cuentan solos, por días hábiles de lunes a viernes." },
+        { t: "Si querés, escribí el motivo." },
+        { t: "Tocá Solicitar." },
+      ], consejo: "El cupo anual se define en Datos y contrato, con el botón Editar." },
+    ],
+  },
+
+  // ── Administración ────────────────────────────────────────────────────────────────────
+  {
+    id: "planes", grupo: "Administración", ruta: "/planes", titulo: "Crear y mantener los planes",
+    resumen: "El catálogo de planes y servicios que se le cobran a los clientes.",
+    bloques: [
+      { img: "planes", alt: "Lista de planes", pasos: [
+        { t: "Arriba ves cuántos planes hay, cuántos activos y el total mensual estimado." },
+        { t: "Buscá por nombre, código o descripción.", marca: "Buscar por nombre, código, descripción…" },
+        { t: "Filtrá por estado o por periodicidad.", marca: "Todas las periodicidades" },
+        { t: "Cada renglón muestra el código, el tipo, el precio, cada cuánto se cobra y sus límites.", marca: "Periodicidad" },
+        { t: "Al final del renglón podés verlo, editarlo, desactivarlo o eliminarlo." },
+        { t: "Tocá Nuevo plan para crear uno.", marca: "Nuevo plan" },
+      ] },
+      { img: "plan-nuevo", alt: "Nuevo plan", pasos: [
+        { t: "Escribí el nombre del plan.", marca: "Nombre del plan *" },
+        { t: "Agregá una descripción breve.", marca: "Descripción" },
+        { t: "Elegí el tipo de servicio.", d: "Define en qué equipo cae el servicio en Cobranzas y cómo se clasifica el ingreso.", marca: "Tipo de servicio *" },
+        { t: "Poné el precio, la moneda y cada cuánto se cobra.", marca: "Precio *" },
+      ] },
+      { img: "plan-nuevo-2", alt: "Límites del plan", pasos: [
+        { t: "Si el plan tiene tope de usuarios, clientes o facturas, cargalo.", d: "Dejándolo en blanco queda ilimitado." },
+        { t: "Tocá Guardar plan." },
+      ] },
+      { img: "plan-ver", alt: "Detalle de un plan", pasos: [
+        { t: "Con Ver se abre el detalle del plan, con su precio y sus límites.", marca: "Límites del plan" },
+        { t: "Editar cambia sus datos.", marca: "Editar" },
+        { t: "Desactivar lo saca de la lista para elegir, sin borrarlo.", marca: "Desactivar" },
+      ], ojo: "Eliminar es definitivo. Si el plan ya se usó con algún cliente, conviene desactivarlo en vez de eliminarlo." },
+    ],
+  },
+  {
+    id: "configuracion", grupo: "Administración", ruta: "/configuracion", titulo: "El centro de configuración",
+    resumen: "Dónde se cambia cada ajuste general del sistema.",
+    bloques: [
+      { img: "config", alt: "Configuración Global", pasos: [
+        { t: "Cada tarjeta es un tema. Tocá Editar para entrar." },
+        { t: "Facturación: numeración, condiciones de pago y facturación electrónica.", marca: "Facturación" },
+        { t: "Políticas del sistema: descuentos máximos, retención de clientes y límites.", marca: "Políticas del sistema" },
+        { t: "Preferencias: moneda, zona horaria, idioma y formato de fecha.", marca: "Preferencias" },
+        { t: "Apariencia: el color del sistema para vos.", d: "Es personal: los demás no lo ven.", marca: "Apariencia" },
+        { t: "Métricas: las metas comerciales y financieras de los tableros.", marca: "Métricas" },
+        { t: "Comisiones: la política base y las escalas por monto.", marca: "Comisiones" },
+      ] },
+      { img: "config-2", alt: "Más tarjetas de configuración", pasos: [
+        { t: "Ayuda en línea: los procesos y políticas que el equipo consulta desde Ayuda." },
+        { t: "Tipificaciones: las familias, estados y sub-estados que se usan al tipificar un cliente.", marca: "Tipificaciones" },
+        { t: "Plan de Cuentas: las cuentas contables.", marca: "Plan de Cuentas" },
+        { t: "Bancos: los bancos que aparecen al registrar un cobro por transferencia.", marca: "Bancos" },
+        { t: "Organigrama: los cargos de la empresa y quién reporta a quién.", marca: "Organigrama" },
+      ] },
+      { img: "config-3", alt: "Configuración del omnicanal y los tableros", pasos: [
+        { t: "Más abajo están las vistas del inicio y la configuración de los tableros." },
+        { t: "Las tarjetas de Omnicanal manejan los canales, las colas, los flujos, los equipos y los horarios de atención." },
+      ], ojo: "Estos ajustes cambian el sistema para todos. Si no estás seguro de un cambio, consultá antes de guardar." },
+    ],
+  },
+  {
+    id: "config-facturacion", grupo: "Administración", ruta: "/configuracion/facturacion", titulo: "Configurar la facturación",
+    resumen: "Cómo se factura, con qué numeración y con qué condiciones de pago.",
+    bloques: [
+      { img: "config-facturacion", alt: "Modo de facturación", pasos: [
+        { t: "Elegí el modo de facturación.", marca: "Modo de facturación" },
+        { t: "Sin factura fiscal: solo registra ventas internas.", marca: "Sin factura fiscal" },
+        { t: "Facturación electrónica SIFEN: emite los documentos electrónicos ante la SET.", marca: "Facturación electrónica SIFEN" },
+        { t: "Autoimpresor: factura impresa con timbrado autorizado.", marca: "Autoimpresor / factura impresa" },
+        { t: "Elegí cómo se imprime por defecto.", d: "PDF A4 para impresoras comunes.", marca: "Tipo de impresión por defecto" },
+        { t: "Con Configurar SIFEN se cargan el timbrado, el certificado y el ambiente.", marca: "Configurar SIFEN" },
+      ] },
+      { img: "config-facturacion-2", alt: "Numeración y condiciones de pago", pasos: [
+        { t: "Este interruptor suma el perfil tributario en la ficha de cada cliente.", marca: "Activar gestión tributaria de clientes" },
+        { t: "Poné el prefijo de las facturas y desde qué número arrancan.", d: "Abajo ves una vista previa de cómo queda.", marca: "Prefijo de factura" },
+        { t: "Indicá a cuántos días vencen las facturas a crédito que no tienen plazo propio.", marca: "Días de vencimiento por defecto" },
+        { t: "Indicá el interés mensual que se aplica a lo vencido.", marca: "Interés moratorio" },
+      ] },
+      { img: "config-facturacion-3", alt: "Guardar la configuración", pasos: [
+        { t: "El resumen de abajo muestra cómo queda todo." },
+        { t: "Tocá Guardar configuración." },
+      ], ojo: "Los cambios se aplican enseguida en todo el sistema. Cambiar el modo de facturación o la numeración afecta a las próximas facturas de todos." },
+    ],
+  },
+  {
+    id: "equipos-supervision", grupo: "Administración", ruta: "/configuracion/omnicanal-equipos", titulo: "Definir qué supervisor ve a qué agentes",
+    resumen: "Armar los equipos del chat: cada supervisor con sus agentes.",
+    bloques: [
+      { img: "equipos-supervision", alt: "Equipos y supervisión omnicanal", pasos: [
+        { t: "Elegí el supervisor.", d: "Solo aparecen los usuarios con nivel Supervisor." },
+        { t: "Elegí el agente que va a tener a cargo.", d: "Solo aparecen los usuarios con nivel Usuario que ya están en alguna cola." },
+        { t: "Tocá Asignar agente al supervisor.", marca: "Asignar agente al supervisor" },
+        { t: "Abajo queda el equipo de cada supervisor. Con Quitar sacás a un agente.", marca: "Equipo por supervisor" },
+      ], consejo: "El supervisor ve las conversaciones, el historial y el monitoreo solo de los agentes que tiene asignados acá." },
+      { img: "equipos-supervision", alt: "Colas y enrutamiento", pasos: [
+        { t: "Si un agente no aparece en la lista, todavía no está en ninguna cola.", d: "Se lo agrega desde Colas y enrutamiento.", marca: "Colas y enrutamiento" },
+      ] },
+    ],
+  },
+
   // ── Equipo ────────────────────────────────────────────────────────────────────────────
   {
     id: "usuario-nuevo", grupo: "Equipo", ruta: "/usuarios", titulo: "Crear un usuario",
@@ -1425,6 +1644,45 @@ export const GUIAS: Guia[] = [
         { t: "Más abajo, elegí el nivel de acceso.", d: "Usuario, Supervisor o Administrador.", marca: "Nivel de acceso" },
         { t: "Al final, poné una contraseña de al menos 6 caracteres y tocá Guardar usuario." },
       ], ojo: "Administrador ve y puede cambiar todo. Dalo solo a quien de verdad lo necesita." },
+    ],
+  },
+  {
+    id: "usuario-editar", grupo: "Equipo", ruta: "/usuarios", titulo: "Cambiar los accesos de un usuario",
+    resumen: "Cambiar su nivel, sus marcas, su contraseña, o darlo de baja.",
+    bloques: [
+      { img: "usuarios", alt: "Lista de usuarios", pasos: [
+        { t: "Buscá a la persona.", marca: "Buscar por nombre, email, teléfono o rol…" },
+        { t: "Al final de su renglón, tocá Ver para mirar sus datos o Editar para cambiarlos." },
+      ] },
+      { img: "usuario-ver", alt: "Detalle del usuario", pasos: [
+        { t: "Ves sus datos personales y laborales.", marca: "Datos personales" },
+        { t: "Con Editar pasás a cambiarlos.", marca: "Editar" },
+        { t: "Dar de baja le corta el acceso al sistema.", marca: "Dar de baja" },
+      ], ojo: "Dar de baja a alguien le impide entrar. Hacelo cuando la persona deja de trabajar en la empresa." },
+      { img: "usuario-accesos", alt: "Accesos del sistema", pasos: [
+        { t: "Elegí el nivel de acceso.", d: "Usuario, Supervisor o Administrador.", marca: "Nivel de acceso" },
+        { t: "Elegí su área.", marca: "Área" },
+        { t: "Es QA: lo habilita para el control de calidad." },
+        { t: "Es técnico: aparece para elegirlo como técnico de un proyecto." },
+        { t: "Es project manager: aparece para elegirlo como PM." },
+        { t: "Avisarle de todas las entregas: recibe un aviso cada vez que se entrega un proyecto." },
+      ] },
+      { img: "usuario-accesos-2", alt: "Contraseña y omnicanal", pasos: [
+        { t: "Para cambiarle la contraseña, escribila dos veces y tocá Actualizar contraseña.", d: "Mínimo 6 caracteres." },
+        { t: "Tildá Habilitar como agente omnicanal si va a atender chats." },
+        { t: "Tocá Guardar cambios." },
+      ] },
+    ],
+  },
+  {
+    id: "organigrama", grupo: "Equipo", ruta: "/organigrama", titulo: "Ver el organigrama",
+    resumen: "Quién ocupa cada cargo y a quién reporta.",
+    bloques: [
+      { img: "organigrama", alt: "Organigrama de la empresa", pasos: [
+        { t: "Cada tarjeta es un cargo, con la persona que lo ocupa." },
+        { t: "Las líneas muestran a quién reporta cada uno." },
+        { t: "Si no entra en la pantalla, corré el dibujo hacia los costados." },
+      ], consejo: "Los cargos se cargan y se ordenan desde Administración, Configuración, tarjeta Organigrama." },
     ],
   },
   {

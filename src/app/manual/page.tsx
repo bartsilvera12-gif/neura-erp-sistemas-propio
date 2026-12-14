@@ -10,7 +10,7 @@ import { createContext, Suspense, useContext, useEffect, useMemo, useState, type
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Gauge, ShieldCheck, Receipt, ShoppingCart, Package, Lightbulb, LifeBuoy, MessageCircle,
+  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Gauge, ShieldCheck, Receipt, ShoppingCart, Package, ClipboardList, Settings, Lightbulb, LifeBuoy, MessageCircle,
   Rocket, Search, Users, X, ArrowUp, IdCard,
 } from "lucide-react";
 import { GUIAS, LLEGAR, MENUS, PANELES, type Guia } from "@/lib/manual/contenido";
@@ -42,7 +42,9 @@ const TEMAS: { grupo: string; titulo: string; detalle: string; Icono: ComponentT
   { grupo: "Cobros", titulo: "Cobros y comisiones", detalle: "Quién debe, registrar pagos y comisiones del mes", Icono: Banknote },
   { grupo: "Gastos y compras", titulo: "Gastos y compras", detalle: "Pedir, aprobar y pagar gastos y compras", Icono: Receipt },
   { grupo: "Reportes", titulo: "Ver los números", detalle: "Reportes para mirar y bajar en Excel", Icono: BarChart3 },
-  { grupo: "Equipo", titulo: "El equipo", detalle: "Usuarios, accesos y guardias", Icono: IdCard },
+  { grupo: "Personal", titulo: "Personal (RRHH)", detalle: "Fichas, asistencia, incidencias, desempeño y vacaciones", Icono: ClipboardList },
+  { grupo: "Administración", titulo: "Administración", detalle: "Planes, configuración general, facturación y equipos", Icono: Settings },
+  { grupo: "Equipo", titulo: "El equipo", detalle: "Usuarios, accesos, guardias y organigrama", Icono: IdCard },
   { grupo: "Primeros pasos", titulo: "Lo básico", detalle: "Cómo moverte por el sistema", Icono: Rocket },
 ];
 

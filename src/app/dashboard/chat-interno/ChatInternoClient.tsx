@@ -599,7 +599,7 @@ function alturasDeBarras(semilla: string): number[] {
  * (se puede tocar en cualquier punto para saltar ahí), el tiempo y la velocidad. Reemplaza al
  * reproductor del navegador, que es gris, ancho y distinto en cada uno.
  */
-function AudioMensaje({ src }: { src: string }) {
+function AudioMensaje({ src, onDescargar }: { src: string; onDescargar: () => void }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [sonando, setSonando] = useState(false);
   const [t, setT] = useState(0);
@@ -640,7 +640,7 @@ function AudioMensaje({ src }: { src: string }) {
   };
 
   return (
-    <div className="flex w-[270px] max-w-full items-center gap-2.5 py-0.5">
+    <div className="flex w-[300px] max-w-full items-center gap-2 py-0.5">
       <audio
         ref={ref}
         src={src}
@@ -694,6 +694,15 @@ function AudioMensaje({ src }: { src: string }) {
       >
         {VELOCIDADES[vel]}x
       </button>
+      <button
+        type="button"
+        onClick={onDescargar}
+        title="Descargar audio"
+        aria-label="Descargar audio"
+        className="shrink-0 rounded-full p-1.5 text-slate-500 transition hover:bg-black/[0.06] hover:text-slate-700"
+      >
+        <Download className="h-4 w-4" />
+      </button>
     </div>
   );
 }
@@ -717,7 +726,7 @@ function Adjuntito({
   const tipo = tipoDe(a);
 
   if (tipo === "audio" && a.url) {
-    return <AudioMensaje src={a.url} />;
+    return <AudioMensaje src={a.url} onDescargar={onDescargar} />;
   }
 
   if ((tipo === "imagen" || tipo === "video") && a.url) {
@@ -4165,7 +4174,9 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
                         </span>
                         <span className="ml-auto shrink-0 text-[10.5px] text-slate-400">{fechaCorta(a.created_at)}</span>
                       </span>
-                      {a.url ? <AudioMensaje src={a.url} /> : null}
+                      {a.url ? (
+                        <AudioMensaje src={a.url} onDescargar={() => void descargar({ ...a, clase: "audio" })} />
+                      ) : null}
                     </li>
                   ))}
                 </ul>

@@ -481,10 +481,12 @@ function FilaGuia({ g, n, pasos, img }: { g: Guia; n: number; pasos: number; img
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/guias/${carpetaDe(img, carpetas)}/${img}.webp`} alt="" loading="lazy" className="h-full w-full object-cover object-left-top transition-transform duration-300 group-hover:scale-[1.04]" />
         ) : null}
-        <span className="absolute left-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-[var(--brand)] text-sm font-bold text-white shadow ring-2 ring-white">{n}</span>
       </span>
       <span className="flex flex-1 flex-col gap-1 p-4">
-        <span className="text-base font-semibold leading-snug text-slate-900">{g.titulo}</span>
+        <span className="flex items-start gap-2.5">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-sm font-bold text-white">{n}</span>
+          <span className="pt-0.5 text-base font-semibold leading-snug text-slate-900">{g.titulo}</span>
+        </span>
         {g.resumen ? <span className="text-sm leading-snug text-slate-500">{g.resumen}</span> : null}
         <span className="mt-auto flex items-center justify-between pt-2">
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">{pasos} pasos</span>

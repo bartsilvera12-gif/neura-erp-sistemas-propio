@@ -1,0 +1,6 @@
+[
+ {"ir":"/dashboard/proyectos"},{"clic":"Casa do chopp"},{"rol":["button","QA"]},{"auto":["Sin sub-etapa"]},
+ {"medir":["proyecto-qa","Nueva observación","Filtros","Secciones","Revisiones","Lista","Iniciar nueva revisión","Copiar","Exportar","Clonar","Buscar…"]},{"foto":"proyecto-qa"},
+ {"rol":["button","Credenciales"]},{"auto":["Sin sub-etapa"]},
+ {"medir":["proyecto-credenciales","Nuevo grupo","Todo","Editar credencial","Eliminar credencial","Copiar usuario","Mostrar contraseña","Copiar contraseña","Credenciales del proyecto"]},{"foto":"proyecto-credenciales"}
+]

@@ -10,7 +10,7 @@ import { createContext, Suspense, useContext, useEffect, useMemo, useState, type
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Lightbulb, LifeBuoy, MessageCircle,
+  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Gauge, ShieldCheck, Lightbulb, LifeBuoy, MessageCircle,
   Rocket, Search, Users, X, ArrowUp, IdCard,
 } from "lucide-react";
 import { GUIAS, LLEGAR, MENUS, PANELES, type Guia } from "@/lib/manual/contenido";
@@ -34,7 +34,9 @@ const TEMAS: { grupo: string; titulo: string; detalle: string; Icono: ComponentT
   { grupo: "Atención al cliente", titulo: "Chats", detalle: "Responder, transferir y finalizar conversaciones", Icono: MessageCircle },
   { grupo: "Soporte", titulo: "Tickets de soporte", detalle: "Cargar un ticket y seguirlo hasta el cierre", Icono: LifeBuoy },
   { grupo: "Clientes y ventas", titulo: "Clientes y prospectos", detalle: "Cargar clientes, seguir prospectos y agendar", Icono: Users },
-  { grupo: "Proyectos", titulo: "Proyectos", detalle: "Crear un proyecto y moverlo por sus etapas", Icono: FolderKanban },
+  { grupo: "Proyectos", titulo: "Proyectos", detalle: "Crear, buscar y seguir cada proyecto hasta la entrega", Icono: FolderKanban },
+  { grupo: "Tableros y producción", titulo: "Tableros y producción", detalle: "Cómo viene el trabajo: estados, tiempos y carga del equipo", Icono: Gauge },
+  { grupo: "QA Center", titulo: "QA Center", detalle: "Probar un sistema antes de entregarlo", Icono: ShieldCheck },
   { grupo: "Cobros", titulo: "Cobranzas", detalle: "Quién debe y cómo va cada cuota", Icono: Banknote },
   { grupo: "Reportes", titulo: "Ver los números", detalle: "Reportes para mirar y bajar en Excel", Icono: BarChart3 },
   { grupo: "Equipo", titulo: "El equipo", detalle: "Usuarios, accesos y guardias", Icono: IdCard },
@@ -57,9 +59,9 @@ function diapositivas(g: Guia, rubro: RubroImagen): Diapositiva[] {
   const out: Diapositiva[] = [];
   const llegar = LLEGAR[g.id];
   if (llegar) {
-    const [seccion, tarjeta] = llegar;
+    const [seccion, tarjeta, portada] = llegar;
     out.push({ frase: `En el menú de la izquierda, tocá ${seccion}.`, aclara: "En el celular, el menú se abre con el botón de las tres rayitas.", img: MENUS[seccion] ?? "inicio", marca: seccion, notas: [] });
-    if (tarjeta) out.push({ frase: `Tocá ${tarjeta}.`, img: PANELES[seccion], marca: tarjeta, notas: [] });
+    if (tarjeta) out.push({ frase: `Tocá ${tarjeta}.`, img: portada ?? PANELES[seccion], marca: tarjeta, notas: [] });
   }
   for (const b of g.bloques) {
     if (b.rubro && b.rubro !== rubro) continue;

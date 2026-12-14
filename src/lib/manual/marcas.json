@@ -61,36 +61,40 @@
   },
   "panel-comercial": {
    "Clientes": {
-    "x": 20.8,
-    "y": 36.6
+    "x": 23.4,
+    "y": 41.1
    },
    "CRM Funnel": {
-    "x": 46.9,
-    "y": 36.6
+    "x": 48.5,
+    "y": 41.1
    },
    "Gestión Clientes": {
-    "x": 72.9,
-    "y": 36.6
+    "x": 73.6,
+    "y": 41.1
    },
    "Propuestas": {
-    "x": 20.8,
-    "y": 55
+    "x": 23.4,
+    "y": 61.9
    },
    "Comisiones": {
-    "x": 46.9,
-    "y": 55
+    "x": 48.5,
+    "y": 61.9
    },
    "Planes": {
-    "x": 72.9,
-    "y": 55
+    "x": 73.6,
+    "y": 61.9
    },
    "Agenda": {
-    "x": 20.8,
-    "y": 73.4
+    "x": 23.4,
+    "y": 82.6
    },
    "Proyectos": {
-    "x": 46.9,
-    "y": 73.4
+    "x": 48.5,
+    "y": 82.6
+   },
+   "QA Center": {
+    "x": 73.6,
+    "y": 82.6
    }
   },
   "panel-finanzas": {
@@ -550,6 +554,442 @@
    "Elegir de los clientes": {
     "x": 54,
     "y": 97.8
+   }
+  },
+  "panel-comercial-2": {
+   "Agenda": {
+    "x": 23.4,
+    "y": 69.5
+   },
+   "Proyectos": {
+    "x": 48.3,
+    "y": 69.6
+   },
+   "QA Center": {
+    "x": 73.6,
+    "y": 69.5
+   },
+   "Tableros": {
+    "x": 23.4,
+    "y": 90.3
+   }
+  },
+  "panel-operaciones": {
+   "Productos": {
+    "x": 23.4,
+    "y": 41.1
+   },
+   "Movimientos": {
+    "x": 48.5,
+    "y": 41.1
+   },
+   "Ajustes y pérdidas": {
+    "x": 73.6,
+    "y": 41.1
+   },
+   "Traslados": {
+    "x": 23.4,
+    "y": 61.9
+   },
+   "Depósitos": {
+    "x": 48.5,
+    "y": 61.9
+   },
+   "Categorías": {
+    "x": 73.6,
+    "y": 61.9
+   },
+   "Producción": {
+    "x": 23.4,
+    "y": 82.6
+   }
+  },
+  "proyectos-lista": {
+   "Buscar cliente, tipo, estado o responsable…": {
+    "x": 22.2,
+    "y": 33.1
+   },
+   "Mías": {
+    "x": 50.7,
+    "y": 22.5
+   },
+   "En proceso": {
+    "x": 59.6,
+    "y": 22.5
+   },
+   "Todos los estados": {
+    "x": 54.8,
+    "y": 33.1
+   },
+   "Todos los tipos": {
+    "x": 69.5,
+    "y": 33.1
+   },
+   "Resp. comercial": {
+    "x": 82.6,
+    "y": 33.1
+   },
+   "Desde": {
+    "x": 43.7,
+    "y": 39.4
+   },
+   "Lista": {
+    "x": 81.7,
+    "y": 22.5
+   },
+   "Tareas del equipo": {
+    "x": 29.9,
+    "y": 22.5
+   },
+   "Páginas": {
+    "x": 22.2,
+    "y": 22.5
+   },
+   "Reportes": {
+    "x": 42.1,
+    "y": 22.5
+   }
+  },
+  "proyecto-ficha": {
+   "Proyecto Web": {
+    "x": 13.1,
+    "y": 23.3
+   },
+   "Revisión Cliente": {
+    "x": 27,
+    "y": 23.3
+   },
+   "Sin sub-etapa": {
+    "x": 41.7,
+    "y": 23.3
+   },
+   "WhatsApp": {
+    "x": 75.4,
+    "y": 42.5
+   },
+   "Asesor comercial": {
+    "x": 13.6,
+    "y": 61.9
+   },
+   "SLA acumulado": {
+    "x": 66.1,
+    "y": 57.7
+   },
+   "Datos": {
+    "x": 19.9,
+    "y": 32.7
+   },
+   "Comentarios": {
+    "x": 30.9,
+    "y": 32.7
+   },
+   "QA": {
+    "x": 26.2,
+    "y": 32.7
+   },
+   "Credenciales": {
+    "x": 40.9,
+    "y": 32.7
+   },
+   "Acceso": {
+    "x": 51,
+    "y": 32.7
+   }
+  },
+  "proyecto-datos": {
+   "Cliente asignado": {
+    "x": 14.8,
+    "y": 57.6
+   },
+   "Factura de la venta (opcional)": {
+    "x": 14.8,
+    "y": 68.1
+   },
+   "Asesor comercial": {
+    "x": 14.8,
+    "y": 86.4
+   },
+   "Guardar datos": {
+    "x": 77.4,
+    "y": 43.6
+   }
+  },
+  "proyecto-qa": {
+   "Nueva observación": {
+    "x": 12,
+    "y": 41.6
+   },
+   "Filtros": {
+    "x": 46.9,
+    "y": 41.6
+   },
+   "Revisiones": {
+    "x": 63,
+    "y": 41.6
+   },
+   "Iniciar nueva revisión": {
+    "x": 77.9,
+    "y": 41.6
+   },
+   "Copiar": {
+    "x": 59.7,
+    "y": 47.3
+   },
+   "Exportar": {
+    "x": 66.2,
+    "y": 47.3
+   },
+   "Clonar": {
+    "x": 73.4,
+    "y": 47.3
+   }
+  },
+  "proyecto-comentarios": {
+   "Comercial": {
+    "x": 73.1,
+    "y": 43.7
+   },
+   "Comentario para el PM · @ para mencionar": {
+    "x": 13.6,
+    "y": 54.1
+   },
+   "Archivo": {
+    "x": 21,
+    "y": 63.7
+   },
+   "Publicar": {
+    "x": 13.6,
+    "y": 63.7
+   },
+   "Reenviar comentario al otro canal": {
+    "x": 82.9,
+    "y": 71.4
+   }
+  },
+  "proyecto-credenciales": {
+   "Nuevo grupo": {
+    "x": 77.3,
+    "y": 41.2
+   },
+   "Copiar usuario": {
+    "x": 45.5,
+    "y": 66.6
+   },
+   "Mostrar contraseña": {
+    "x": 42.4,
+    "y": 77.8
+   },
+   "Todo": {
+    "x": 37.5,
+    "y": 49.8
+   },
+   "Editar credencial": {
+    "x": 42.7,
+    "y": 49.8
+   }
+  },
+  "proyecto-acceso": {
+   "Sistema activo": {
+    "x": 13.6,
+    "y": 46.3
+   },
+   "Dominios del sistema": {
+    "x": 13.6,
+    "y": 65
+   },
+   "Agregar": {
+    "x": 78.4,
+    "y": 76.2
+   },
+   "Bloquear sistema": {
+    "x": 13.6,
+    "y": 54.2
+   }
+  },
+  "proyecto-historial": {
+   "Más recientes primero": {
+    "x": 75.8,
+    "y": 40.8
+   }
+  },
+  "proyectos-paginas": {
+   "Acceso al sitio": {
+    "x": 74.9,
+    "y": 37.4
+   },
+   "Buscar por cliente, rubro, vendedor o dominio…": {
+    "x": 23,
+    "y": 29.1
+   },
+   "Volver al tablero": {
+    "x": 85.4,
+    "y": 16.1
+   }
+  },
+  "proyectos-tareas": {
+   "Copiar para WhatsApp": {
+    "x": 22.2,
+    "y": 27.2
+   }
+  },
+  "proyectos-reportes": {
+   "Mes a consultar": {
+    "x": 26.6,
+    "y": 30.4
+   },
+   "Mes actual": {
+    "x": 46.4,
+    "y": 30.4
+   }
+  },
+  "tableros": {
+   "Desde": {
+    "x": 21.3,
+    "y": 20.7
+   },
+   "Tipo": {
+    "x": 52.8,
+    "y": 20.7
+   },
+   "Proyectos por estado": {
+    "x": 21.6,
+    "y": 49
+   },
+   "Por programador": {
+    "x": 21.6,
+    "y": 70.5
+   },
+   "Definir tiempos →": {
+    "x": 89.5,
+    "y": 49
+   },
+   "SLA": {
+    "x": 36.4,
+    "y": 13
+   }
+  },
+  "tableros-totales": {
+   "Todos los ERP": {
+    "x": 25.5,
+    "y": 27
+   },
+   "Buscar proyecto, cliente, técnico o estado…": {
+    "x": 20.3,
+    "y": 47.8
+   }
+  },
+  "tableros-sla": {
+   "Semáforo SLA": {
+    "x": 23.5,
+    "y": 61.5
+   },
+   "Cumplimiento por responsable técnico": {
+    "x": 48.5,
+    "y": 61.5
+   },
+   "PDF": {
+    "x": 64.4,
+    "y": 23.1
+   }
+  },
+  "produccion": {
+   "WIP activo": {
+    "x": 34.8,
+    "y": 23.2
+   },
+   "Ritmo del mes": {
+    "x": 22,
+    "y": 42.5
+   },
+   "Salud de producción": {
+    "x": 74.7,
+    "y": 42.5
+   },
+   "Carga del equipo": {
+    "x": 23.4,
+    "y": 94
+   },
+   "Cuellos de botella": {
+    "x": 49.7,
+    "y": 94
+   }
+  },
+  "qa-center": {
+   "En desarrollo": {
+    "x": 23.2,
+    "y": 42
+   },
+   "Buscar proyecto, repo, URL…": {
+    "x": 70,
+    "y": 35.7
+   },
+   "Nuevo proyecto": {
+    "x": 85.4,
+    "y": 16.6
+   }
+  },
+  "qa-proyecto": {
+   "Ejecutar pruebas funcionales": {
+    "x": 18.2,
+    "y": 41.2
+   },
+   "Credenciales QA": {
+    "x": 19.6,
+    "y": 80.6
+   },
+   "Renovar autorización": {
+    "x": 58.7,
+    "y": 89.2
+   },
+   "Entregar al cliente": {
+    "x": 72.1,
+    "y": 89.2
+   }
+  },
+  "qa-resultados": {
+   "Con fallas": {
+    "x": 89,
+    "y": 15
+   }
+  },
+  "gestion-clientes": {
+   "Nombre, RUC, teléfono, correo, documento, código…": {
+    "x": 35.9,
+    "y": 69.3
+   }
+  },
+  "gestion-cliente": {
+   "Tipificación": {
+    "x": 22,
+    "y": 50.8
+   },
+   "Contactos": {
+    "x": 30.6,
+    "y": 50.8
+   },
+   "Facturación": {
+    "x": 38.8,
+    "y": 50.8
+   },
+   "Servicios asociados": {
+    "x": 57.3,
+    "y": 50.8
+   },
+   "Historial cliente": {
+    "x": 22,
+    "y": 55.4
+   },
+   "Proyectos": {
+    "x": 43.5,
+    "y": 55.4
+   },
+   "Filtros facturas": {
+    "x": 87.3,
+    "y": 23.9
+   },
+   "Cambiar": {
+    "x": 32.5,
+    "y": 23.9
    }
   }
  }

@@ -21,13 +21,30 @@ export type Guia = {
 };
 
 /** Cómo se llega a la pantalla de cada guía: el renglón del menú y la tarjeta de su portada. */
-export const LLEGAR: Record<string, [string, string?]> = {
+/** El tercer dato es la captura de la portada, cuando la tarjeta no entra en la primera (hay que bajar). */
+export const LLEGAR: Record<string, [string, string?, string?]> = {
   cliente: ["Comercial", "Clientes"],
   crm: ["Comercial", "CRM Funnel"],
   agenda: ["Comercial", "Agenda"],
   propuestas: ["Comercial", "Propuestas"],
   "proyecto-nuevo": ["Comercial", "Proyectos"],
   "proyecto-mover": ["Comercial", "Proyectos"],
+  "proyecto-buscar": ["Comercial", "Proyectos"],
+  "proyecto-ficha": ["Comercial", "Proyectos"],
+  "proyecto-datos": ["Comercial", "Proyectos"],
+  "proyecto-comentarios": ["Comercial", "Proyectos"],
+  "proyecto-qa": ["Comercial", "Proyectos"],
+  "proyecto-credenciales": ["Comercial", "Proyectos"],
+  "proyecto-acceso": ["Comercial", "Proyectos"],
+  "proyectos-tareas": ["Comercial", "Proyectos"],
+  "proyectos-paginas": ["Comercial", "Proyectos"],
+  "proyectos-reportes": ["Comercial", "Proyectos"],
+  tableros: ["Comercial", "Tableros", "panel-comercial-2"],
+  "tableros-sla": ["Comercial", "Tableros", "panel-comercial-2"],
+  produccion: ["Operaciones", "Producción"],
+  "qa-center": ["Comercial", "QA Center"],
+  "qa-resultados": ["Comercial", "QA Center"],
+  "gestion-clientes": ["Comercial", "Gestión Clientes"],
   "chat-responder": ["Omnicanal", "Conversaciones"],
   "chat-transferir": ["Omnicanal", "Conversaciones"],
   "chat-finalizar": ["Omnicanal", "Conversaciones"],
@@ -42,6 +59,7 @@ export const LLEGAR: Record<string, [string, string?]> = {
 export const PANELES: Record<string, string> = {
   Comercial: "panel-comercial",
   Finanzas: "panel-finanzas",
+  Operaciones: "panel-operaciones",
   Omnicanal: "panel-omnicanal",
   Soporte: "panel-soporte",
   RRHH: "panel-rrhh",
@@ -154,6 +172,30 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  {
+    id: "gestion-clientes", grupo: "Clientes y ventas", ruta: "/gestion-clientes", titulo: "Atender a un cliente desde Gestión",
+    resumen: "Buscar al cliente y ver sus facturas, sus servicios y su historial en una sola pantalla.",
+    bloques: [
+      { img: "gestion-clientes", alt: "Buscador de Gestión del Cliente", pasos: [
+        { t: "Escribí el nombre, el RUC, el teléfono o el correo del cliente.", d: "Un solo campo busca en todos esos datos.", marca: "Nombre, RUC, teléfono, correo, documento, código…" },
+        { t: "Tocá al cliente en la lista que aparece." },
+      ] },
+      { img: "gestion-cliente", alt: "Un cliente abierto en Gestión del Cliente", pasos: [
+        { t: "Arriba están sus datos: RUC, contacto, teléfono, tipo de cliente y si está activo." },
+        { t: "Tipificación registra por qué se comunicó y qué se le respondió.", d: "Si es un problema o un pedido de cambio, desde ahí se carga el ticket de Soporte.", marca: "Tipificación" },
+        { t: "Contactos muestra las personas de esa empresa.", marca: "Contactos" },
+        { t: "Facturación muestra sus facturas, y Facturar venta emite una nueva.", marca: "Facturación" },
+        { t: "Servicios asociados, Cambio de plan y Cambio fecha venc. son para su suscripción.", marca: "Servicios asociados" },
+        { t: "Historial cliente muestra todo lo que se gestionó con él.", marca: "Historial cliente" },
+        { t: "Proyectos abre los trabajos que tiene con nosotros.", marca: "Proyectos" },
+      ] },
+      { img: "gestion-cliente", alt: "Facturas del cliente en Gestión", pasos: [
+        { t: "Abajo están sus facturas: cuántas tiene, cuánto debe y cuáles están vencidas.", d: "En rojo, las vencidas con sus días de mora." },
+        { t: "Con Filtros facturas elegís qué facturas ver.", marca: "Filtros facturas" },
+        { t: "Para atender a otro cliente, tocá Cambiar.", marca: "Cambiar" },
+      ], ojo: "Cobrar, Anular, Cambio de plan y Cambio de fecha modifican la cuenta del cliente de verdad. Usalos solo cuando corresponde." },
+    ],
+  },
   // ── Atención al cliente ───────────────────────────────────────────────────────────────
   {
     id: "chat-responder", grupo: "Atención al cliente", ruta: "/dashboard/conversaciones", titulo: "Responder los chats",
@@ -258,6 +300,282 @@ export const GUIAS: Guia[] = [
     ],
   },
 
+  {
+    id: "proyecto-buscar", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Encontrar un proyecto",
+    resumen: "Buscar, filtrar por estado, tipo o responsable, y ver solo los tuyos.",
+    bloques: [
+      { img: "proyectos-lista", alt: "Proyectos en vista de lista, con los filtros arriba", pasos: [
+        { t: "Escribí el cliente, el tipo, el estado o el responsable en el buscador.", d: "Busca mientras escribís, no hace falta apretar Enter.", marca: "Buscar cliente, tipo, estado o responsable…" },
+        { t: "Con «Mías» ves solo los proyectos donde sos responsable.", d: "«Todas» vuelve a mostrar los de todo el equipo.", marca: "Mías" },
+        { t: "«En proceso» esconde los entregados, pausados y cancelados.", d: "Sirve para ver solo lo que está en trabajo ahora.", marca: "En proceso" },
+        { t: "Filtrá por estado.", marca: "Todos los estados" },
+        { t: "Filtrá por tipo de proyecto.", d: "Web, SaaS / ERP, o los dos juntos.", marca: "Todos los tipos" },
+        { t: "Filtrá por responsable comercial o por técnico.", marca: "Resp. comercial" },
+        { t: "Para ver los entregados en un período, poné las fechas en Desde y Hasta.", marca: "Desde" },
+      ], consejo: "Los filtros se suman: podés combinar estado, tipo y responsable. Para sacarlos, volvé a elegir «Todos»." },
+      { img: "proyectos-lista", alt: "Vista de lista de proyectos", pasos: [
+        { t: "En Lista, cada renglón es un proyecto con su tipo, prioridad, estado y responsables.", marca: "Lista" },
+        { t: "La última columna muestra la última actividad y cuánto lleva en el área.", d: "Si un proyecto lleva muchos días sin moverse, se nota acá." },
+        { t: "Tocá el nombre del proyecto para abrir su ficha." },
+      ], ojo: "El desplegable de Estado de cada renglón cambia el estado del proyecto en el momento: no lo toques para «mirar»." },
+    ],
+  },
+  {
+    id: "proyecto-ficha", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Leer la ficha de un proyecto",
+    resumen: "Qué muestra cada pestaña y cómo cambiar el tipo, el estado y la sub-etapa.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto, pestaña Resumen", texto: "Abrí un proyecto tocando su tarjeta en el tablero, o su nombre en la lista.", pasos: [
+        { t: "Arriba están el nombre, el tipo de proyecto y el avance." },
+        { t: "Con el primer desplegable cambiás el tipo de proyecto.", marca: "Proyecto Web" },
+        { t: "Con el segundo cambiás el estado.", d: "Es lo mismo que mover la tarjeta de columna en el tablero.", marca: "Revisión Cliente" },
+        { t: "Con el tercero marcás la sub-etapa dentro de ese estado.", d: "Por ejemplo, dentro de desarrollo: Esqueleto finalizado, QA, Finalizado.", marca: "Sin sub-etapa" },
+      ] },
+      { img: "proyecto-ficha", alt: "Pestaña Resumen de la ficha", pasos: [
+        { t: "Resumen muestra el cliente, su contacto y su WhatsApp.", d: "Con el ícono de copiar al lado de cada dato lo llevás al portapapeles.", marca: "WhatsApp" },
+        { t: "Más abajo, quién lo vendió, qué técnico lo tiene y la fecha prometida.", marca: "Asesor comercial" },
+        { t: "SLA acumulado dice cuánto tiempo lleva el proyecto de cada lado.", d: "Tiempo interno es nuestro; Espera cliente es lo que tardó el cliente; Pausado no cuenta para nadie.", marca: "SLA acumulado" },
+      ] },
+      { img: "proyecto-historial", alt: "Pestaña Historial de la ficha", pasos: [
+        { t: "Historial muestra cada cambio de estado, con día, hora y quién lo hizo.", d: "También las reasignaciones de técnico." },
+        { t: "En cada movimiento ves cuánto tiempo estuvo en el estado anterior." },
+        { t: "Con este botón das vuelta el orden: lo más nuevo arriba o lo más viejo arriba.", marca: "Más recientes primero" },
+      ], consejo: "Las otras pestañas tienen su propia guía: Datos, QA, Comentarios, Credenciales y Acceso." },
+      { ojo: "El botón Eliminar borra el proyecto. Si el trabajo se cayó, lo correcto es pasarlo a Cancelado, no eliminarlo." },
+    ],
+  },
+  {
+    id: "proyecto-datos", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Cambiar los datos de un proyecto",
+    resumen: "Cliente, factura de la venta, asesor, técnico y prioridad.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto", pasos: [
+        { t: "Con la ficha abierta, tocá Datos.", marca: "Datos" },
+      ] },
+      { img: "proyecto-datos", alt: "Pestaña Datos de la ficha", pasos: [
+        { t: "Arriba está el cliente asignado.", d: "Si el proyecto se creó sin cliente, buscalo acá por nombre o empresa.", marca: "Cliente asignado" },
+        { t: "Elegí la factura de la venta, si ya está emitida.", d: "Así se ve desde el proyecto si el cliente debe. Es opcional.", marca: "Factura de la venta (opcional)" },
+        { t: "Más abajo cambiás el asesor comercial y el técnico responsable.", marca: "Asesor comercial" },
+        { t: "Seguí bajando para la prioridad, la fecha prometida y los datos propios del tipo de proyecto.", d: "Marca, dominio, tipo de web y lo que pida ese tipo." },
+        { t: "Tocá Guardar datos.", d: "El botón se activa recién cuando cambiaste algo.", marca: "Guardar datos" },
+      ], ojo: "Al cambiar el técnico, el proyecto pasa a la lista de tareas de la otra persona y queda anotado en el Historial." },
+    ],
+  },
+  {
+    id: "proyecto-comentarios", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Comentar en un proyecto",
+    resumen: "Dejar un aviso para comercial o para desarrollo, mencionar a alguien y adjuntar archivos.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto", pasos: [
+        { t: "Con la ficha abierta, tocá Comentarios.", marca: "Comentarios" },
+      ] },
+      { img: "proyecto-comentarios", alt: "Pestaña Comentarios de la ficha", pasos: [
+        { t: "Elegí el canal: Comercial o Desarrollo.", d: "Son dos conversaciones separadas dentro del mismo proyecto. Cada una muestra solo sus comentarios.", marca: "Comercial" },
+        { t: "Escribí el comentario.", d: "Con @ y el nombre le avisás a esa persona: le llega a la campanita.", marca: "Comentario para el PM · @ para mencionar" },
+        { t: "Para sumar una foto o un documento, tocá Archivo.", d: "También podés arrastrarlo al cuadro de texto.", marca: "Archivo" },
+        { t: "Tocá Publicar.", marca: "Publicar" },
+      ] },
+      { img: "proyecto-comentarios", alt: "Comentarios publicados", pasos: [
+        { t: "Cada comentario queda con quién lo escribió, el día y la hora." },
+        { t: "Con la flecha de la derecha lo reenviás al otro canal.", d: "Por ejemplo, para que desarrollo vea algo que el cliente le dijo a comercial.", marca: "Reenviar comentario al otro canal" },
+      ], consejo: "Todo lo que se acuerda con el cliente va acá: así el que toma el proyecto después no tiene que preguntar." },
+    ],
+  },
+  {
+    id: "proyecto-qa", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Cargar observaciones de QA",
+    resumen: "Anotar lo que hay que corregir antes de entregar y seguirlo hasta que esté resuelto.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto", pasos: [
+        { t: "Con la ficha abierta, tocá QA.", marca: "QA" },
+      ] },
+      { img: "proyecto-qa", alt: "Pestaña QA de la ficha con una observación", pasos: [
+        { t: "Tocá Nueva observación para anotar algo a corregir.", d: "Cada una lleva un título, una sección, una severidad y, si hace falta, capturas.", marca: "Nueva observación" },
+        { t: "Las observaciones se numeran solas: QA-001, QA-002…", d: "Al lado ves la severidad y si está pendiente, en curso o resuelta." },
+        { t: "Arriba ves cuántas quedan pendientes, en curso y resueltas." },
+        { t: "Con Filtros ves solo las de un estado o una severidad.", marca: "Filtros" },
+        { t: "Podés verlas agrupadas por sección, por revisión o en una lista corrida.", marca: "Revisiones" },
+      ] },
+      { img: "proyecto-qa", alt: "Botones de la pestaña QA", pasos: [
+        { t: "Cuando se corrigió todo y hay que volver a probar, tocá Iniciar nueva revisión.", d: "Las observaciones nuevas quedan en esa revisión, separadas de las anteriores.", marca: "Iniciar nueva revisión" },
+        { t: "Copiar arma el listado en texto para pegarlo en un chat.", marca: "Copiar" },
+        { t: "Exportar lo baja como archivo.", marca: "Exportar" },
+        { t: "Clonar trae las observaciones de otro proyecto parecido.", d: "Sirve como lista de control cuando el sistema es del mismo tipo.", marca: "Clonar" },
+      ], consejo: "Si una observación resuelta vuelve a fallar, reabrila en vez de cargar otra: así queda todo el ida y vuelta junto." },
+    ],
+  },
+  {
+    id: "proyecto-credenciales", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Guardar los accesos de un proyecto",
+    resumen: "Usuarios, contraseñas, links y repositorios, todos en un solo lugar.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto", pasos: [
+        { t: "Con la ficha abierta, tocá Credenciales.", marca: "Credenciales" },
+      ] },
+      { img: "proyecto-credenciales", alt: "Pestaña Credenciales con dos grupos cargados", pasos: [
+        { t: "Cada tarjeta es un grupo: un acceso con su nombre, link, usuario, repositorio y contraseña.", d: "Por ejemplo: «Admin ERP» o «Repo página web»." },
+        { t: "Para cargar uno, tocá Nuevo grupo.", marca: "Nuevo grupo" },
+        { t: "Con el ícono de copiar llevás ese dato al portapapeles, sin seleccionarlo.", marca: "Copiar usuario" },
+        { t: "La contraseña se muestra tapada. Con el ojo la ves.", marca: "Mostrar contraseña" },
+        { t: "«Todo» copia el grupo completo, listo para pegar.", marca: "Todo" },
+        { t: "Con el lápiz editás el grupo.", marca: "Editar credencial" },
+      ], ojo: "Son accesos reales de los clientes. No los pegues en chats con el cliente ni en grupos: pasalos solo a quien va a trabajar en el proyecto." },
+    ],
+  },
+  {
+    id: "proyecto-acceso", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Bloquear el sistema de un cliente",
+    resumen: "Cargar el dominio del sistema y suspender el acceso cuando corresponde.",
+    bloques: [
+      { img: "proyecto-ficha", alt: "Ficha de un proyecto", pasos: [
+        { t: "Con la ficha abierta, tocá Acceso.", marca: "Acceso" },
+      ] },
+      { img: "proyecto-acceso", alt: "Pestaña Acceso de la ficha", pasos: [
+        { t: "Arriba ves si el sistema del cliente está activo o bloqueado.", marca: "Sistema activo" },
+        { t: "En Dominios del sistema se carga la dirección donde el cliente abre su ERP.", d: "Sin el dominio cargado, el bloqueo no sabe a qué sistema aplicarse.", marca: "Dominios del sistema" },
+        { t: "Escribí el dominio y tocá Agregar.", marca: "Agregar" },
+        { t: "Bloquear sistema le corta el acceso al cliente.", d: "Al entrar va a ver un aviso de servicio suspendido. Se desbloquea desde el mismo lugar.", marca: "Bloquear sistema" },
+      ], ojo: "El bloqueo se aplica al sistema real del cliente y se usa por falta de pago, con autorización. No lo toques para probar." },
+    ],
+  },
+  {
+    id: "proyectos-tareas", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Ver en qué está cada técnico",
+    resumen: "Los proyectos en curso de cada persona, con el tiempo que llevan.",
+    bloques: [
+      { img: "proyectos-lista", alt: "Pantalla de Proyectos", pasos: [
+        { t: "En Proyectos, tocá Tareas del equipo.", marca: "Tareas del equipo" },
+      ] },
+      { img: "proyectos-tareas", alt: "Tareas del equipo, con los proyectos de un técnico", pasos: [
+        { t: "Hay un bloque por técnico, con cuántos proyectos tiene y cuántos en pausa.", d: "Tocá el bloque para abrirlo o cerrarlo." },
+        { t: "Adentro, los proyectos están agrupados por estado.", d: "Cada renglón muestra cuánto tiempo lleva trabajado." },
+        { t: "Los colores avisan los que llevan muchos días.", d: "Amarillo desde 14 días; rojo desde 30." },
+        { t: "Arriba cambiás entre los que están en curso y los finalizados." },
+        { t: "Copiar para WhatsApp arma el resumen en texto.", d: "Sirve para pasarlo al grupo del equipo en la reunión diaria.", marca: "Copiar para WhatsApp" },
+      ], ojo: "Los desplegables de cada renglón cambian el estado y el técnico del proyecto de verdad." },
+    ],
+  },
+  {
+    id: "proyectos-paginas", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Buscar una página web que hicimos",
+    resumen: "El catálogo de todas las páginas, con su cliente, vendedor y link.",
+    bloques: [
+      { img: "proyectos-lista", alt: "Pantalla de Proyectos", pasos: [
+        { t: "En Proyectos, tocá Páginas.", marca: "Páginas" },
+      ] },
+      { img: "proyectos-paginas", alt: "Catálogo de páginas web", pasos: [
+        { t: "Cada renglón es una página: el cliente, quién la vendió, el tipo y el link.", marca: "Acceso al sitio" },
+        { t: "Buscá por cliente, rubro, vendedor o dominio.", marca: "Buscar por cliente, rubro, vendedor o dominio…" },
+        { t: "Tocá el link para abrir el sitio en otra pestaña." },
+        { t: "Volver al tablero te lleva de nuevo a Proyectos.", marca: "Volver al tablero" },
+      ], consejo: "Sirve para mostrarle a un posible cliente trabajos de su mismo rubro: filtrá por rubro con el desplegable de la derecha." },
+    ],
+  },
+  {
+    id: "proyectos-reportes", grupo: "Proyectos", ruta: "/dashboard/proyectos", titulo: "Ver cuántos proyectos entregó cada técnico",
+    resumen: "Entregados por mes y por persona.",
+    bloques: [
+      { img: "proyectos-lista", alt: "Pantalla de Proyectos", pasos: [
+        { t: "En Proyectos, tocá Reportes.", marca: "Reportes" },
+      ] },
+      { img: "proyectos-reportes", alt: "Reporte de entregados por técnico", pasos: [
+        { t: "Elegí el mes con las flechas o con el calendario.", marca: "Mes a consultar" },
+        { t: "Hay una tarjeta por técnico, con cuántos proyectos entregó ese mes.", d: "Debajo, cuántos fueron Web y cuántos SaaS / ERP, y el promedio de jornadas." },
+        { t: "«Ver detalle» abre la lista de esos proyectos." },
+        { t: "Mes actual te devuelve al mes en curso.", marca: "Mes actual" },
+      ], ojo: "Cuenta solo la primera vez que el proyecto pasó a Entregado. Si se reabre y se vuelve a entregar, no suma dos veces." },
+    ],
+  },
+
+  // ── Tableros y producción ─────────────────────────────────────────────────────────────
+  {
+    id: "tableros", grupo: "Tableros y producción", ruta: "/dashboard/tableros", titulo: "Mirar el tablero ejecutivo",
+    resumen: "Cuántos proyectos hay, en qué estado y quién los tiene.",
+    bloques: [
+      { img: "tableros", alt: "Tablero ejecutivo de proyectos", pasos: [
+        { t: "Arriba elegís el período con Desde y Hasta.", d: "Muestra los proyectos en curso y los entregados en esas fechas.", marca: "Desde" },
+        { t: "Podés filtrar por tipo, por estado o por técnico.", marca: "Tipo" },
+        { t: "Las tres tarjetas cuentan los proyectos por tipo: Web, SaaS / ERP y los dos juntos." },
+        { t: "Proyectos por estado muestra cuántos hay en cada estado.", d: "Tocá un estado para ver solo esos en la tabla de abajo.", marca: "Proyectos por estado" },
+        { t: "Por programador y Por PM muestran la carga de cada persona.", d: "Entregados, en proceso y pausados.", marca: "Por programador" },
+      ] },
+      { img: "tableros", alt: "Tablero ejecutivo", pasos: [
+        { t: "Abajo está la tabla con los proyectos del período.", d: "Con su cliente, tipo, estado, técnico, asesor, si tiene deuda y cuánto lleva en ese estado." },
+        { t: "Tocá el título de una columna para ordenar por ella." },
+        { t: "«Definir tiempos» abre dónde se carga cuánto debería durar cada estado.", d: "Con eso el tablero marca los que se pasaron.", marca: "Definir tiempos →" },
+      ] },
+      { img: "tableros-totales", alt: "Pestaña Totales del tablero", pasos: [
+        { t: "Totales cuenta todos los proyectos de siempre, sin filtro de fechas.", d: "No cuenta los archivados ni los cancelados." },
+        { t: "Tocá una tarjeta para ver esa lista: todos los ERP o todas las páginas web.", marca: "Todos los ERP" },
+        { t: "Buscá por proyecto, cliente, técnico o estado.", marca: "Buscar proyecto, cliente, técnico o estado…" },
+      ] },
+    ],
+  },
+  {
+    id: "tableros-sla", grupo: "Tableros y producción", ruta: "/dashboard/tableros", titulo: "Controlar los tiempos con el tablero SLA",
+    resumen: "Qué proyectos van al día, cuáles están vencidos y quién cumple.",
+    bloques: [
+      { img: "tableros", alt: "Tableros", pasos: [
+        { t: "En Tableros, tocá SLA.", marca: "SLA" },
+      ] },
+      { img: "tableros-sla", alt: "Dashboard SLA", pasos: [
+        { t: "Los números de arriba son el resumen del día.", d: "Proyectos monitoreados, % de cumplimiento, vencidos, en riesgo y entregados. Cada uno se compara con ayer." },
+        { t: "El semáforo muestra cuántos van al día y cuántos están vencidos.", marca: "Semáforo SLA" },
+        { t: "Al lado, el cumplimiento de cada técnico contra el objetivo.", marca: "Cumplimiento por responsable técnico" },
+        { t: "Más abajo están los proyectos críticos y los que vencen pronto, y las alertas de hoy." },
+        { t: "Con PDF o Excel lo bajás para compartirlo.", marca: "PDF" },
+      ], consejo: "«Vencido» quiere decir que el proyecto lleva en su estado más tiempo del definido. Los tiempos se cargan en el tablero Ejecutivo, con «Definir tiempos»." },
+    ],
+  },
+  {
+    id: "produccion", grupo: "Tableros y producción", ruta: "/dashboard/produccion", titulo: "Leer el tablero de Producción",
+    resumen: "El ritmo del mes, la carga del equipo y dónde se traban los proyectos.",
+    bloques: [
+      { img: "produccion", alt: "Tablero de Producción", pasos: [
+        { t: "Arriba a la derecha elegís el mes." },
+        { t: "La primera fila son los números del mes.", d: "Entregados, proyectos en curso (WIP), cuánto tarda un proyecto de punta a punta (lead time), cuánto tarda la parte técnica (cycle time), cumplimiento de la fecha prometida y estancados.", marca: "WIP activo" },
+        { t: "Ritmo del mes compara contra el mes anterior y proyecta cómo cierra este.", marca: "Ritmo del mes" },
+        { t: "Salud de producción avisa lo que necesita atención.", d: "Estancados, espera larga del cliente, proyectos sin técnico y fechas prometidas.", marca: "Salud de producción" },
+        { t: "Carga del equipo muestra quién tiene más proyectos y si hay alguno sin asignar.", marca: "Carga del equipo" },
+        { t: "Cuellos de botella muestra dónde se frenan.", marca: "Cuellos de botella" },
+      ] },
+      { img: "produccion-detalle", alt: "Parte de abajo del tablero de Producción", pasos: [
+        { t: "Los gráficos muestran cuántos proyectos hay en cada estado y en cada etapa de desarrollo." },
+        { t: "Al final están las listas: estancados, por vencer, sin técnico y entregados del mes." },
+      ], ojo: "Higiene de datos dice qué tan completos están los proyectos. Si faltan fechas prometidas o montos, varios de estos números salen vacíos." },
+    ],
+  },
+
+  // ── QA Center ─────────────────────────────────────────────────────────────────────────
+  {
+    id: "qa-center", grupo: "QA Center", ruta: "/dashboard/qa-center", titulo: "Probar un sistema antes de entregarlo",
+    resumen: "El tablero de QA: correr las pruebas automáticas y entregar.",
+    bloques: [
+      { img: "qa-center", alt: "Tablero del QA Center", pasos: [
+        { t: "Cada tarjeta es un sistema o una página en prueba.", d: "Dice si es ERP o Web, su repositorio y su dirección." },
+        { t: "Las columnas son el estado: En desarrollo, En QA, Ejecutando, Error y Entregado.", marca: "En desarrollo" },
+        { t: "Buscá por proyecto, repositorio o dirección.", marca: "Buscar proyecto, repo, URL…" },
+        { t: "Para sumar un sistema al tablero, tocá Nuevo proyecto.", marca: "Nuevo proyecto" },
+        { t: "Tocá una tarjeta para abrirla." },
+      ], ojo: "Las pruebas corren contra el entorno de pruebas del sistema, nunca contra el del cliente en uso." },
+      { img: "qa-proyecto", alt: "Un proyecto abierto en el QA Center", pasos: [
+        { t: "Ejecutar sandbox lanza las pruebas funcionales.", d: "Un agente recorre el sistema como lo haría una persona y anota lo que falla. Tarda varios minutos.", marca: "Ejecutar pruebas funcionales" },
+        { t: "En Credenciales QA se carga el usuario con el que entra el agente.", d: "Tiene que ser un usuario de prueba, no el del cliente.", marca: "Credenciales QA" },
+        { t: "Renovar autorización extiende el permiso para correr pruebas.", d: "En la tarjeta ves hasta qué día está autorizado.", marca: "Renovar autorización" },
+        { t: "Cuando las pruebas pasan, tocá Entregar al cliente.", d: "La tarjeta pasa a la columna Entregado.", marca: "Entregar al cliente" },
+      ], consejo: "«Volver al CRM» abre el proyecto en Proyectos, donde están los comentarios y las observaciones de QA cargadas a mano." },
+    ],
+  },
+  {
+    id: "qa-resultados", grupo: "QA Center", ruta: "/dashboard/qa-center", titulo: "Leer los resultados de las pruebas",
+    resumen: "Qué pasó en cada corrida y qué falló.",
+    bloques: [
+      { img: "qa-resultados", alt: "Resultados de las últimas pruebas", texto: "Al pie del tablero del QA Center, tocá Resultados.", pasos: [
+        { t: "Cada renglón es una corrida de pruebas.", d: "Verde: aprobada. Rojo: con fallas." },
+        { t: "La barra muestra cuántas pruebas pasaron sobre el total.", d: "Por ejemplo: 101/103 aprobadas, 2 fallidas." },
+        { t: "Con las pestañas ves solo las aprobadas o solo las que tienen fallas.", marca: "Con fallas" },
+        { t: "«Ver detalle» abre la corrida: qué se probó, qué falló y con qué captura." },
+      ] },
+      { img: "qa-historial", alt: "Historial de corridas por día", pasos: [
+        { t: "Historial muestra todas las corridas, agrupadas por día.", d: "Sirve para ver si un sistema mejoró entre una prueba y la siguiente." },
+      ] },
+      { img: "qa-entregados", alt: "ERPs entregados", pasos: [
+        { t: "Entregados lista los sistemas que pasaron QA y ya se le dieron al cliente." },
+      ] },
+    ],
+  },
   // ── Cobros ────────────────────────────────────────────────────────────────────────────
   {
     id: "cobranzas", grupo: "Cobros", ruta: "/cobranzas", titulo: "Saber quién debe",

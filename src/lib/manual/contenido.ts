@@ -61,6 +61,18 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   tickets: ["Soporte", "Tickets"],
   cobranzas: ["Finanzas", "Cobranzas"],
   reportes: ["Finanzas", "Reportes", "panel-finanzas-2"],
+  "caja-abrir": ["Finanzas", "Turnos y arqueo"],
+  "caja-vender": ["Finanzas", "Vender"],
+  "caja-documento": ["Finanzas", "Vender"],
+  "caja-retiro": ["Finanzas", "Vender"],
+  "caja-turno": ["Finanzas", "Vender"],
+  "caja-cerrar": ["Finanzas", "Vender"],
+  "caja-configurar": ["Finanzas", "Turnos y arqueo"],
+  "ordenes-venta": ["Finanzas", "Órdenes de venta"],
+  "ventas-pedidos": ["Finanzas", "Pedidos"],
+  deliverys: ["Finanzas", "Deliverys"],
+  "factura-manual": ["Finanzas", "Factura manual"],
+  "notas-credito": ["Finanzas", "Notas de crédito", "panel-finanzas-2"],
   "pagos-cobrar": ["Finanzas", "Pagos"],
   comisiones: ["Comercial", "Comisiones"],
   "gasto-solicitar": ["Finanzas", "Gastos"],
@@ -736,6 +748,252 @@ export const GUIAS: Guia[] = [
       ] },
     ],
   },
+  // ── Caja y ventas ─────────────────────────────────────────────────────────────────────
+  {
+    id: "caja-abrir", grupo: "Caja y ventas", ruta: "/caja/turnos", titulo: "Abrir la caja",
+    resumen: "Empezar el turno con el cambio inicial. Sin caja abierta no se puede vender.",
+    bloques: [
+      { img: "caja-turnos", alt: "Pantalla de apertura y cierre de cajas", pasos: [
+        { t: "Arriba ves el día en números: cajas abiertas, lo vendido hoy, contado, crédito y cobros de cuentas.", marca: "Vendido hoy" },
+        { t: "Abajo hay una tarjeta por cada caja, con su estado y quién tiene el turno." },
+        { t: "Para empezar tu turno, tocá Abrir caja.", marca: "Abrir caja" },
+      ] },
+      { img: "caja-abrir", alt: "Ventana para abrir la caja", pasos: [
+        { t: "Escribí con cuánto efectivo arranca el cajón.", d: "Es el cambio. Al cerrar, la cuenta se hace contra este monto.", marca: "Monto inicial en efectivo" },
+        { t: "Si arrancás sin cambio, tocá Sin cambio. Los otros botones cargan montos redondos.", marca: "Sin cambio" },
+        { t: "Si querés, dejá una observación, por ejemplo «turno mañana».", marca: "Observación (opcional)" },
+        { t: "Tocá Abrir caja.", d: "Desde ese momento, todo lo que vendas y cobres queda en esa caja hasta el cierre." },
+      ], ojo: "Cada caja tiene un solo turno abierto a la vez. Si aparece «Todas tus cajas ya están abiertas», no hay nada que abrir: andá directo a vender, o cerrá primero el turno anterior." },
+      { img: "caja-turnos", alt: "Aviso de turno viejo", pasos: [
+        { t: "Si una caja quedó abierta de otro día, la tarjeta lo avisa en amarillo.", d: "Cerrala y abrí un turno nuevo, así el arqueo es del día.", marca: "Ir a cerrar caja" },
+        { t: "Con Ir a vender pasás a la pantalla de venta.", marca: "Ir a vender" },
+      ] },
+    ],
+  },
+  {
+    id: "caja-vender", grupo: "Caja y ventas", ruta: "/caja/nueva", titulo: "Hacer una venta",
+    resumen: "Cargar los productos, cobrar y entregar el ticket.",
+    bloques: [
+      { img: "vender", alt: "Pantalla de venta vacía", pasos: [
+        { t: "Arriba dice en qué caja estás vendiendo. El punto verde indica que está abierta." },
+        { t: "Escaneá el código de barras, o escribí el nombre o el SKU del producto.", marca: "Escaneá el código o buscá por nombre/SKU…" },
+      ] },
+      { img: "vender-busca", alt: "Resultados de la búsqueda de productos", pasos: [
+        { t: "Aparecen los productos que coinciden, con su código y su precio." },
+        { t: "Tocá el producto, o apretá Enter para cargar el primero." },
+      ] },
+      { img: "vender-carrito", alt: "Venta con un producto cargado", pasos: [
+        { t: "El producto queda en la lista de ítems cargados." },
+        { t: "Cambiá la cantidad con − y +.", marca: "+" },
+        { t: "Si hace falta, cambiá el IVA de ese producto: exento, 5% o 10%.", marca: "IVA" },
+        { t: "El tacho lo saca de la venta.", marca: "Quitar" },
+        { t: "A la derecha ves las unidades, el IVA incluido y el total a cobrar.", marca: "Total a cobrar" },
+        { t: "Seguí cargando productos de la misma forma. Cuando está todo, tocá Aceptar y cobrar.", marca: "Aceptar y cobrar" },
+      ] },
+      { img: "vender-cobrar", alt: "Ventana de cobro", pasos: [
+        { t: "Elegí cómo paga: efectivo, débito, crédito, transferencia, QR o cheque.", marca: "Forma de pago" },
+        { t: "En efectivo, escribí cuánto te entrega.", d: "«Justo» carga el monto exacto; los otros botones, el billete más cercano." },
+        { t: "El sistema calcula el vuelto.", marca: "Vuelto" },
+        { t: "Si paga con dos formas, por ejemplo parte en efectivo y parte con tarjeta, tocá «Agregar otra forma de pago»." },
+        { t: "Tocá Cobrar.", d: "La venta queda registrada, baja el stock y sale el ticket.", marca: "Cobrar" },
+      ], ojo: "Hasta que tocás Cobrar no se registró nada: con Volver regresás a la venta y podés corregir. Después de cobrar, una venta solo se puede anular, no editar." },
+      { img: "vender", alt: "Atajos de teclado de la caja", pasos: [
+        { t: "Todo se puede hacer con el teclado.", d: "Enter agrega, Espacio cobra, + y − cambian la cantidad, Supr quita el producto y Esc limpia.", marca: "Teclado" },
+      ], consejo: "En la ventana de cobro también hay atajos: Alt+1 a Alt+6 eligen la forma de pago, Enter confirma y Esc vuelve." },
+    ],
+  },
+  {
+    id: "caja-documento", grupo: "Caja y ventas", ruta: "/caja/nueva", titulo: "Vender con factura o a crédito",
+    resumen: "Elegir el cliente, la condición y el documento de la venta.",
+    bloques: [
+      { img: "vender", alt: "Cliente, condición y documento en la caja", pasos: [
+        { t: "Para un ticket común no hace falta elegir cliente.", marca: "Solo ticket" },
+        { t: "Para dar factura, primero buscá al cliente por nombre o RUC.", d: "Si no existe, lo cargás ahí mismo desde el buscador.", marca: "Cliente (opcional para ticket)" },
+        { t: "Con el cliente elegido se habilita Factura.", d: "El cliente tiene que tener RUC con dígito verificador; con cédula sola sale ticket.", marca: "Factura" },
+        { t: "Si quiere factura pero no da sus datos, tocá «Facturar como cliente ocasional».", d: "Sale a nombre del consumidor final, sin RUC.", marca: "Facturar como cliente ocasional (X)" },
+      ] },
+      { img: "vender", alt: "Condición de la venta", pasos: [
+        { t: "La venta nace al Contado.", marca: "Condición" },
+        { t: "Para fiar, elegí Crédito.", d: "Pide un cliente real: al cliente ocasional solo se le vende al contado. La deuda queda en la cuenta del cliente.", marca: "Crédito" },
+      ], ojo: "Vender a crédito depende de tu perfil: si no tenés el permiso, la opción no te deja confirmar. El cobro de esa deuda se registra después y entra a la caja el día que se cobra." },
+    ],
+  },
+  {
+    id: "caja-retiro", grupo: "Caja y ventas", ruta: "/caja/nueva", titulo: "Sacar o poner efectivo en la caja",
+    resumen: "Registrar un retiro o un ingreso para que el arqueo cierre.",
+    bloques: [
+      { img: "vender", alt: "Botón Retiro / ingreso", pasos: [
+        { t: "En la pantalla de venta, tocá Retiro / ingreso.", marca: "Retiro / ingreso" },
+      ] },
+      { img: "caja-retiro", alt: "Ventana de retiro de efectivo", pasos: [
+        { t: "Elegí Retiro si sale plata del cajón.", marca: "Retiro" },
+        { t: "Elegí Ingreso si entra, por ejemplo cuando te traen más cambio.", marca: "Ingreso" },
+        { t: "Marcá el motivo.", d: "Depósito en banco, retiro del dueño, a caja fuerte u otro.", marca: "Motivo" },
+        { t: "Si querés, anotá el detalle, como el número de boleta.", marca: "Detalle (opcional)" },
+        { t: "Escribí el monto.", d: "Debajo dice cuánto debería haber en la caja en ese momento.", marca: "Monto en efectivo" },
+        { t: "Tocá Registrar retiro.", marca: "Registrar retiro" },
+      ], ojo: "Toda plata que sale o entra del cajón sin ser una venta se registra acá. Si no, al cerrar la caja va a faltar o sobrar." },
+    ],
+  },
+  {
+    id: "caja-turno", grupo: "Caja y ventas", ruta: "/caja/nueva", titulo: "Ver cómo viene el turno",
+    resumen: "Lo vendido, lo cobrado y el efectivo que debería haber, sin cerrar la caja.",
+    bloques: [
+      { img: "vender", alt: "Botón Turno", pasos: [
+        { t: "En la pantalla de venta, tocá Turno.", marca: "Turno" },
+      ] },
+      { img: "caja-turno", alt: "Resumen del turno abierto", pasos: [
+        { t: "Arriba están la apertura, el monto inicial y el efectivo esperado.", marca: "Efectivo esperado" },
+        { t: "Arqueo y resumen muestra lo esperado por cada forma de pago.", marca: "Arqueo y resumen" },
+        { t: "A la derecha, las ventas del turno separadas en contado y crédito." },
+        { t: "Debajo, los cobros de cuentas y los retiros e ingresos de efectivo.", marca: "Salidas e ingresos de efectivo" },
+        { t: "La pestaña Movimientos lista cada entrada y salida." },
+        { t: "La pestaña Ventas lista cada venta del turno." },
+        { t: "Imprimir arqueo parcial saca el resumen en papel sin cerrar.", marca: "Imprimir arqueo parcial" },
+      ], consejo: "El arqueo parcial sirve para controlar a mitad del día o al cambiar de cajero sin cerrar el turno." },
+    ],
+  },
+  {
+    id: "caja-cerrar", grupo: "Caja y ventas", ruta: "/caja/nueva", titulo: "Cerrar la caja",
+    resumen: "Contar el efectivo y cerrar el turno con su arqueo.",
+    bloques: [
+      { img: "vender", alt: "Botón Cerrar caja", pasos: [
+        { t: "Al terminar el turno, tocá Cerrar caja.", marca: "Cerrar caja" },
+      ] },
+      { img: "caja-cerrar", alt: "Ventana de cierre de caja", pasos: [
+        { t: "El sistema dice cuánto efectivo debería haber en el cajón.", marca: "Debería haber en el cajón" },
+        { t: "«Ver de dónde sale» abre la cuenta: inicial, más ventas en efectivo, más ingresos, menos retiros.", marca: "Ver de dónde sale" },
+        { t: "Contá la plata y escribí el total.", marca: "¿Cuánto efectivo contaste?" },
+      ] },
+      { img: "caja-cerrar-billetes", alt: "Conteo por billete al cerrar la caja", pasos: [
+        { t: "Si preferís, tocá Por billete y cargá cuántos hay de cada uno.", d: "El sistema hace la suma." },
+      ] },
+      { img: "caja-cerrar", alt: "Confirmar el cierre", pasos: [
+        { t: "Si sobra o falta, anotá por qué en la observación.", marca: "Observación (opcional)" },
+        { t: "Tocá Cerrar caja.", d: "El turno queda cerrado con su arqueo y esa caja no vende más hasta que se abra otro turno." },
+      ], ojo: "El cierre no se deshace. Contá antes de confirmar, y si algo no da, mirá primero el arqueo parcial y los retiros del turno." },
+    ],
+  },
+  {
+    id: "caja-configurar", grupo: "Caja y ventas", ruta: "/caja/turnos", titulo: "Crear y configurar las cajas",
+    resumen: "Cuántas cajas hay en cada sucursal y de qué depósito sale la mercadería.",
+    bloques: [
+      { img: "caja-turnos", alt: "Botón Configurar cajas", pasos: [
+        { t: "En Turnos y arqueo, tocá Configurar cajas.", marca: "Configurar cajas" },
+      ] },
+      { img: "caja-config", alt: "Ventana de configuración de cajas", pasos: [
+        { t: "Las cajas están agrupadas por sucursal." },
+        { t: "Debajo de cada caja dice de qué depósito sale la mercadería que vende." },
+        { t: "El lápiz cambia el nombre o el depósito de la caja.", marca: "Editar Caja 1" },
+        { t: "Nueva caja agrega otra en esa sucursal.", marca: "Nueva caja" },
+      ], consejo: "Las sucursales y los depósitos no se crean acá: están en Operaciones, en Depósitos." },
+    ],
+  },
+  {
+    id: "ordenes-venta", grupo: "Caja y ventas", ruta: "/caja", titulo: "Buscar una venta ya hecha",
+    resumen: "Todas las ventas de las cajas, con su forma de pago y su comprobante.",
+    bloques: [
+      { img: "ordenes-venta", alt: "Lista de órdenes de venta", pasos: [
+        { t: "Cada renglón es una venta: número, productos, total, forma de pago, caja, usuario y fecha." },
+        { t: "Buscá por número, producto, SKU o monto.", marca: "Buscar número, producto, SKU, monto…" },
+        { t: "Elegí el período.", marca: "Todas las fechas" },
+        { t: "Filtrá por caja, por condición (contado o crédito) o por forma de pago.", marca: "Pago: Todos" },
+        { t: "Con Estado separás las vigentes de las anuladas.", marca: "Estado: Todos" },
+        { t: "Tocá una venta para abrirla." },
+      ] },
+      { img: "orden-detalle", alt: "Detalle de una venta", pasos: [
+        { t: "Arriba están el número, la fecha y quién la hizo." },
+        { t: "Si está anulada, lo dice en rojo con el motivo." },
+        { t: "Después vienen el cliente, la condición, la caja y el documento." },
+        { t: "Forma de pago muestra cómo pagó, cuánto entregó y el vuelto.", marca: "Forma de pago" },
+        { t: "Abajo, los productos y el total con el IVA." },
+        { t: "Ver comprobante abre el ticket o la factura para reimprimir.", marca: "Ver comprobante" },
+      ] },
+    ],
+  },
+  {
+    id: "ventas-pedidos", grupo: "Caja y ventas", ruta: "/ventas/pedidos", titulo: "Cargar y seguir un pedido",
+    resumen: "Pedidos de la web y los cargados a mano, hasta la entrega.",
+    bloques: [
+      { img: "ventas-pedidos", alt: "Lista de pedidos", pasos: [
+        { t: "Las pestañas son los pasos del pedido.", d: "Nuevo, Confirmado, Pedido al proveedor, Listo, Entregado, Facturado y Cancelado." },
+        { t: "Buscá por cliente, teléfono, número o código web.", marca: "Buscar por cliente, teléfono, número o código web" },
+        { t: "El filtro separa los que entraron por la web de los cargados en el sistema.", marca: "Web y sistema" },
+        { t: "Para cargar uno, tocá Nuevo pedido.", marca: "Nuevo pedido" },
+      ] },
+      { img: "pedido-nuevo", alt: "Formulario de nuevo pedido", pasos: [
+        { t: "Buscá al cliente si ya existe.", marca: "Buscar cliente existente (nombre, RUC, documento)" },
+        { t: "Si es nuevo, escribí su nombre y su teléfono.", marca: "Teléfono / WhatsApp" },
+        { t: "Buscá los productos por nombre, SKU o código y cargá las cantidades.", marca: "Productos" },
+        { t: "Elegí si retira en el local o va por delivery.", marca: "Delivery" },
+        { t: "Cargá la fecha de entrega y el método de pago.", marca: "Fecha de entrega" },
+        { t: "Revisá el total y tocá Guardar pedido.", marca: "Guardar pedido" },
+      ] },
+      { img: "pedido-detalle", alt: "Detalle de un pedido", texto: "En la lista, tocá un pedido para abrirlo.", pasos: [
+        { t: "Arriba está el estado en que se encuentra." },
+        { t: "Después, el cliente y cómo se entrega.", marca: "Entrega" },
+        { t: "Con «cambiar» corregís la fecha de entrega.", marca: "cambiar" },
+        { t: "Historial muestra cada paso que dio el pedido y quién lo movió.", marca: "Historial" },
+      ], consejo: "Un pedido no es una venta: no cobra ni baja el stock hasta que se factura." },
+    ],
+  },
+  {
+    id: "deliverys", grupo: "Caja y ventas", ruta: "/ventas/deliverys", titulo: "Organizar las entregas a domicilio",
+    resumen: "Qué pedidos salen hoy, quién los lleva y cómo se configuran las zonas.",
+    bloques: [
+      { img: "deliverys", alt: "Pantalla de Deliverys", pasos: [
+        { t: "Acá aparecen los pedidos confirmados que van con delivery." },
+        { t: "Las pestañas los separan por día: hoy, mañana y programados.", marca: "Mañana" },
+        { t: "Sin asignar muestra los que todavía no tienen repartidor.", marca: "Sin asignar" },
+        { t: "Imprimir hoja de ruta saca la lista del día para el repartidor.", marca: "Imprimir hoja de ruta" },
+        { t: "Antes de usarlo hay que cargar repartidores y zonas: tocá Configuración.", marca: "Configuración" },
+      ] },
+      { img: "deliverys-config", alt: "Configuración de delivery", pasos: [
+        { t: "La regla de entrega en el día define qué pedidos salen el mismo día.", d: "Solo si todos los productos son chicos, hay stock y el pedido entra antes de la hora de corte.", marca: "Regla de entrega en el día" },
+        { t: "Poné la hora de corte y marcá los días en que se reparte.", marca: "Hora de corte" },
+        { t: "Tocá Guardar regla.", marca: "Guardar regla" },
+        { t: "En Zonas, cargá cada zona con su costo de envío y tocá Agregar.", marca: "Zonas y costo de envío" },
+        { t: "En Repartidores, elegí un usuario del sistema, poné su WhatsApp y tocá Agregar.", d: "El repartidor entra desde el celular y ve solo sus entregas.", marca: "Repartidores" },
+      ] },
+    ],
+  },
+  {
+    id: "factura-manual", grupo: "Caja y ventas", ruta: "/ventas", titulo: "Emitir una factura manual",
+    resumen: "Una factura rápida por un servicio, sin pasar por la caja.",
+    bloques: [
+      { img: "factura-manual", alt: "Ventana de nueva factura", texto: "En Factura manual, tocá Nueva factura.", pasos: [
+        { t: "Escribí el nombre o la razón social.", marca: "Nombre / Razón social *" },
+        { t: "Escribí el RUC.", marca: "RUC *" },
+        { t: "Describí qué se factura.", d: "Por ejemplo: honorarios profesionales de septiembre.", marca: "Descripción del servicio" },
+        { t: "Escribí el monto.", marca: "Monto *" },
+        { t: "Elegí el tipo de IVA.", marca: "Tipo de IVA" },
+        { t: "Revisá la fecha de emisión: viene la de hoy.", marca: "Fecha de emisión" },
+        { t: "Tocá Crear factura.", marca: "Crear factura" },
+      ], ojo: "Una factura emitida no se borra: si salió mal, se corrige con una nota de crédito. Revisá el RUC y el monto antes de crearla." },
+    ],
+  },
+  {
+    id: "notas-credito", grupo: "Caja y ventas", ruta: "/notas-credito", titulo: "Consultar las notas de crédito",
+    resumen: "Qué facturas se anularon o corrigieron y si la SET las aprobó.",
+    bloques: [
+      { img: "notas-credito", alt: "Lista de notas de crédito", pasos: [
+        { t: "Cada renglón es una nota de crédito: fecha, cliente, factura que corrige y monto." },
+        { t: "La columna ERP dice si quedó aplicada en el sistema; la columna SIFEN, si la SET la aprobó o la rechazó." },
+        { t: "Filtrá por fecha o por cliente.", marca: "Cliente" },
+        { t: "Filtrá por estado en el sistema o en la SET.", marca: "Estado SIFEN" },
+        { t: "«Con error» deja solo las que fallaron.", marca: "Con error" },
+        { t: "Tocá Aplicar filtros.", marca: "Aplicar filtros" },
+        { t: "Con Ver detalle abrís una." },
+      ] },
+      { img: "nc-detalle", alt: "Detalle de una nota de crédito", pasos: [
+        { t: "Datos generales muestra el cliente, la factura, el monto y el motivo.", marca: "Datos generales" },
+        { t: "El estado aparece doble: en el sistema y en la SET." },
+        { t: "Abajo están los datos del documento electrónico y, si falló, el error que devolvió la SET.", marca: "Documento electrónico (SIFEN)" },
+        { t: "Ir a factura abre la factura original.", marca: "Ir a factura" },
+      ], consejo: "Esta pantalla es de consulta. La nota de crédito se genera desde la factura que se quiere anular o corregir." },
+    ],
+  },
+
   // ── Cobros ────────────────────────────────────────────────────────────────────────────
   {
     id: "cobranzas", grupo: "Cobros", ruta: "/cobranzas", titulo: "Saber quién debe",

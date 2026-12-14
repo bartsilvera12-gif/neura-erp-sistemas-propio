@@ -10,7 +10,7 @@ import { createContext, Suspense, useContext, useEffect, useMemo, useState, type
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Gauge, ShieldCheck, Receipt, Lightbulb, LifeBuoy, MessageCircle,
+  AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Banknote, Check, ChevronRight, Expand, FolderKanban, Gauge, ShieldCheck, Receipt, ShoppingCart, Lightbulb, LifeBuoy, MessageCircle,
   Rocket, Search, Users, X, ArrowUp, IdCard,
 } from "lucide-react";
 import { GUIAS, LLEGAR, MENUS, PANELES, type Guia } from "@/lib/manual/contenido";
@@ -37,6 +37,7 @@ const TEMAS: { grupo: string; titulo: string; detalle: string; Icono: ComponentT
   { grupo: "Proyectos", titulo: "Proyectos", detalle: "Crear, buscar y seguir cada proyecto hasta la entrega", Icono: FolderKanban },
   { grupo: "Tableros y producción", titulo: "Tableros y producción", detalle: "Cómo viene el trabajo: estados, tiempos y carga del equipo", Icono: Gauge },
   { grupo: "QA Center", titulo: "QA Center", detalle: "Probar un sistema antes de entregarlo", Icono: ShieldCheck },
+  { grupo: "Caja y ventas", titulo: "Caja y ventas", detalle: "Abrir la caja, vender, cobrar, cerrar y seguir los pedidos", Icono: ShoppingCart },
   { grupo: "Cobros", titulo: "Cobros y comisiones", detalle: "Quién debe, registrar pagos y comisiones del mes", Icono: Banknote },
   { grupo: "Gastos y compras", titulo: "Gastos y compras", detalle: "Pedir, aprobar y pagar gastos y compras", Icono: Receipt },
   { grupo: "Reportes", titulo: "Ver los números", detalle: "Reportes para mirar y bajar en Excel", Icono: BarChart3 },

@@ -1266,6 +1266,10 @@
    "Reportes": {
     "x": 48.5,
     "y": 90.3
+   },
+   "Notas de crédito": {
+    "x": 23.4,
+    "y": 90.3
    }
   },
   "gastos": {
@@ -1600,6 +1604,381 @@
    "Crear orden de compra": {
     "x": 73.5,
     "y": 76.9
+   }
+  },
+  "caja-turnos": {
+   "Vendido hoy": {
+    "x": 37.2,
+    "y": 31.4
+   },
+   "Abrir caja": {
+    "x": 68.9,
+    "y": 13.4
+   },
+   "Ir a cerrar caja": {
+    "x": 33.6,
+    "y": 73.7
+   },
+   "Ir a vender": {
+    "x": 78.3,
+    "y": 13.4
+   },
+   "Configurar cajas": {
+    "x": 88.4,
+    "y": 13.4
+   }
+  },
+  "caja-abrir": {
+   "Monto inicial en efectivo": {
+    "x": 31.9,
+    "y": 41.2
+   },
+   "Sin cambio": {
+    "x": 31.9,
+    "y": 55.7
+   },
+   "Observación (opcional)": {
+    "x": 31.9,
+    "y": 64.8
+   }
+  },
+  "caja-config": {
+   "Editar Caja 1": {
+    "x": 70.5,
+    "y": 51.3
+   },
+   "Nueva caja": {
+    "x": 65.5,
+    "y": 44.9
+   }
+  },
+  "vender": {
+   "Escaneá el código o buscá por nombre/SKU…": {
+    "x": 21.6,
+    "y": 37.3
+   },
+   "Teclado": {
+    "x": 21.6,
+    "y": 43
+   },
+   "Solo ticket": {
+    "x": 84.6,
+    "y": 24.5
+   },
+   "Cliente (opcional para ticket)": {
+    "x": 21.6,
+    "y": 20.9
+   },
+   "Factura": {
+    "x": 72.4,
+    "y": 24.5
+   },
+   "Facturar como cliente ocasional (X)": {
+    "x": 72.4,
+    "y": 28.2
+   },
+   "Condición": {
+    "x": 47,
+    "y": 20.9
+   },
+   "Crédito": {
+    "x": 59.2,
+    "y": 24.5
+   },
+   "Retiro / ingreso": {
+    "x": 51.4,
+    "y": 14
+   },
+   "Turno": {
+    "x": 62.3,
+    "y": 14
+   },
+   "Cerrar caja": {
+    "x": 68.9,
+    "y": 14
+   }
+  },
+  "vender-busca": {},
+  "vender-carrito": {
+   "+": {
+    "x": 29.8,
+    "y": 66.9
+   },
+   "IVA": {
+    "x": 22.5,
+    "y": 73.4
+   },
+   "Quitar": {
+    "x": 57.2,
+    "y": 60.3
+   },
+   "Total a cobrar": {
+    "x": 65.4,
+    "y": 86.6
+   },
+   "Aceptar y cobrar": {
+    "x": 65.4,
+    "y": 92.1
+   }
+  },
+  "vender-cobrar": {
+   "Forma de pago": {
+    "x": 25.6,
+    "y": 28.7
+   },
+   "Vuelto": {
+    "x": 61.3,
+    "y": 60.9
+   },
+   "Cobrar": {
+    "x": 25.6,
+    "y": 20.1
+   }
+  },
+  "caja-retiro": {
+   "Retiro": {
+    "x": 37.4,
+    "y": 31.1
+   },
+   "Ingreso": {
+    "x": 53.4,
+    "y": 31.1
+   },
+   "Motivo": {
+    "x": 34.4,
+    "y": 39.3
+   },
+   "Detalle (opcional)": {
+    "x": 34.4,
+    "y": 52.5
+   },
+   "Monto en efectivo": {
+    "x": 34.4,
+    "y": 62.8
+   },
+   "Registrar retiro": {
+    "x": 55.3,
+    "y": 79.8
+   }
+  },
+  "caja-turno": {
+   "Efectivo esperado": {
+    "x": 66.9,
+    "y": 23.4
+   },
+   "Arqueo y resumen": {
+    "x": 17.2,
+    "y": 35.4
+   },
+   "Salidas e ingresos de efectivo": {
+    "x": 53.6,
+    "y": 72.1
+   },
+   "Imprimir arqueo parcial": {
+    "x": 56.4,
+    "y": 87.3
+   }
+  },
+  "caja-cerrar": {
+   "Debería haber en el cajón": {
+    "x": 13.2,
+    "y": 36.1
+   },
+   "Ver de dónde sale": {
+    "x": 13.2,
+    "y": 38.6
+   },
+   "¿Cuánto efectivo contaste?": {
+    "x": 13.2,
+    "y": 43.5
+   },
+   "Observación (opcional)": {
+    "x": 11.9,
+    "y": 58.2
+   }
+  },
+  "ordenes-venta": {
+   "Buscar número, producto, SKU, monto…": {
+    "x": 22.3,
+    "y": 38.6
+   },
+   "Todas las fechas": {
+    "x": 44.4,
+    "y": 38.5
+   },
+   "Pago: Todos": {
+    "x": 78.7,
+    "y": 38.6
+   },
+   "Estado: Todos": {
+    "x": 23.3,
+    "y": 44.4
+   }
+  },
+  "orden-detalle": {
+   "Forma de pago": {
+    "x": 29.5,
+    "y": 48.9
+   },
+   "Ver comprobante": {
+    "x": 57,
+    "y": 91.3
+   }
+  },
+  "ventas-pedidos": {
+   "Buscar por cliente, teléfono, número o código web": {
+    "x": 20.3,
+    "y": 37.3
+   },
+   "Web y sistema": {
+    "x": 83.1,
+    "y": 37.3
+   },
+   "Nuevo pedido": {
+    "x": 86.4,
+    "y": 17.9
+   }
+  },
+  "pedido-nuevo": {
+   "Buscar cliente existente (nombre, RUC, documento)": {
+    "x": 25.5,
+    "y": 29.5
+   },
+   "Teléfono / WhatsApp": {
+    "x": 59.7,
+    "y": 34.4
+   },
+   "Productos": {
+    "x": 25.5,
+    "y": 48.6
+   },
+   "Delivery": {
+    "x": 31.6,
+    "y": 69.5
+   },
+   "Fecha de entrega": {
+    "x": 25.5,
+    "y": 76.1
+   },
+   "Guardar pedido": {
+    "x": 81.4,
+    "y": 92.4
+   }
+  },
+  "pedido-detalle": {
+   "Entrega": {
+    "x": 58.2,
+    "y": 32.8
+   },
+   "cambiar": {
+    "x": 64,
+    "y": 39
+   },
+   "Historial": {
+    "x": 56.9,
+    "y": 60.8
+   }
+  },
+  "deliverys": {
+   "Mañana": {
+    "x": 25.4,
+    "y": 25
+   },
+   "Sin asignar": {
+    "x": 42.7,
+    "y": 25
+   },
+   "Imprimir hoja de ruta": {
+    "x": 71.1,
+    "y": 17.9
+   },
+   "Configuración": {
+    "x": 3.7,
+    "y": 69.7
+   }
+  },
+  "deliverys-config": {
+   "Regla de entrega en el día": {
+    "x": 25.4,
+    "y": 19.4
+   },
+   "Hora de corte": {
+    "x": 25.4,
+    "y": 31
+   },
+   "Guardar regla": {
+    "x": 25.4,
+    "y": 49.3
+   },
+   "Zonas y costo de envío": {
+    "x": 25.4,
+    "y": 55.8
+   },
+   "Repartidores": {
+    "x": 25.4,
+    "y": 72.8
+   }
+  },
+  "factura-manual": {
+   "Nombre / Razón social *": {
+    "x": 31.6,
+    "y": 39
+   },
+   "RUC *": {
+    "x": 50.5,
+    "y": 39
+   },
+   "Descripción del servicio": {
+    "x": 31.6,
+    "y": 47.8
+   },
+   "Monto *": {
+    "x": 31.6,
+    "y": 56.6
+   },
+   "Tipo de IVA": {
+    "x": 44.2,
+    "y": 56.6
+   },
+   "Fecha de emisión": {
+    "x": 56.8,
+    "y": 56.6
+   },
+   "Crear factura": {
+    "x": 59,
+    "y": 67.8
+   }
+  },
+  "notas-credito": {
+   "Cliente": {
+    "x": 47.2,
+    "y": 31.4
+   },
+   "Estado SIFEN": {
+    "x": 72.5,
+    "y": 31.4
+   },
+   "Con error": {
+    "x": 85.1,
+    "y": 31.4
+   },
+   "Aplicar filtros": {
+    "x": 22,
+    "y": 62.9
+   }
+  },
+  "nc-detalle": {
+   "Datos generales": {
+    "x": 14.2,
+    "y": 30.5
+   },
+   "Documento electrónico (SIFEN)": {
+    "x": 14.2,
+    "y": 66.9
+   },
+   "Ir a factura": {
+    "x": 79.9,
+    "y": 16.5
    }
   }
  }

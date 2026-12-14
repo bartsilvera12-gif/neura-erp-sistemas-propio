@@ -17,6 +17,7 @@ import { RecibosFacturaModal } from "@/components/recibos/RecibosFacturaModal";
 import { ModalCambioPlanGestion } from "@/components/gestion-clientes/ModalCambioPlanGestion";
 import { ModalHistorialClienteGestion } from "@/components/gestion-clientes/ModalHistorialClienteGestion";
 import { ModalContactosCliente } from "@/components/gestion-clientes/ModalContactosCliente";
+import { ModalContratosCliente } from "@/components/gestion-clientes/ModalContratosCliente";
 import ClienteContactosResumen from "@/components/clientes/ClienteContactosResumen";
 import { ProyectosClienteGestion } from "@/components/gestion-clientes/ProyectosClienteGestion";
 import AccesoSistemaCliente from "@/components/gestion-clientes/AccesoSistemaCliente";
@@ -745,6 +746,7 @@ function GestionClientesPageInner() {
   const [modalGastos, setModalGastos] = useState(false);
   const [modalProyectos, setModalProyectos] = useState(false);
   const [modalContactos, setModalContactos] = useState(false);
+  const [modalContratos, setModalContratos] = useState(false);
   // Se bumpea al cerrar el modal para que la ficha vuelva a leer los contactos.
   const [contactosRev, setContactosRev] = useState(0);
   const [facturaCobroModal, setFacturaCobroModal] = useState<Factura | null>(null);
@@ -1155,6 +1157,7 @@ function GestionClientesPageInner() {
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
                   <BotonOperativo label="Tipificación" icon="📋" activo href={`/clientes/${selected.id}/tipificacion`} />
                   <BotonOperativo label="Contactos" icon="👥" activo onClick={() => setModalContactos(true)} />
+                  <BotonOperativo label="Contratos" icon="📑" activo onClick={() => setModalContratos(true)} />
                   <BotonOperativo
                     label="Facturación"
                     icon="📄"
@@ -1464,6 +1467,9 @@ function GestionClientesPageInner() {
             setContactosRev((n) => n + 1);
           }}
         />
+      )}
+      {modalContratos && selected && (
+        <ModalContratosCliente clienteId={selected.id} clienteNombre={clienteNombre(selected)} onClose={() => setModalContratos(false)} />
       )}
       {modalGastos && selected && (
         <ModalGastosCliente

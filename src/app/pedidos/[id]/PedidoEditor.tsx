@@ -135,6 +135,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
   const [fechaEstimada, setFechaEstimada] = useState<string>("");
   const [moneda, setMoneda] = useState<"PYG" | "USD">("PYG");
   const [condicion, setCondicion] = useState<CondicionVenta>("contado");
+  const [tasaAnualPct, setTasaAnualPct] = useState<string>("0");
   const [plazoDias, setPlazoDias] = useState<string>("60");
   const [cantidadCuotas, setCantidadCuotas] = useState<string>("2");
   const [entidadFinId, setEntidadFinId] = useState<string>("");
@@ -914,6 +915,59 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           </table>
         </div>
       </div>
+
+      {condicion === "credito" ? (() => {
+        const cuotas = Math.max(1, Number(cantidadCuotas) || 1);
+        const total = Math.max(0, Math.round(totales.total));
+        const tasaMensual = (Math.max(0, Number(tasaAnualPct) || 0) / 100) / 12;
+        const cuotaMensual =
+          tasaMensual > 0
+            ? (total * tasaMensual) / (1 - Math.pow(1 + tasaMensual, -cuotas))
+            : total / cuotas;
+        const totalConInteres = cuotaMensual * cuotas;
+        const interes = totalConInteres - total;
+        const fmt = (n: number) => Math.round(n).toLocaleString("es-PY");
+        return (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shadow-sm">
+            <SeccionTitulo titulo="Simulación de cuotas" hint={`${cuotas} cuotas`} />
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex flex-col">
+                <label className="text-xs text-slate-500 mb-1">Tasa anual (%)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className={INPUT + " w-28"}
+                  value={tasaAnualPct}
+                  onChange={(e) => setTasaAnualPct(e.target.value)}
+                  disabled={readOnly}
+                />
+              </div>
+              <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Cuota mensual</div>
+                  <div className="text-base font-semibold tabular-nums text-slate-800">{fmt(cuotaMensual)}</div>
+                </div>
+                <div className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Interés total</div>
+                  <div className="text-base font-semibold tabular-nums text-slate-800">{fmt(interes)}</div>
+                </div>
+                <div className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Total con interés</div>
+                  <div className="text-base font-semibold tabular-nums text-slate-800">{fmt(totalConInteres)}</div>
+                </div>
+                <div className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Capital</div>
+                  <div className="text-base font-semibold tabular-nums text-slate-800">{fmt(total)}</div>
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500 italic">
+              Sistema francés (cuotas iguales). Ajustá la tasa anual cuando tengas la de la entidad financiera.
+            </p>
+          </div>
+        );
+      })() : null}
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shadow-sm">
         <SeccionTitulo titulo="Observaciones" hint="opcional" />

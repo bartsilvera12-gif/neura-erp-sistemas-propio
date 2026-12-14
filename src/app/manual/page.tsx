@@ -141,9 +141,15 @@ function Visor({ d, onAmpliar }: { d: Diapositiva; onAmpliar: () => void }) {
 /** Recorrido completo (botón "Empezá acá"): la guía es una de la serie y al terminar sigue la próxima. */
 type Serie = { n: number; total: number; siguiente: Guia | null; proximoTema: { n: number; titulo: string } | null };
 
-function Recorrido({ guia, rubro, serie }: { guia: Guia; rubro: RubroImagen; serie?: Serie }) {
+function Recorrido({ guia, rubro, serie, pasoInicial = 0, siguiente }: {
+  guia: Guia; rubro: RubroImagen; serie?: Serie;
+  /** Paso en el que arranca (cuando se llega desde el buscador a un paso puntual). */
+  pasoInicial?: number;
+  /** La guía que sigue en el mismo tema: al terminar se ofrece verla. */
+  siguiente?: Guia | null;
+}) {
   const lista = useMemo(() => diapositivas(guia, rubro), [guia, rubro]);
-  const [i, setI] = useState(0);
+  const [i, setI] = useState(() => Math.min(Math.max(pasoInicial, 0), Math.max(lista.length - 1, 0)));
   const [ampliada, setAmpliada] = useState(false);
   const fin = i >= lista.length;
   const d = lista[i];
@@ -231,9 +237,17 @@ function Recorrido({ guia, rubro, serie }: { guia: Guia; rubro: RubroImagen; ser
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-600 text-white"><Check className="h-8 w-8" aria-hidden /></span>
           <p className="mt-3 text-xl font-bold text-slate-900">¡Listo! Eso es todo.</p>
-          <div className="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
+          {siguiente ? (
+            <p className="mt-1 text-base text-slate-600">Sigue: <span className="font-semibold text-slate-800">{siguiente.titulo}</span></p>
+          ) : null}
+          <div className="mt-4 flex flex-col flex-wrap justify-center gap-2 sm:flex-row">
+            {siguiente ? (
+              <Link href={`/manual?guia=${siguiente.id}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-6 text-base font-semibold text-white no-underline">
+                Ver la siguiente guía <ArrowRight className="h-5 w-5" />
+              </Link>
+            ) : null}
             {guia.ruta && guia.ruta !== "/" ? (
-              <Link href={guia.ruta} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-6 text-base font-semibold text-white no-underline">
+              <Link href={guia.ruta} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 text-base no-underline ${siguiente ? "border border-slate-200 bg-white font-medium text-slate-700" : "bg-[var(--brand)] font-semibold text-white"}`}>
                 Hacerlo ahora <ArrowRight className="h-5 w-5" />
               </Link>
             ) : null}
@@ -314,6 +328,106 @@ function PantallaCompleta({ d }: { d: Diapositiva }) {
   );
 }
 
+/** Palabras de la búsqueda: sin tildes, en cualquier orden. */
+const palabras = (q: string) => norm(q.trim()).split(/\s+/).filter(Boolean);
+const tieneTodas = (texto: string, ps: string[]) => ps.every((w) => texto.includes(w));
+
+type Hallazgo = { g: Guia; pasos: { n: number; total: number; frase: string }[] };
+/** Guías que hablan de lo buscado y, de cada una, los pasos puntuales donde aparece. */
+function buscarEnGuias(guias: Guia[], q: string, rubro: RubroImagen): Hallazgo[] {
+  const ps = palabras(q);
+  if (!ps.length) return [];
+  const out: (Hallazgo & { peso: number })[] = [];
+  for (const g of guias) {
+    const lista = diapositivas(g, rubro);
+    const pasos = lista
+      .map((d, n) => ({ n, total: lista.length, frase: d.frase, texto: norm([d.frase, d.aclara, d.intro, ...d.notas.map((x) => x.texto)].filter(Boolean).join(" ")) }))
+      .filter((d) => tieneTodas(d.texto, ps))
+      .map(({ n, total, frase }) => ({ n, total, frase }));
+    const enTitulo = tieneTodas(norm(`${g.titulo} ${g.resumen ?? ""}`), ps);
+    if (enTitulo || pasos.length || tieneTodas(textoDeGuia(g), ps)) out.push({ g, pasos, peso: enTitulo ? 0 : pasos.length ? 1 : 2 });
+  }
+  return out.sort((a, b) => a.peso - b.peso);
+}
+
+/** Resultado de la búsqueda: la guía y, debajo, los pasos donde aparece lo buscado (se entra directo al paso). */
+function ResultadoGuia({ h }: { h: Hallazgo }) {
+  const [todos, setTodos] = useState(false);
+  const visibles = todos ? h.pasos : h.pasos.slice(0, 3);
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-[var(--brand)]">
+      <Link href={`/manual?guia=${h.g.id}`} className="flex min-h-14 items-center gap-3 px-4 py-3 no-underline">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-slate-800">{h.g.titulo}</span>
+          {h.g.resumen ? <span className="block text-sm text-slate-500">{h.g.resumen}</span> : null}
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+      </Link>
+      {visibles.length ? (
+        <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5">
+          {visibles.map((s) => (
+            <Link key={s.n} href={`/manual?guia=${h.g.id}&paso=${s.n + 1}`} className="flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-700 no-underline hover:bg-white">
+              <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[var(--brand)] ring-1 ring-slate-200">Paso {s.n + 1}</span>
+              <span className="min-w-0 flex-1">{s.frase}</span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+            </Link>
+          ))}
+          {h.pasos.length > 3 && !todos ? (
+            <button type="button" onClick={() => setTodos(true)} className="min-h-10 px-2 text-sm font-medium text-[var(--brand)]">Ver los {h.pasos.length} pasos que coinciden</button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Buscador({ q, setQ, placeholder }: { q: string; setQ: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label="Buscar en el manual"
+        className="min-h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-12 text-base text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-[var(--brand)]" />
+      {q ? (
+        <button type="button" onClick={() => setQ("")} aria-label="Borrar la búsqueda" className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <X className="h-4 w-4" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Las guías de un tema, con buscador: por título o por el paso puntual que se quiere ver. */
+function ListaTema({ tema, guias, rubro }: { tema: (typeof TEMAS)[number]; guias: Guia[]; rubro: RubroImagen }) {
+  const [q, setQ] = useState("");
+  const delTema = useMemo(() => guias.filter((g) => g.grupo === tema.grupo), [guias, tema.grupo]);
+  const hallazgos = useMemo(() => buscarEnGuias(delTema, q, rubro), [delTema, q, rubro]);
+  const buscando = palabras(q).length > 0;
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-12">
+      <Link href="/manual" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-500 no-underline hover:text-slate-800">
+        <ArrowLeft className="h-4 w-4" /> Volver
+      </Link>
+      <h1 className="flex items-center gap-3 text-2xl font-bold text-slate-900"><tema.Icono className="h-7 w-7 text-[var(--brand)]" /> {tema.titulo}</h1>
+      <Buscador q={q} setQ={setQ} placeholder={`Buscá un paso en ${tema.titulo}. Por ejemplo: ${tema.detalle.split(/[,:]/)[0].toLowerCase()}`} />
+      {buscando ? (
+        hallazgos.length ? (
+          <>
+            <p className="text-sm text-slate-500">Tocá la guía para verla entera, o un paso para ir directo a esa parte.</p>
+            <div className="space-y-2">{hallazgos.map((h) => <ResultadoGuia key={h.g.id} h={h} />)}</div>
+          </>
+        ) : (
+          <p className="text-base text-slate-600">No encontramos eso en {tema.titulo}. Probá con otra palabra, o <Link href="/manual" className="font-medium text-[var(--brand)]">buscá en todo el manual</Link>.</p>
+        )
+      ) : (
+        <>
+          <p className="text-base text-slate-600">Tocá lo que querés hacer.</p>
+          <div className="space-y-2">{delTema.map((g) => <FilaGuia key={g.id} g={g} />)}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function FilaGuia({ g }: { g: Guia }) {
   return (
     <Link href={`/manual?guia=${g.id}`} className="flex min-h-16 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 no-underline transition hover:border-[var(--brand)]">
@@ -384,47 +498,34 @@ function Manual() {
 
   const guia = guias.find((g) => g.id === idGuia) ?? null;
   if (guia) {
+    const delTema = guias.filter((g) => g.grupo === guia.grupo);
+    const siguiente = delTema[delTema.findIndex((g) => g.id === guia.id) + 1] ?? null;
+    const paso = Number(params.get("paso"));
     return (
       <ContextoRubro.Provider value={ordenCarpetas}>
-        <Recorrido key={guia.id} guia={guia} rubro={rubroImagen} />
+        <Recorrido key={`${guia.id}-${paso || 0}`} guia={guia} rubro={rubroImagen} siguiente={siguiente}
+          pasoInicial={Number.isFinite(paso) && paso > 0 ? paso - 1 : 0} />
       </ContextoRubro.Provider>
     );
   }
 
   const tema = TEMAS.find((t) => t.grupo === idTema);
-  if (tema) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4 pb-12">
-        <Link href="/manual" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-500 no-underline hover:text-slate-800">
-          <ArrowLeft className="h-4 w-4" /> Volver
-        </Link>
-        <h1 className="flex items-center gap-3 text-2xl font-bold text-slate-900"><tema.Icono className="h-7 w-7 text-[var(--brand)]" /> {tema.titulo}</h1>
-        <p className="text-base text-slate-600">Tocá lo que querés hacer.</p>
-        <div className="space-y-2">
-          {guias.filter((g) => g.grupo === tema.grupo).map((g) => <FilaGuia key={g.id} g={g} />)}
-        </div>
-      </div>
-    );
-  }
+  if (tema) return <ListaTema key={tema.grupo} tema={tema} guias={guias} rubro={rubroImagen} />;
 
   const n = norm(q.trim());
-  const encontradas = n ? guias.filter((g) => textoDeGuia(g).includes(n)) : [];
+  const encontradas = n ? buscarEnGuias(guias, q, rubroImagen) : [];
   const delDia = guias.find((g) => g.id.startsWith("dia-"));
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 pb-12">
       <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">¿Qué querés hacer?</h1>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escribilo acá. Por ejemplo: cargar un cliente" aria-label="Buscar en el manual"
-          className="min-h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-4 text-base text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-[var(--brand)]" />
-      </div>
+      <Buscador q={q} setQ={setQ} placeholder="Escribilo acá. Por ejemplo: cargar un cliente" />
 
       {me === null ? <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" /> : null}
 
       {n ? (
         encontradas.length ? (
-          <div className="space-y-2">{encontradas.map((g) => <FilaGuia key={g.id} g={g} />)}</div>
+          <div className="space-y-2">{encontradas.map((h) => <ResultadoGuia key={h.g.id} h={h} />)}</div>
         ) : (
           <p className="text-base text-slate-600">No encontramos eso. Probá con otra palabra, como «caja» o «stock», o elegí un tema.</p>
         )

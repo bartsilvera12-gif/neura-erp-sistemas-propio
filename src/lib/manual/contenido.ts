@@ -61,6 +61,15 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   tickets: ["Soporte", "Tickets"],
   cobranzas: ["Finanzas", "Cobranzas"],
   reportes: ["Finanzas", "Reportes", "panel-finanzas-2"],
+  "producto-buscar": ["Operaciones", "Productos"],
+  "producto-nuevo": ["Operaciones", "Productos"],
+  "productos-importar": ["Operaciones", "Productos"],
+  "inventario-movimientos": ["Operaciones", "Movimientos"],
+  "inventario-ajuste": ["Operaciones", "Ajustes y pérdidas"],
+  "inventario-perdida": ["Operaciones", "Ajustes y pérdidas"],
+  "inventario-traslado": ["Operaciones", "Traslados"],
+  "inventario-depositos": ["Operaciones", "Depósitos"],
+  "inventario-categorias": ["Operaciones", "Categorías"],
   "caja-abrir": ["Finanzas", "Turnos y arqueo"],
   "caja-vender": ["Finanzas", "Vender"],
   "caja-documento": ["Finanzas", "Vender"],
@@ -991,6 +1000,199 @@ export const GUIAS: Guia[] = [
         { t: "Abajo están los datos del documento electrónico y, si falló, el error que devolvió la SET.", marca: "Documento electrónico (SIFEN)" },
         { t: "Ir a factura abre la factura original.", marca: "Ir a factura" },
       ], consejo: "Esta pantalla es de consulta. La nota de crédito se genera desde la factura que se quiere anular o corregir." },
+    ],
+  },
+
+  // ── Inventario ────────────────────────────────────────────────────────────────────────
+  {
+    id: "producto-buscar", grupo: "Inventario", ruta: "/inventario", titulo: "Buscar un producto",
+    resumen: "Encontrar un producto y ver su código, su categoría, su stock y su precio.",
+    bloques: [
+      { img: "productos", alt: "Lista de productos", pasos: [
+        { t: "Arriba dice cuántos productos hay en total." },
+        { t: "Buscá por nombre, SKU o código de barras.", d: "No hace falta escribirlo exacto ni con tildes." },
+        { t: "Filtrá por categoría.", marca: "Categoría: Todas" },
+        { t: "Tildá Ver inactivos para incluir los que se dieron de baja.", marca: "Ver inactivos" },
+        { t: "Cada renglón muestra el producto, su SKU y su categoría. Corriendo la tabla hacia la derecha están el stock, los precios y las acciones." },
+        { t: "Al final del renglón podés editarlo, desactivarlo o eliminarlo." },
+      ], ojo: "Un producto que ya tuvo ventas o movimientos no conviene eliminarlo: desactivalo. Deja de aparecer en la caja pero conserva su historial." },
+      { img: "productos", alt: "Botones de la lista de productos", pasos: [
+        { t: "Exportar Excel baja la lista completa.", marca: "Exportar Excel" },
+      ] },
+    ],
+  },
+  {
+    id: "producto-nuevo", grupo: "Inventario", ruta: "/inventario", titulo: "Cargar un producto nuevo",
+    resumen: "Nombre, código, precios, stock y, si se quiere, su publicación en la web.",
+    bloques: [
+      { img: "productos", alt: "Botón Nuevo producto", pasos: [
+        { t: "En Productos, tocá Nuevo producto.", marca: "Nuevo producto" },
+      ] },
+      { img: "producto-nuevo", alt: "Formulario de producto: datos principales", pasos: [
+        { t: "Escribí el nombre tal como querés que salga en el ticket.", marca: "Nombre *" },
+        { t: "Escribí el SKU, o tocá Generar para que el sistema arme uno.", d: "El SKU es el código interno del producto. No se puede repetir.", marca: "SKU *" },
+        { t: "Escaneá el código de barras. Si el producto no trae, tocá Generar y después imprimís la etiqueta.", marca: "Código de barras (opcional)" },
+        { t: "Las palabras clave ayudan al buscador a encontrarlo aunque lo escriban de otra forma.", d: "«Sugerir con IA» las propone a partir del nombre.", marca: "Palabras clave para búsqueda (opcional)" },
+        { t: "Elegí la categoría y, si tiene, la subcategoría.", d: "Con «+ Nueva» creás una categoría sin salir del formulario.", marca: "Categoría" },
+        { t: "Si siempre se lo comprás al mismo, cargá el proveedor principal.", d: "Después se propone solo al cargar una compra.", marca: "Proveedor principal (opcional)" },
+        { t: "Tocá el cuadro Foto para subir la imagen.", marca: "Foto" },
+      ] },
+      { img: "producto-nuevo-2", alt: "Formulario de producto: precios y stock", texto: "Bajando en el mismo formulario están los precios y el stock.", pasos: [
+        { t: "Cargá el costo y el precio de venta.", d: "El margen se calcula solo. Los precios se cargan con el IVA incluido.", marca: "Precio de venta" },
+        { t: "Elegí el IVA del producto.", marca: "IVA" },
+        { t: "Si vendés por mayor, cargá el precio mayorista y desde cuántas unidades se aplica.", marca: "Precio mayorista (opcional)" },
+        { t: "Lo mismo para el precio de distribuidor.", marca: "Precio distribuidor (opcional)" },
+        { t: "El descuento se aplica solo al vender en la caja.", marca: "Descuento" },
+        { t: "Controla stock: descuenta al vender y avisa cuando queda por debajo del mínimo.", marca: "Controla stock" },
+        { t: "Controla lotes y vencimiento: para perecibles. Cada compra pide lote y fecha, y se vende primero el que vence antes.", marca: "Controla lotes y vencimiento" },
+        { t: "Se vende en caja: si lo apagás, no aparece en el buscador de la caja.", marca: "Se vende en caja" },
+        { t: "Producto chico: se puede llevar en moto y entra en la entrega del mismo día.", marca: "Producto chico (se lleva en moto)" },
+      ] },
+      { img: "producto-nuevo-3", alt: "Formulario de producto: stock inicial y web", texto: "Al final del formulario:", pasos: [
+        { t: "Stock mínimo es la cantidad a partir de la cual el sistema avisa que hay que reponer." },
+        { t: "Elegí la unidad en que se vende." },
+        { t: "Si ya tenés unidades, cargá el stock inicial y en qué depósito están.", d: "Queda registrado como un ajuste de inventario inicial. Si no cargás nada, el stock entra con la primera compra." },
+        { t: "Para mostrarlo en la tienda, tildá Publicar en web y completá la marca y la descripción." },
+        { t: "Tocá Crear producto." },
+      ], consejo: "Lo único obligatorio es el nombre y el SKU. El resto se puede completar después, editando el producto." },
+    ],
+  },
+  {
+    id: "productos-importar", grupo: "Inventario", ruta: "/inventario", titulo: "Cargar muchos productos desde un Excel",
+    resumen: "Subir o actualizar el catálogo de una sola vez.",
+    bloques: [
+      { img: "productos", alt: "Botón Importar Excel", pasos: [
+        { t: "En Productos, tocá Importar Excel.", marca: "Importar Excel" },
+      ] },
+      { img: "productos-importar", alt: "Ventana para importar productos", pasos: [
+        { t: "Bajá la plantilla y completala con tus productos.", d: "Así las columnas quedan con el nombre que el sistema espera.", marca: "Descargar plantilla" },
+        { t: "Subí el archivo: elegilo o arrastralo al recuadro.", d: "Acepta Excel o CSV, hasta 5.000 filas.", marca: "Elegí el archivo o arrastralo acá" },
+        { t: "Tocá Analizar.", d: "Todavía no guarda nada: muestra qué se va a crear, qué se va a actualizar y qué filas tienen errores.", marca: "Analizar (preview)" },
+        { t: "Revisá el resultado y recién ahí confirmá la importación." },
+      ], ojo: "La columna STOCK_ACTUAL es el stock real: si es distinto al del sistema, la diferencia queda como un ajuste de inventario. Si la dejás vacía, el stock no se toca." },
+    ],
+  },
+  {
+    id: "inventario-movimientos", grupo: "Inventario", ruta: "/inventario/movimientos", titulo: "Ver por qué cambió el stock",
+    resumen: "Cada entrada y salida de mercadería, con su documento y quién la hizo.",
+    bloques: [
+      { img: "movimientos", alt: "Movimientos de inventario", pasos: [
+        { t: "Cada renglón es un movimiento: fecha, producto, documento, depósito y cantidad.", d: "En verde lo que entró, en rojo lo que salió." },
+        { t: "Las pestañas filtran por tipo: recargas de stock, ventas, traslados, ajustes, pérdidas, producción y anulaciones.", marca: "Recargas de stock" },
+        { t: "Buscá por producto, SKU, documento o usuario." },
+        { t: "Elegí si querés ver solo entradas o solo salidas.", marca: "Entradas y salidas" },
+        { t: "Acotá por fecha.", marca: "Desde" },
+        { t: "La columna Documento dice qué lo originó: una venta, una compra, un ajuste.", marca: "Documento" },
+        { t: "Exportar Excel baja lo filtrado.", marca: "Exportar Excel" },
+      ], consejo: "Si el stock de un producto no te cierra, buscalo acá: vas a ver uno por uno los movimientos que lo llevaron al número actual." },
+    ],
+  },
+  {
+    id: "inventario-ajuste", grupo: "Inventario", ruta: "/inventario/ajustes", titulo: "Corregir el stock con un ajuste",
+    resumen: "Cuando lo que hay en el estante no coincide con lo que dice el sistema.",
+    bloques: [
+      { img: "ajustes", alt: "Ajustes y pérdidas", pasos: [
+        { t: "Arriba ves cuánto valen, al costo, las pérdidas y los ajustes del período." },
+        { t: "Abajo está cada documento con su motivo, su depósito, las unidades y su estado.", marca: "Estado" },
+        { t: "Para corregir el stock, tocá Nuevo ajuste.", marca: "Nuevo ajuste" },
+      ] },
+      { img: "ajuste-nuevo", alt: "Formulario de nuevo ajuste", pasos: [
+        { t: "Elegí en qué depósito estás contando.", marca: "Depósito" },
+        { t: "Elegí el motivo, por ejemplo conteo físico.", marca: "Motivo" },
+        { t: "Si querés, anotá un detalle.", d: "Por ejemplo: conteo de fin de mes, pasillo 3.", marca: "Detalle (opcional)" },
+        { t: "Buscá o escaneá cada producto que vas a ajustar.", marca: "Productos" },
+      ] },
+      { img: "ajuste-producto", alt: "Ajuste con un producto cargado", pasos: [
+        { t: "Debajo del producto dice cuántas unidades tiene hoy el sistema." },
+        { t: "Con Conteo escribís cuántas contaste de verdad: el sistema calcula la diferencia." },
+        { t: "Con Sumar o Restar cargás directamente cuántas agregar o quitar." },
+        { t: "Abajo ves cuánto vale el ajuste al costo." },
+        { t: "Cuando están todos los productos, tocá Aplicar ajuste." },
+      ], ojo: "El ajuste cambia el stock en el momento y queda en Movimientos con tu usuario. Si lo que pasó es que la mercadería se rompió o venció, no uses un ajuste: registrá una pérdida." },
+    ],
+  },
+  {
+    id: "inventario-perdida", grupo: "Inventario", ruta: "/inventario/ajustes", titulo: "Registrar mercadería perdida",
+    resumen: "Vencimientos, roturas y robos: la baja del stock, valorizada al costo.",
+    bloques: [
+      { img: "ajustes", alt: "Botón Nueva pérdida", pasos: [
+        { t: "En Ajustes y pérdidas, tocá Nueva pérdida.", marca: "Nueva pérdida" },
+      ] },
+      { img: "perdida-nueva", alt: "Formulario de nueva pérdida", pasos: [
+        { t: "Elegí de qué depósito sale.", marca: "Depósito" },
+        { t: "Elegí el motivo, por ejemplo vencimiento.", marca: "Motivo" },
+        { t: "Contá qué pasó en el detalle.", d: "Por ejemplo: se cortó la luz y se perdió la cadena de frío." },
+        { t: "Buscá los productos que se perdieron y cargá cuántas unidades." },
+        { t: "Tocá Registrar pérdida." },
+      ], consejo: "Separar las pérdidas de los ajustes sirve para saber cuánta plata se va por año en vencimientos y roturas: la tarjeta «Pérdidas» de la pantalla anterior lo suma." },
+    ],
+  },
+  {
+    id: "inventario-traslado", grupo: "Inventario", ruta: "/inventario/traslados", titulo: "Mover mercadería entre depósitos",
+    resumen: "El traslado, con su nota de remisión, de un depósito o sucursal a otro.",
+    bloques: [
+      { img: "traslados", alt: "Lista de traslados", pasos: [
+        { t: "Las pestañas separan los traslados en tránsito, los recibidos y los anulados.", marca: "En tránsito" },
+        { t: "Para mover mercadería, tocá Nuevo traslado.", marca: "Nuevo traslado" },
+      ] },
+      { img: "traslado-nuevo", alt: "Formulario de nuevo traslado", pasos: [
+        { t: "Elegí de qué depósito sale.", marca: "Sale de" },
+        { t: "Elegí a qué depósito llega.", d: "Las flechas del medio invierten origen y destino.", marca: "Llega a" },
+        { t: "Buscá o escaneá los productos y cargá las cantidades.", marca: "Productos" },
+        { t: "Completá la nota de remisión: motivo y fecha de inicio.", marca: "Nota de remisión" },
+      ] },
+      { img: "traslado-nuevo-2", alt: "Datos de transporte del traslado", texto: "Más abajo:", pasos: [
+        { t: "Punto de partida y de llegada: si los dejás vacíos, se usa la dirección cargada en cada sucursal." },
+        { t: "Los datos de transporte son opcionales: vehículo, chapa, chofer y transportista." },
+        { t: "Tocá Enviar traslado." },
+      ], ojo: "Al enviar, la mercadería sale del depósito de origen y queda en tránsito. No aparece en el destino hasta que allá la reciben: mientras tanto no está disponible para vender en ninguno de los dos." },
+    ],
+  },
+  {
+    id: "inventario-depositos", grupo: "Inventario", ruta: "/inventario/depositos", titulo: "Crear sucursales y depósitos",
+    resumen: "Dónde está la mercadería: cada sucursal con sus depósitos.",
+    bloques: [
+      { img: "depositos", alt: "Sucursales y depósitos", pasos: [
+        { t: "Cada tarjeta es una sucursal, con sus depósitos adentro." },
+        { t: "Al lado de cada depósito ves cuántas unidades y cuántos productos tiene." },
+        { t: "«Principal» marca el depósito del que salen las ventas y al que entran las compras de esa sucursal." },
+        { t: "El lápiz edita la sucursal o el depósito.", marca: "Editar depósito CENTRAL" },
+        { t: "Para sumar un depósito a la sucursal, tocá Agregar depósito.", marca: "Agregar depósito" },
+      ] },
+      { img: "deposito-nuevo", alt: "Ventana de nuevo depósito", pasos: [
+        { t: "Poné el nombre, por ejemplo «Depósito trasero».", marca: "Nombre *" },
+        { t: "Elegí a qué sucursal pertenece.", marca: "Sucursal" },
+        { t: "Prendé «Depósito principal» solo si desde ahora las ventas y las compras de la sucursal pasan por este.", marca: "Depósito principal de la sucursal" },
+        { t: "Tocá Crear depósito.", marca: "Crear depósito" },
+      ] },
+      { img: "depositos", alt: "Botón Nueva sucursal", pasos: [
+        { t: "Para abrir otro local, tocá Nueva sucursal.", marca: "Nueva sucursal" },
+      ] },
+      { img: "sucursal-nueva", alt: "Ventana de nueva sucursal", pasos: [
+        { t: "Cargá el nombre, la dirección, la ciudad y el teléfono.", d: "La dirección es la que sale como punto de partida o de llegada en las remisiones." },
+        { t: "Establecimiento y punto de expedición numeran las notas de remisión que salen de esta sucursal.", d: "Son los del timbrado de la sucursal." },
+        { t: "Poné el nombre de su depósito principal: se crea junto con la sucursal." },
+        { t: "Tocá Crear sucursal." },
+      ], consejo: "Las cajas de cada sucursal se crean aparte, en Finanzas, Turnos y arqueo, Configurar cajas." },
+    ],
+  },
+  {
+    id: "inventario-categorias", grupo: "Inventario", ruta: "/inventario/categorias", titulo: "Ordenar los productos en categorías",
+    resumen: "Categorías y subcategorías, con su color y su foto para la web.",
+    bloques: [
+      { img: "categorias", alt: "Categorías de productos", pasos: [
+        { t: "Para crear una, escribí el nombre.", marca: "Nombre" },
+        { t: "En Ubicación elegí si es una categoría principal o si va dentro de otra.", d: "Por ejemplo: Bebidas › Gaseosas.", marca: "Ubicación" },
+        { t: "Elegí el color con que se la identifica.", marca: "Color" },
+        { t: "Tocá Crear categoría.", marca: "Crear categoría" },
+      ] },
+      { img: "categorias", alt: "Lista de categorías", pasos: [
+        { t: "Abajo está cada categoría con sus subcategorías y cuántos productos tiene cada una." },
+        { t: "Buscá una por nombre." },
+        { t: "«+ Subcategoría» agrega una dentro de esa categoría.", marca: "Subcategoría" },
+        { t: "«Foto y web» carga la imagen de la categoría y define si se muestra en el inicio de la tienda.", marca: "Foto y web" },
+        { t: "Los tres puntos abren renombrar y eliminar.", marca: "Acciones de Accesorios" },
+      ], consejo: "Las categorías se usan en todos lados: para filtrar productos, en los reportes de ventas y en el menú de la tienda web. Conviene pocas y claras." },
     ],
   },
 

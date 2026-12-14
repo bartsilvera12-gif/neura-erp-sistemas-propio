@@ -1,0 +1,20 @@
+[
+ {"ir":"/panel/operaciones"},{"medir":["panel-operaciones","Productos","Movimientos","Ajustes y pérdidas","Traslados","Depósitos","Categorías","Producción"]},{"foto":"panel-operaciones"},
+ {"ir":"/inventario"},{"medir":["productos","Exportar Excel","Importación inicial","Importar Excel","Nuevo producto","Buscar por nombre, SKU o código de barras…","Categoría: Todas","Ver inactivos","25 por página","SKU","Categoría"]},{"foto":"productos"},
+ {"clic":"Nuevo producto"},{"espera":1},{"medir":["producto-nuevo","Foto","Nombre *","SKU *","Generar","Código de barras (opcional)","Palabras clave para búsqueda (opcional)","Sugerir con IA","Categoría","+ Nueva","Subcategoría (opcional)","Proveedor principal (opcional)","Crear producto"]},{"foto":"producto-nuevo"},
+ {"rueda":600},{"medir":["producto-nuevo-2","Costo promedio","Precio de venta","Margen","IVA","Precio mayorista (opcional)","Precio distribuidor (opcional)","Descuento","Controla stock","Controla lotes y vencimiento","Se vende en caja","Producto chico (se lleva en moto)"]},{"foto":"producto-nuevo-2"},
+ {"rueda":600},{"foto":"producto-nuevo-3"},{"mapa":true},
+ {"ir":"/inventario"},{"clic":"Importar Excel"},{"espera":1},{"medir":["productos-importar","Descargar plantilla","Elegí el archivo o arrastralo acá","Analizar (preview)","Cancelar"]},{"foto":"productos-importar"},
+ {"ir":"/inventario/movimientos"},{"js":"document.querySelectorAll('tbody td:nth-child(6)').forEach(e=>e.style.filter='blur(6px)')"},{"medir":["movimientos","Nuevo ajuste","Nuevo traslado","Exportar Excel","Todos","Recargas de stock","Ventas","Traslados","Ajustes","Pérdidas","Anulaciones","Buscar por producto, SKU, documento, referencia o usuario…","Entradas y salidas","Desde","Documento","Depósito","Cantidad"]},{"foto":"movimientos"},
+ {"ir":"/inventario/ajustes"},{"medir":["ajustes","Nueva pérdida","Nuevo ajuste","Pérdidas (aplicadas)","Ajustes que sumaron","Ajustes que restaron","Todos","Pendientes","Documento","Motivo","Estado"]},{"foto":"ajustes"},
+ {"clic":"Nuevo ajuste"},{"espera":1},{"medir":["ajuste-nuevo","Documento","Ajuste","Pérdida","Depósito","Motivo","Detalle (opcional)","Productos","Aplicar ajuste"]},{"foto":"ajuste-nuevo"},
+ {"escribir":["input[placeholder^='Buscá o escaneá']","adaptador"]},{"foto":"ajuste-busca"},{"tecla":"Enter"},{"espera":1500},{"foto":"ajuste-producto"},{"mapa":true},
+ {"ir":"/inventario/ajustes"},{"clic":"Nueva pérdida"},{"espera":1},{"medir":["perdida-nueva","Pérdida","Depósito","Motivo","Detalle (opcional)","Productos","Registrar pérdida"]},{"foto":"perdida-nueva"},
+ {"ir":"/inventario/traslados"},{"medir":["traslados","Nuevo traslado","En tránsito","Recibidos","Anulados","Todos","Origen → destino","Estado"]},{"foto":"traslados"},
+ {"clic":"Nuevo traslado"},{"espera":1},{"medir":["traslado-nuevo","Sale de","Invertir origen y destino","Llega a","Productos","Nota de remisión","Motivo del traslado","Fecha de inicio","Llegada estimada (opc.)","Punto de partida"]},{"foto":"traslado-nuevo"},
+ {"rueda":700},{"foto":"traslado-nuevo-2"},{"mapa":true},
+ {"ir":"/inventario/depositos"},{"js":"for(const e of document.querySelectorAll('main *')){if(e.children.length===0&&/Gs\\.\\s*[\\d.]{6,}/.test(e.textContent))e.style.filter='blur(6px)'}"},{"medir":["depositos","Nueva sucursal","Editar sucursal Casa central","Principal","Editar depósito CENTRAL","Inactivo","Agregar depósito"]},{"foto":"depositos"},
+ {"clic":"Agregar depósito"},{"espera":1},{"medir":["deposito-nuevo","Nombre *","Sucursal","Descripción (opcional)","Depósito principal de la sucursal","Crear depósito"]},{"foto":"deposito-nuevo"},
+ {"ir":"/inventario/depositos"},{"clic":"Nueva sucursal"},{"espera":1},{"foto":"sucursal-nueva"},{"mapa":true},
+ {"ir":"/inventario/categorias"},{"medir":["categorias","Nombre","Ubicación","Color","Crear categoría","Buscar categoría o subcategoría…","Foto y web","Subcategoría","Acciones de Accesorios"]},{"foto":"categorias"}
+]

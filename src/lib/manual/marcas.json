@@ -1980,6 +1980,268 @@
     "x": 79.9,
     "y": 16.5
    }
+  },
+  "productos": {
+   "Categoría: Todas": {
+    "x": 64.5,
+    "y": 39.1
+   },
+   "Ver inactivos": {
+    "x": 75.8,
+    "y": 39.1
+   },
+   "Exportar Excel": {
+    "x": 63,
+    "y": 23.3
+   },
+   "Nuevo producto": {
+    "x": 85.3,
+    "y": 33.3
+   },
+   "Importar Excel": {
+    "x": 86.4,
+    "y": 23.3
+   }
+  },
+  "producto-nuevo": {
+   "Nombre *": {
+    "x": 66.3,
+    "y": 17.6
+   },
+   "SKU *": {
+    "x": 66.3,
+    "y": 26.8
+   },
+   "Código de barras (opcional)": {
+    "x": 56.9,
+    "y": 36.1
+   },
+   "Palabras clave para búsqueda (opcional)": {
+    "x": 56.9,
+    "y": 47.9
+   },
+   "Categoría": {
+    "x": 56.9,
+    "y": 65.9
+   },
+   "Proveedor principal (opcional)": {
+    "x": 56.9,
+    "y": 71
+   },
+   "Foto": {
+    "x": 60,
+    "y": 23.1
+   }
+  },
+  "producto-nuevo-2": {
+   "Precio de venta": {
+    "x": 68.1,
+    "y": 14
+   },
+   "IVA": {
+    "x": 88.1,
+    "y": 14
+   },
+   "Precio mayorista (opcional)": {
+    "x": 56.9,
+    "y": 23.3
+   },
+   "Precio distribuidor (opcional)": {
+    "x": 78,
+    "y": 23.3
+   },
+   "Descuento": {
+    "x": 56.9,
+    "y": 36.5
+   },
+   "Controla stock": {
+    "x": 57.9,
+    "y": 53.6
+   },
+   "Controla lotes y vencimiento": {
+    "x": 57.9,
+    "y": 61.9
+   },
+   "Se vende en caja": {
+    "x": 57.9,
+    "y": 72.3
+   },
+   "Producto chico (se lleva en moto)": {
+    "x": 57.9,
+    "y": 80.6
+   }
+  },
+  "productos-importar": {
+   "Descargar plantilla": {
+    "x": 41.6,
+    "y": 44.3
+   },
+   "Elegí el archivo o arrastralo acá": {
+    "x": 42.1,
+    "y": 57.2
+   },
+   "Analizar (preview)": {
+    "x": 76.5,
+    "y": 69.7
+   }
+  },
+  "movimientos": {
+   "Recargas de stock": {
+    "x": 27.2,
+    "y": 32.5
+   },
+   "Entradas y salidas": {
+    "x": 51.1,
+    "y": 41
+   },
+   "Desde": {
+    "x": 63.9,
+    "y": 41
+   },
+   "Documento": {
+    "x": 50.3,
+    "y": 48.2
+   },
+   "Exportar Excel": {
+    "x": 89.4,
+    "y": 23.3
+   }
+  },
+  "ajustes": {
+   "Estado": {
+    "x": 71.2,
+    "y": 54.7
+   },
+   "Nuevo ajuste": {
+    "x": 87.1,
+    "y": 13.4
+   },
+   "Nueva pérdida": {
+    "x": 74.7,
+    "y": 13.4
+   }
+  },
+  "ajuste-nuevo": {
+   "Depósito": {
+    "x": 38.5,
+    "y": 27
+   },
+   "Motivo": {
+    "x": 68.1,
+    "y": 27
+   },
+   "Detalle (opcional)": {
+    "x": 22,
+    "y": 36.3
+   },
+   "Productos": {
+    "x": 22,
+    "y": 52
+   }
+  },
+  "perdida-nueva": {
+   "Depósito": {
+    "x": 46.9,
+    "y": 54.7
+   },
+   "Motivo": {
+    "x": 31.6,
+    "y": 54.7
+   }
+  },
+  "traslados": {
+   "En tránsito": {
+    "x": 22.3,
+    "y": 32.8
+   },
+   "Nuevo traslado": {
+    "x": 85.9,
+    "y": 13.3
+   }
+  },
+  "traslado-nuevo": {
+   "Sale de": {
+    "x": 22,
+    "y": 27
+   },
+   "Llega a": {
+    "x": 61.7,
+    "y": 27
+   },
+   "Productos": {
+    "x": 22,
+    "y": 42.8
+   },
+   "Nota de remisión": {
+    "x": 22,
+    "y": 76.4
+   }
+  },
+  "depositos": {
+   "Principal": {
+    "x": 29.6,
+    "y": 45
+   },
+   "Editar depósito CENTRAL": {
+    "x": 54.8,
+    "y": 44.7
+   },
+   "Agregar depósito": {
+    "x": 22,
+    "y": 59.1
+   },
+   "Nueva sucursal": {
+    "x": 89.2,
+    "y": 23.3
+   }
+  },
+  "deposito-nuevo": {
+   "Nombre *": {
+    "x": 31.9,
+    "y": 33.5
+   },
+   "Sucursal": {
+    "x": 31.9,
+    "y": 43.2
+   },
+   "Depósito principal de la sucursal": {
+    "x": 32.9,
+    "y": 64.3
+   },
+   "Crear depósito": {
+    "x": 57.7,
+    "y": 75.8
+   }
+  },
+  "categorias": {
+   "Nombre": {
+    "x": 22,
+    "y": 36.8
+   },
+   "Ubicación": {
+    "x": 49.2,
+    "y": 36.8
+   },
+   "Color": {
+    "x": 69.9,
+    "y": 36.8
+   },
+   "Crear categoría": {
+    "x": 84.1,
+    "y": 40.9
+   },
+   "Subcategoría": {
+    "x": 84.5,
+    "y": 71
+   },
+   "Foto y web": {
+    "x": 75.6,
+    "y": 71
+   },
+   "Acciones de Accesorios": {
+    "x": 94,
+    "y": 71
+   }
   }
  }
 }

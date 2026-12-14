@@ -271,26 +271,44 @@ export default function ProyectoNuevoForm({
       }
       const nuevoId = j.data.id;
 
-      // Archivos (cualquier tipo) → pestaña Archivos del proyecto. Best-effort: el
-      // proyecto ya está creado, un fallo de subida no lo tira.
-      for (const file of archivosNuevos) {
-        const fd = new FormData();
-        fd.append("file", file);
-        await fetchWithSupabaseSession(`/api/proyectos/${nuevoId}/archivos`, {
-          method: "POST",
-          body: fd,
-        }).catch(() => {});
+      // Los archivos van ADJUNTOS AL PRIMER COMENTARIO (las imágenes y videos se ven en el
+      // hilo, igual que al comentar en la tarjeta). Los documentos además quedan en la
+      // pestaña Archivos del proyecto, como antes. El proyecto ya está creado: si algo
+      // falla no se deshace, pero se avisa en vez de perderlo en silencio.
+      const fallas: string[] = [];
+      const adjuntos: { path: string; nombre: string; mime_type: string; size_bytes: number }[] = [];
+      for (const file of archivosNuevos.slice(0, 10)) {
+        try {
+          const fd = new FormData();
+          fd.append("file", file);
+          const r = await fetchWithSupabaseSession(`/api/proyectos/${nuevoId}/comentarios/adjuntos`, { method: "POST", body: fd });
+          const jr = (await r.json().catch(() => null)) as { success?: boolean; data?: (typeof adjuntos)[number]; error?: string } | null;
+          if (!r.ok || !jr?.success || !jr.data?.path) throw new Error(jr?.error ?? `error ${r.status}`);
+          adjuntos.push(jr.data);
+        } catch (e) {
+          fallas.push(`${file.name} (${e instanceof Error ? e.message : "no se pudo subir"})`);
+        }
+        const esMedia = file.type.startsWith("image/") || file.type.startsWith("video/");
+        if (!esMedia) {
+          const fd = new FormData();
+          fd.append("file", file);
+          await fetchWithSupabaseSession(`/api/proyectos/${nuevoId}/archivos`, { method: "POST", body: fd }).catch(() => {});
+        }
       }
+      if (archivosNuevos.length > 10) fallas.push(`solo van 10 archivos por comentario (quedaron afuera ${archivosNuevos.length - 10})`);
 
-      // "Comentario" → primer comentario de la tarjeta (canal Comercial), así lo
-      // que carga el comercial queda en la conversación del proyecto.
+      // "Comentario" → primer comentario de la tarjeta (canal Comercial), con sus adjuntos.
       const comentarioTxt = comentarioInicial.trim();
-      if (comentarioTxt) {
-        await fetchWithSupabaseSession(`/api/proyectos/${nuevoId}/comentarios`, {
+      if (comentarioTxt || adjuntos.length) {
+        const rc = await fetchWithSupabaseSession(`/api/proyectos/${nuevoId}/comentarios`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ comentario: comentarioTxt, canal: "comercial" }),
-        }).catch(() => {});
+          body: JSON.stringify({ comentario: comentarioTxt, canal: "comercial", ...(adjuntos.length ? { adjuntos } : {}) }),
+        }).catch(() => null);
+        if (!rc || !rc.ok) fallas.push("el primer comentario no se pudo guardar");
+      }
+      if (fallas.length) {
+        window.alert(`El proyecto se creó, pero hubo un problema:\n· ${fallas.join("\n· ")}\n\nPodés agregarlo desde la tarjeta del proyecto.`);
       }
 
       onCreated(nuevoId);
@@ -333,7 +351,7 @@ export default function ProyectoNuevoForm({
       {/* Archivos de cualquier tipo (pdf, docs, imágenes…): al crear el proyecto
           se suben a su pestaña Archivos. */}
       <div className="block text-sm sm:col-span-2">
-        <span className={LABEL_CLS}>Archivos (opcional)</span>
+        <span className={LABEL_CLS}>Archivos (opcional) <span className="font-normal normal-case text-slate-400">· van adjuntos al primer comentario</span></span>
         <div className="mt-1.5 space-y-2">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#4FAEB2]/40 bg-[#4FAEB2]/5 px-3 py-2 text-xs font-semibold text-[#3F8E91] transition-colors hover:border-[#4FAEB2] hover:bg-[#4FAEB2]/10">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

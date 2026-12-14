@@ -46,6 +46,7 @@ export const LLEGAR: Record<string, [string, string?, string?]> = {
   "qa-resultados": ["Comercial", "QA Center"],
   "gestion-clientes": ["Comercial", "Gestión Clientes"],
   finalizadas: ["Omnicanal", "Finalizadas"],
+  "historial-omnicanal": ["Omnicanal", "Historial omnicanal"],
   monitoreo: ["Omnicanal", "Monitoreo"],
   campanas: ["Omnicanal", "Campañas"],
   "chat-interno": ["Omnicanal", "Chat interno"],
@@ -344,6 +345,24 @@ export const GUIAS: Guia[] = [
       { img: "finalizadas", alt: "Botón para descargar las finalizadas", pasos: [
         { t: "Para trabajar la lista en Excel, tocá Descargar Excel (CSV).", d: "Baja lo que está filtrado en ese momento.", marca: "Descargar Excel (CSV)" },
       ], consejo: "Si el cliente vuelve a escribir, la conversación se abre sola de nuevo en Conversaciones: no hace falta buscarla acá." },
+    ],
+  },
+  {
+    id: "historial-omnicanal", grupo: "Atención al cliente", ruta: "/dashboard/historial-omnicanal", titulo: "Releer conversaciones cerradas",
+    resumen: "Encontrar un chat que ya se finalizó y volver a leerlo.",
+    bloques: [
+      { img: "historial-omnicanal", alt: "Historial omnicanal con la lista de chats cerrados", pasos: [
+        { t: "Acá están los chats que ya se finalizaron.", d: "Los abiertos siguen en Conversaciones; esta pantalla es solo para los cerrados." },
+        { t: "Buscá por nombre o por número.", d: "Alcanza con una parte del nombre o los últimos dígitos.", marca: "Buscar por nombre o número" },
+        { t: "Elegí el canal si atienden por más de uno.", marca: "Todos los canales" },
+        { t: "Elegí la cola.", marca: "Todas las colas" },
+        { t: "Filtrá por asignación para ver, por ejemplo, los que quedaron sin asignar.", marca: "Asignación: todas" },
+      ] },
+      { img: "historial-omnicanal", alt: "Pestañas de la lista de chats", pasos: [
+        { t: "Las pestañas achican la lista.", d: "Todos, Sin responder y No leídos.", marca: "Sin responder" },
+        { t: "Tocá un chat de la lista para leerlo completo a la derecha." },
+        { t: "Para volver a los chats abiertos, tocá Inbox.", marca: "Inbox" },
+      ], consejo: "Si necesitás saber cómo se cerró cada chat (estado, subestado, comentario) o bajar la lista a Excel, usá Finalizadas." },
     ],
   },
   {

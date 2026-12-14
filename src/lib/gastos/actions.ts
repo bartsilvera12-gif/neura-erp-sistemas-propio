@@ -65,6 +65,11 @@ export type Gasto = {
   /** Gasto mensual dado de baja (ya no se pide en los meses siguientes). */
   baja_at?: string | null;
   baja_por?: string | null;
+  /** Factura adjunta: nombre del archivo, y quién y cuándo la subió. */
+  factura_path?: string | null;
+  factura_nombre?: string | null;
+  factura_subida_at?: string | null;
+  factura_subida_por?: string | null;
 };
 
 /** Alta de un gasto mensual (la "plantilla"): no es un pago; los pagos son los gastos de cada mes. */
@@ -140,6 +145,10 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     periodo: r.periodo ? String(r.periodo).slice(0, 7) : null,
     baja_at: (r.baja_at as string | null) ?? null,
     baja_por: (r.baja_por as string | null) ?? null,
+    factura_path: (r.factura_path as string | null) ?? null,
+    factura_nombre: (r.factura_nombre as string | null) ?? null,
+    factura_subida_at: (r.factura_subida_at as string | null) ?? null,
+    factura_subida_por: (r.factura_subida_por as string | null) ?? null,
   };
 }
 

@@ -153,6 +153,15 @@ export const resolverGastoDirectorio = (id: string, accion: "aprobar" | "rechaza
 /** Historial de un gasto mensual: la solicitud original y el gasto de cada mes. */
 export const getHistorialGasto = (id: string) =>
   call<{ origen_id: string; gastos: Record<string, unknown>[] }>(`/api/gastos/${id}/historial`, { cache: "no-store" });
+/** Sube la factura (foto o PDF) de un gasto, o reemplaza la que tenía. */
+export const subirFacturaGasto = (id: string, file: File) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  return call<GastoResult>(`/api/gastos/${id}/factura`, { method: "POST", body: fd });
+};
+/** Link temporal para ver la factura de un gasto. */
+export const getFacturaGastoUrl = (id: string) =>
+  call<{ url: string; nombre: string | null; mime: string | null }>(`/api/gastos/${id}/factura`, { cache: "no-store" });
 /** Da de baja un gasto mensual (no se vuelve a pedir) o lo reactiva. */
 export const bajaGastoMensual = (id: string, reactivar = false) =>
   call<GastoResult>(`/api/gastos/${id}/baja`, jsonInit("POST", { reactivar }));

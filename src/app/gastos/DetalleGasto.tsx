@@ -5,10 +5,10 @@
  * (quién lo pidió, quién lo aprobó o rechazó y por qué). Lo usan la bandeja de Gastos
  * (para las solicitudes ya resueltas) y el reporte de Gastos.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { mapRow, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
-import { bajaGastoMensual, getHistorialGasto } from "@/lib/gastos/servicios-client";
+import { bajaGastoMensual, getFacturaGastoUrl, getHistorialGasto, subirFacturaGasto } from "@/lib/gastos/servicios-client";
 import { LineaTiempoModal, GrupoDia, TarjetaLinea, DatoLinea } from "@/components/gestion-clientes/LineaTiempoModal";
 import { CapaModal, ALTO_MAX_MODAL } from "@/erp2/components/CapaModal";
 import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
@@ -38,6 +38,82 @@ function Dato({ l, v }: { l: string; v: React.ReactNode }) {
     <div className="min-w-0">
       <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</dt>
       <dd className="mt-0.5 text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]">{v}</dd>
+    </div>
+  );
+}
+
+/**
+ * Factura de un gasto: muestra si ya está subida (quién y cuándo), la abre y deja subirla
+ * o reemplazarla. `compacto` es la versión de un renglón, para el historial de los mensuales.
+ */
+function FacturaGasto({ g, compacto = false, onSubida }: { g: Gasto; compacto?: boolean; onSubida?: () => void }) {
+  const [f, setF] = useState({ path: g.factura_path ?? null, nombre: g.factura_nombre ?? null, por: g.factura_subida_por ?? null, at: g.factura_subida_at ?? null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const tiene = !!f.path;
+
+  async function ver() {
+    // La pestaña se abre ya (con el clic) para que el navegador no la bloquee; el link llega después.
+    const w = window.open("", "_blank");
+    setError(null);
+    const r = await getFacturaGastoUrl(g.id);
+    if (!r.ok) { w?.close(); setError(r.error); return; }
+    if (w) w.location.href = r.data.url; else window.location.href = r.data.url;
+  }
+  async function subir(file: File | undefined) {
+    if (!file || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await subirFacturaGasto(g.id, file);
+      if (!r.ok) { setError(r.error); return; }
+      const h = r.data.gasto;
+      setF({ path: (h.factura_path as string) ?? null, nombre: (h.factura_nombre as string) ?? null, por: (h.factura_subida_por as string) ?? null, at: (h.factura_subida_at as string) ?? null });
+      onSubida?.();
+    } finally { setBusy(false); if (input.current) input.current.value = ""; }
+  }
+
+  const botones = (
+    <span className="inline-flex shrink-0 items-center gap-1.5">
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(e) => void subir(e.target.files?.[0])} />
+      {tiene ? (
+        <button type="button" onClick={() => void ver()}
+          className="rounded-lg border border-[#4FAEB2]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#3F8E91] transition hover:bg-[#4FAEB2]/10">Ver factura</button>
+      ) : null}
+      <button type="button" disabled={busy} onClick={() => input.current?.click()}
+        className={tiene
+          ? "rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 disabled:opacity-60"
+          : "rounded-lg bg-[#4FAEB2] px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition hover:bg-[#3F8E91] disabled:opacity-60"}>
+        {busy ? "Subiendo…" : tiene ? "Reemplazar" : "Subir factura"}
+      </button>
+    </span>
+  );
+  const texto = tiene
+    ? <>Subida{f.por ? ` por ${f.por}` : ""}{f.at ? ` · ${fechaHora(f.at)}` : ""}</>
+    : "Todavía sin factura";
+
+  if (compacto) {
+    return (
+      <div className="mt-1.5 border-t border-slate-100 pt-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm"><span className="mr-2 text-slate-400">Factura:</span><span className={tiene ? "text-slate-700" : "text-slate-400"}>{texto}</span></p>
+          {botones}
+        </div>
+        {error ? <p className="mt-1 text-xs text-rose-600">{error}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-slate-200/70 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Factura</p>
+          <p className={`mt-0.5 text-sm ${tiene ? "text-slate-700" : "text-slate-400"}`}>{texto}</p>
+          {tiene && f.nombre ? <p className="mt-0.5 truncate text-xs text-slate-400">{f.nombre}</p> : null}
+        </div>
+        {botones}
+      </div>
+      {error ? <p className="mt-2 text-xs text-rose-600">{error}</p> : <p className="mt-2 text-[11px] text-slate-400">Foto (JPG, PNG, WebP) o PDF, hasta 10 MB.</p>}
     </div>
   );
 }
@@ -125,6 +201,7 @@ function HistorialMensual({ g, puedeAprobar, onCambio }: { g: Gasto; puedeAproba
               {x.estado === "aprobado" ? <DatoLinea l="Aprobó">{x.aprobado_por || "—"}</DatoLinea> : null}
               {x.estado === "rechazado" ? <DatoLinea l="Rechazó">{x.rechazado_por || "—"}{x.motivo_rechazo ? ` · ${x.motivo_rechazo}` : ""}</DatoLinea> : null}
               {x.estado === "borrador" ? <p className="text-xs text-slate-500">{x.preaprobado_at ? "Espera la aprobación de Directorio." : "Espera la revisión del encargado."}</p> : null}
+              {esPago && x.estado !== "rechazado" ? <FacturaGasto key={x.factura_path ?? "sin"} g={x} compacto onSubida={() => { void cargar(); onCambio?.(); }} /> : null}
             </TarjetaLinea>
           </GrupoDia>
         );
@@ -275,6 +352,9 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, puedeAprobar = 
               <span className="text-lg font-bold tabular-nums text-[#2f6f72]">{gs(total)}</span>
             </div>
           </div>
+
+          {/* La factura es de un pago concreto: el gasto único o el de un mes. En el alta de un mensual se sube desde el historial, en su mes. */}
+          {!(g.recurrente && !g.gasto_origen_id) && g.estado !== "anulado" && g.estado !== "rechazado" ? <FacturaGasto g={g} onSubida={onCambio} /> : null}
 
           {esMensual ? <HistorialMensual g={g} puedeAprobar={puedeAprobar} onCambio={onCambio} /> : null}
         </div>

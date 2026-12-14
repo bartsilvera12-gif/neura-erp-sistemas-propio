@@ -166,12 +166,19 @@ export interface GastoRow {
   /** Gasto mensual dado de baja: ya no se pide revisión en los meses siguientes. */
   baja_at: string | null;
   baja_por: string | null;
+  /** Factura adjunta (foto o PDF) y quién y cuándo la subió. */
+  factura_path: string | null;
+  factura_nombre: string | null;
+  factura_mime: string | null;
+  factura_subida_at: string | null;
+  factura_subida_por: string | null;
   created_at: string;
   updated_at: string;
 }
 
 const HEADER_COLS = `
   g.gasto_origen_id, to_char(g.periodo, 'YYYY-MM') AS periodo, g.baja_at, g.baja_por,
+  g.factura_path, g.factura_nombre, g.factura_mime, g.factura_subida_at, g.factura_subida_por,
   g.id, g.empresa_id, g.numero, g.estado, g.proveedor_id,
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
@@ -1172,6 +1179,24 @@ export async function bajaGastoMensual(
     reactivar ? [id, empresaId] : [id, empresaId, userId, userNombre]
   );
   if (!rows[0]) throw new GastoError(reactivar ? "Este gasto mensual no está dado de baja." : "Solo se puede dar de baja un gasto mensual aprobado.", 409);
+  return (await getGasto(schema, empresaId, id))!.header;
+}
+
+/** Anota la factura subida en el gasto (o reemplaza la anterior): archivo, quién y cuándo. */
+export async function guardarFacturaGasto(
+  schemaRaw: string, empresaId: string, id: string,
+  f: { path: string; nombre: string; mime: string; userId: string | null; userNombre: string | null }
+): Promise<GastoRow> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const { rows } = await pool().query<{ id: string }>(
+    `UPDATE ${tG} SET factura_path = $3, factura_nombre = $4, factura_mime = $5,
+            factura_subida_at = now(), factura_subida_by = $6::uuid, factura_subida_por = $7
+      WHERE id = $1::uuid AND empresa_id = $2::uuid AND estado <> 'anulado'
+      RETURNING id`,
+    [id, empresaId, f.path, f.nombre, f.mime, f.userId, f.userNombre]
+  );
+  if (!rows[0]) throw new GastoError("No se pudo guardar la factura en este gasto.", 409);
   return (await getGasto(schema, empresaId, id))!.header;
 }
 

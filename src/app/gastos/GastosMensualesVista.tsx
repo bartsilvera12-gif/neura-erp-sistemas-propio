@@ -133,9 +133,10 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         {meses.length === 0 ? <span className="text-xs text-slate-300">—</span> : meses.slice(-6).map((m) => (
-                          <span key={m.id} title={`${nombrePeriodo(m.periodo)} · ${m.estado === "aprobado" ? "Pagado" : estadoGasto(m).label} · ${gs(m.total ?? m.monto ?? 0)}`}
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ring-1 ${CHIP[claveMes(m)]}`}>
+                          <span key={m.id} title={`${nombrePeriodo(m.periodo)} · ${m.estado === "aprobado" ? "Pagado" : estadoGasto(m).label} · ${gs(m.total ?? m.monto ?? 0)} · ${m.factura_path ? "con factura" : "sin factura"}`}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ring-1 ${CHIP[claveMes(m)]}`}>
                             {nombrePeriodo(m.periodo, true)}
+                            {m.factura_path ? <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-label="Con factura"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg> : null}
                           </span>
                         ))}
                       </div>

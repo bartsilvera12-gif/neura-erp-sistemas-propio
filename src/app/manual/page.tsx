@@ -404,6 +404,7 @@ function ListaTema({ tema, guias, rubro }: { tema: (typeof TEMAS)[number]; guias
   const buscando = palabras(q).length > 0;
   const pasosDe = useMemo(() => new Map(delTema.map((g) => [g.id, diapositivas(g, rubro).length])), [delTema, rubro]);
   const totalPasos = [...pasosDe.values()].reduce((a, b) => a + b, 0);
+  const portadas = useMemo(() => portadasDeTema(delTema, rubro), [delTema, rubro]);
   return (
     <div className="mx-auto max-w-4xl space-y-4 pb-12">
       <Link href="/manual" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-500 no-underline hover:text-slate-800">
@@ -436,17 +437,43 @@ function ListaTema({ tema, guias, rubro }: { tema: (typeof TEMAS)[number]; guias
       ) : (
         <>
           <p className="text-base text-slate-600">Tocá lo que querés hacer.</p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{delTema.map((g, k) => <FilaGuia key={g.id} g={g} n={k + 1} pasos={pasosDe.get(g.id) ?? 0} />)}</div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{delTema.map((g, k) => <FilaGuia key={g.id} g={g} n={k + 1} pasos={pasosDe.get(g.id) ?? 0} img={portadas.get(g.id)} />)}</div>
         </>
       )}
     </div>
   );
 }
 
+/**
+ * La captura que mejor representa a cada guía del tema, para su tarjeta: la pantalla que solo
+ * esa guía usa (su formulario, su ventana) y, entre esas, la que más pasos tiene. Si todas sus
+ * pantallas se comparten con otras guías, una que todavía no se haya usado; si no, la primera.
+ */
+function portadasDeTema(guias: Guia[], rubro: RubroImagen): Map<string, string | undefined> {
+  const pesos = guias.map((g) => {
+    const m = new Map<string, number>();
+    for (const b of g.bloques) {
+      if (!b.img || (b.rubro && b.rubro !== rubro)) continue;
+      m.set(b.img, (m.get(b.img) ?? 0) + Math.max(b.pasos?.length ?? 0, 1));
+    }
+    return m;
+  });
+  const enCuantas = new Map<string, number>();
+  for (const m of pesos) for (const img of m.keys()) enCuantas.set(img, (enCuantas.get(img) ?? 0) + 1);
+  const usadas = new Set<string>();
+  const out = new Map<string, string | undefined>();
+  guias.forEach((g, k) => {
+    const orden = [...pesos[k].entries()].sort((a, b) => b[1] - a[1]).map(([img]) => img);
+    const elegida = orden.find((i) => enCuantas.get(i) === 1) ?? orden.find((i) => !usadas.has(i)) ?? [...pesos[k].keys()][0];
+    if (elegida) usadas.add(elegida);
+    out.set(g.id, elegida);
+  });
+  return out;
+}
+
 /** Una guía en la lista del tema: tarjeta con la pantalla que explica, su número, de qué trata y cuántos pasos tiene. */
-function FilaGuia({ g, n, pasos }: { g: Guia; n: number; pasos: number }) {
+function FilaGuia({ g, n, pasos, img }: { g: Guia; n: number; pasos: number; img?: string }) {
   const carpetas = useContext(ContextoRubro);
-  const img = g.bloques.find((b) => b.img)?.img;
   return (
     <Link href={`/manual?guia=${g.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white no-underline transition hover:-translate-y-0.5 hover:border-[var(--brand)] hover:shadow-md">
       <span className="relative block aspect-[16/8] overflow-hidden border-b border-slate-100 bg-slate-100">

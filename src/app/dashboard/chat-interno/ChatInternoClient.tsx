@@ -50,6 +50,7 @@ import {
   Reply,
   Search,
   Send,
+  Balloon,
   Smile,
   Square,
   Trash2,
@@ -2587,26 +2588,67 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
           </div>
         ) : null}
         {(perfil?.cumplen_hoy ?? []).length > 0 ? (
-          <div className="flex items-center gap-2 border-b border-amber-200/70 bg-amber-50 px-3.5 py-2 text-[12px] leading-snug text-amber-900">
-            <span className="text-[18px] leading-none">🎁</span>
-            <span className="min-w-0">
-              {(() => {
-                const otros = (perfil?.cumplen_hoy ?? []).filter((u) => u.id !== perfil?.usuario_id);
-                const yo = (perfil?.cumplen_hoy ?? []).some((u) => u.id === perfil?.usuario_id);
-                const nombres = otros.map((u) => nombreCapitular(nombreCorto(u.nombre)));
-                const lista =
-                  nombres.length > 1
-                    ? `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`
-                    : nombres[0];
-                if (yo && otros.length === 0) return <b>¡Feliz cumpleaños! 🎉</b>;
-                return (
-                  <>
-                    {yo ? <b>¡Feliz cumpleaños! 🎉 </b> : null}
-                    Hoy {otros.length > 1 ? "cumplen" : "cumple"} años <b>{lista}</b>
-                  </>
-                );
-              })()}
-            </span>
+          // Banda de cumpleaños: toma el color del tema del ERP (--brand), con globos de fondo.
+          <div className="relative overflow-hidden border-b border-black/5 bg-[var(--brand,#4FAEB2)] px-3.5 py-3 text-white">
+            {(
+              [
+                ["-right-1.5 -top-1", 46, 0.2, 0],
+                ["right-7 top-4", 30, 0.16, 0],
+                ["right-[52px] -top-1.5", 24, 0.14, -12],
+                ["right-1.5 top-10", 22, 0.14, 10],
+                ["right-[74px] top-7", 20, 0.12, -8],
+                ["right-24 top-0.5", 16, 0.1, 14],
+              ] as const
+            ).map(([pos, tam, op, giro], i) => (
+              <Balloon
+                key={i}
+                aria-hidden
+                className={`pointer-events-none absolute ${pos}`}
+                style={{ width: tam, height: tam, opacity: op, transform: `rotate(${giro}deg)` }}
+                strokeWidth={1.6}
+              />
+            ))}
+            {(() => {
+              const otros = (perfil?.cumplen_hoy ?? []).filter((u) => u.id !== perfil?.usuario_id);
+              const yo = (perfil?.cumplen_hoy ?? []).some((u) => u.id === perfil?.usuario_id);
+              const nombres = otros.map((u) => nombreCapitular(nombreCorto(u.nombre)).split(" ")[0]);
+              const lista =
+                nombres.length > 1
+                  ? `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`
+                  : nombres[0];
+              return (
+                <div className="relative min-w-0 pr-16">
+                  <p className="text-[11px] leading-tight text-white/90">
+                    {yo ? "¡Feliz cumpleaños!" : "Hoy es un día especial"}
+                  </p>
+                  {otros.length > 0 ? (
+                    <>
+                      <p className="mt-0.5 text-[14px] font-semibold leading-snug">
+                        ¡{lista} {otros.length > 1 ? "están" : "está"} de cumple!
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {otros.slice(0, 3).map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            disabled={abriendoDirecto === u.id}
+                            onClick={() => void abrirDirecto({ id: u.id, nombre: u.nombre, area: "", avatar_url: null })}
+                            className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[var(--brand-700,#2f7f83)] hover:bg-white/90 disabled:opacity-70"
+                          >
+                            {otros.length > 1
+                              ? `Felicitar a ${nombreCapitular(nombreCorto(u.nombre)).split(" ")[0]}`
+                              : "Felicitar"}
+                            <Send className="h-3 w-3" />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-0.5 text-[14px] font-semibold leading-snug">Que tengas un lindo día 🎉</p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         ) : null}
 

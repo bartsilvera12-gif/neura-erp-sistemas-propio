@@ -183,12 +183,37 @@ function contactPhoneFallback(
  *    un teléfono real de un código interno, sin depender de la cantidad de dígitos);
  *  - el teléfono normal en cualquier otro caso.
  */
+/** Grupo de WhatsApp (WhatsApp por QR): sus ids son 120363… y no son un teléfono. */
+function esGrupoWhatsapp(phone: string | null | undefined): boolean {
+  return /^120363\d{6,}$/.test(String(phone ?? ""));
+}
+
+/** Quién escribió un mensaje de un grupo (lo manda el puente); null si no es de un grupo. */
+function autorEnGrupo(m: { from_me?: boolean; raw_payload?: Record<string, unknown> | null }): string | null {
+  if (m.from_me) return null;
+  const g = (m.raw_payload?.bridge as { group?: Record<string, unknown> } | undefined)?.group;
+  if (!g || typeof g !== "object") return null;
+  const nombre = typeof g.senderName === "string" ? g.senderName.trim() : "";
+  const tel = typeof g.senderPhone === "string" ? g.senderPhone.trim() : "";
+  if (nombre && tel) return `${nombre} · +${tel}`;
+  return nombre || (tel ? `+${tel}` : "Integrante del grupo");
+}
+
+/** Color estable por persona, para distinguir a quién escribe en un grupo. */
+const COLORES_AUTOR = ["text-[#2F6E71]", "text-violet-700", "text-rose-700", "text-amber-700", "text-sky-700", "text-emerald-700"];
+function colorDeAutor(autor: string): string {
+  let h = 0;
+  for (const ch of autor) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COLORES_AUTOR[h % COLORES_AUTOR.length];
+}
+
 function telefonoMostrableContacto(contact: {
   phone_number: string;
   telefono_real?: string | null;
   es_lid?: boolean;
   name?: string | null;
 }): string {
+  if (esGrupoWhatsapp(contact.phone_number)) return "👥 Grupo de WhatsApp";
   if (contact.telefono_real) return contact.telefono_real;
   if (contact.es_lid) return "⚙ cód. interno WhatsApp";
   return contactPhoneFallback(contact.phone_number, contact.name);
@@ -4975,6 +5000,15 @@ export function ConversacionesClient({
                               </>
                             ) : null}
                           </div>
+                          {/* En un grupo: quién escribió, arriba del mensaje (como en WhatsApp). */}
+                          {(() => {
+                            const autor = autorEnGrupo(m);
+                            return autor ? (
+                              <p className={`mb-0.5 pr-14 text-[12px] font-semibold leading-tight ${colorDeAutor(autor)}`}>
+                                {autor}
+                              </p>
+                            ) : null;
+                          })()}
                           {/* Cita del mensaje respondido (si este mensaje es una respuesta). */}
                           {(() => {
                             // Dos orígenes para lo mismo: `reply_context` es el resumen que

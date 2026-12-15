@@ -157,6 +157,22 @@ export async function POST(request: NextRequest) {
   const pushName = typeof body?.pushName === "string" ? (body.pushName as string) : null;
   // true = saliente espejado del celu (la PM respondió desde la app); false = entrante del cliente.
   const fromMe = body?.fromMe === true;
+  // Grupo de WhatsApp: el puente manda el grupo, su nombre y quién escribió. El grupo es UNA
+  // conversación (el "contacto" es el grupo); quien escribió va en cada mensaje. Los grupos
+  // quedan fuera de los bots, de la asignación y del CRM.
+  const grupo = (() => {
+    const g = body?.group;
+    const o = g && typeof g === "object" && !Array.isArray(g) ? (g as Record<string, unknown>) : null;
+    const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
+    if (!o && !fromJid.endsWith("@g.us")) return null;
+    return {
+      name: txt(o?.name),
+      senderName: txt(o?.senderName),
+      senderPhone: txt(o?.senderPhone),
+      senderDigits: txt(o?.senderDigits),
+    };
+  })();
+  const esGrupo = grupo !== null;
   // Atribución del anuncio CTWA que manda el puente (de qué pauta vino el lead). Shape `referral`
   // snake_case, igual que Meta/YCloud → lo parsea el mismo extractMetaAttribution.
   const referral =
@@ -227,7 +243,11 @@ export async function POST(request: NextRequest) {
       external_id: waMessageId,
       // En los salientes espejados (fromMe) el pushName es el del negocio, no el del contacto:
       // no pisamos el nombre del contacto con eso.
-      contact_data: { address: direccionContacto, display_name: fromMe ? null : pushName },
+      // En un grupo, el nombre es el del grupo (nunca el de quien escribió).
+      contact_data: {
+        address: direccionContacto,
+        display_name: esGrupo ? grupo?.name ?? null : fromMe ? null : pushName,
+      },
       message_data: {
         message_type,
         content: content || placeholder || "",
@@ -244,6 +264,7 @@ export async function POST(request: NextRequest) {
             fromMe,
             timestamp: body?.timestamp ?? null,
             quoted_wamid: quotedWaMessageId || null,
+            ...(esGrupo ? { group: grupo } : {}),
           },
           // Atribución CTWA en el shape que lee extractMetaAttribution (rawPayload.referral).
           ...(referral ? { referral } : {}),
@@ -252,7 +273,23 @@ export async function POST(request: NextRequest) {
         sender_type: fromMe ? "human" : "contact",
       },
       // Con Contact Center V1 activo, la asignación la hace cc_assign (abajo), no la legacy.
-      skipLegacyAutoAssignment: contactCenterV1Enabled(),
+      skipLegacyAutoAssignment: esGrupo || contactCenterV1Enabled(),
+      // Un grupo no pasa por el bot: queda atendido por personas, sin flujo activo.
+      adjustConversationBeforePersist: esGrupo
+        ? async ({ supabase: sb, empresaId: emp, conversationId: convId }) => {
+            await sb
+              .from("chat_conversations")
+              .update({
+                flow_status: "human",
+                human_taken_over: true,
+                flow_code: null,
+                flow_current_node: null,
+                active_flow_session_id: null,
+              })
+              .eq("id", convId)
+              .eq("empresa_id", emp);
+          }
+        : undefined,
     });
 
     if (!result.ok) {
@@ -391,7 +428,7 @@ export async function POST(request: NextRequest) {
     // SOLO entrantes del cliente: `last_customer_message_at` es "último mensaje DEL CLIENTE" y la
     // asignación por equidad es para leads entrantes. Un saliente espejado (fromMe, eco del propio
     // negocio por WhatsApp Web) NO debe marcar ventana de cliente ni disparar reparto.
-    if (contactCenterV1Enabled() && !fromMe) {
+    if (contactCenterV1Enabled() && !fromMe && !esGrupo) {
       const schema = await fetchDataSchemaForEmpresaId(empresaId);
       const pool = getChatPostgresPool();
       if (pool && isLikelyUnexposedTenantChatSchema(schema)) {
@@ -406,7 +443,7 @@ export async function POST(request: NextRequest) {
     // desde que el número comercial pasó a QR). Va DESPUÉS de la asignación por equidad para
     // que el `responsable` del lead sea el agente ya asignado. Idempotente: se saltea si el
     // contacto ya tiene crm_prospecto_id. Solo entrantes del cliente; no bloquea el ack.
-    if (!fromMe) {
+    if (!fromMe && !esGrupo) {
       try {
         const crmSchema = await fetchDataSchemaForEmpresaId(empresaId);
         const crmPool = getChatPostgresPool();

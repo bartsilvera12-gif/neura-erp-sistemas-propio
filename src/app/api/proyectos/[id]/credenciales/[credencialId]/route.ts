@@ -1,3 +1,4 @@
+import { completarDominioDesdeCredencial } from "@/lib/proyectos/acceso-sistema-dominio-auto";
 import { NextResponse } from "next/server";
 import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-client";
 import { errorResponse, successResponse } from "@/lib/api/response";
@@ -61,6 +62,15 @@ export async function PATCH(
       .update({ last_activity_at: new Date().toISOString(), updated_by: auth.usuarioCatalogId })
       .eq("empresa_id", auth.empresaId)
       .eq("id", pid);
+
+    // Dominio *.neura.com.py → dominio del sistema (pestaña Acceso). Fail-safe.
+    await completarDominioDesdeCredencial(
+      sb,
+      auth.empresaId,
+      pid,
+      (row as { url?: string | null }).url,
+      auth.usuarioCatalogId
+    );
 
     // Side-effect: si la credencial editada es la primera, re-sincroniza
     // QA Center con los datos actualizados. Fail-safe.

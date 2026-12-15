@@ -1,3 +1,4 @@
+import { completarDominioDesdeCredencial } from "@/lib/proyectos/acceso-sistema-dominio-auto";
 import { NextResponse } from "next/server";
 import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-client";
 import { errorResponse, successResponse } from "@/lib/api/response";
@@ -87,6 +88,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .eq("id", pid);
 
     const row = Array.isArray(data) ? data[0] : data;
+
+    // Dominio *.neura.com.py → dominio del sistema (pestaña Acceso). Fail-safe.
+    await completarDominioDesdeCredencial(sb, auth.empresaId, pid, insert.url, auth.usuarioCatalogId);
 
     // Side-effect: si esta credencial resultó ser la primera (la del admin),
     // auto-vincular / actualizar QA Center. Fail-safe.

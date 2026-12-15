@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { RefreshCw, Search, X, ChevronRight, ExternalLink, Phone, Copy, Check } from "lucide-react";
+import { RefreshCw, Search, X, ChevronRight, ExternalLink, Phone, Copy, Check, Lock } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import ExportExcelButton from "@/components/ui/ExportExcelButton";
 import { useBancosActivos } from "@/shared/hooks/useBancosActivos";
@@ -646,6 +646,12 @@ export default function CobranzasClient() {
           <p className="mt-1 text-sm text-slate-500">Clientes con deuda y tramos de mora{data?.hoy ? ` · al ${fmtDate(data.hoy)}` : ""}.</p>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            href="/cobranzas/bloqueos"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 no-underline shadow-sm hover:border-[#4FAEB2]/60 hover:text-[#3F8E91]"
+          >
+            <Lock className="h-3.5 w-3.5" /> Bloqueos por falta de pago
+          </Link>
           <ExportExcelButton url="/api/cobranzas/export" label="Exportar Excel" className="!py-2 !text-xs !rounded-xl" />
           <button
             type="button"

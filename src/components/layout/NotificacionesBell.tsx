@@ -13,6 +13,7 @@ import {
   ClipboardList,
   BellRing,
   Headset,
+  Lock,
   MessageSquare,
   MessagesSquare,
   Music2,
@@ -74,7 +75,8 @@ type TipoNotificacion =
   | "compra_solicitud"
   | "compra_por_vender"
   | "gasto_solicitud"
-  | "gasto_vencimiento";
+  | "gasto_vencimiento"
+  | "bloqueo_mora";
 
 type Notificacion = {
   id: string;
@@ -267,6 +269,12 @@ const ESTILO_TIPO: Record<
     // Rojo: vencimiento inminente, requiere atención.
     wrap: "bg-rose-50 text-rose-600",
     label: "Vencimiento",
+  },
+  // Bloqueo de sistemas por falta de pago: quiénes caen mañana / a quién se bloqueó hoy.
+  bloqueo_mora: {
+    icon: Lock,
+    wrap: "bg-rose-50 text-rose-600",
+    label: "Bloqueos",
   },
 };
 
@@ -897,6 +905,8 @@ export default function NotificacionesBell() {
                   ? "/caja"
                   : n.tipo === "gasto_solicitud" || n.tipo === "gasto_vencimiento"
                   ? (n.metadata?.link ?? "/gastos")
+                  : n.tipo === "bloqueo_mora"
+                  ? "/cobranzas/bloqueos"
                   : n.tipo === "comentario_proyecto" && n.proyecto_id
                   ? // Abre el MODAL del proyecto en el Kanban, directo en la solapa
                     // Comentarios y en la sección del canal (para PM/QA que ven

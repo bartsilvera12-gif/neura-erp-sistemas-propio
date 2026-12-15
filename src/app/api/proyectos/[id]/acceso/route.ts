@@ -199,10 +199,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       patch.acceso_suspendido = true;
       patch.acceso_suspendido_at = ahora;
       patch.acceso_suspendido_por = auth.usuarioCatalogId;
+      // Bloqueo a mano: la automatización de mora no lo levanta sola al pagar.
+      patch.acceso_suspendido_auto = false;
     } else if (accion === "desbloquear") {
       patch.acceso_suspendido = false;
       patch.acceso_suspendido_at = null;
       patch.acceso_suspendido_por = null;
+      patch.acceso_suspendido_auto = false;
     }
 
     const { data, error } = await sb

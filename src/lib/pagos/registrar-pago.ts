@@ -2,6 +2,8 @@ import "server-only";
 import { emitEvent, EVENT_TYPES } from "@/lib/integrations/events";
 import { toCalendarDateStr } from "@/lib/fechas/calendario";
 import { validarPagoMasVieja, type FacturaMasVieja } from "@/lib/pagos/oldest-first";
+import { desbloquearClienteSiAlDia } from "@/lib/cobranzas/bloqueo-mora";
+import { hoyAsuncionYmd } from "@/lib/cobranzas/cobranzas-data";
 
 /**
  * Servicio ÚNICO de registro de pagos. Fuente de verdad compartida por:
@@ -150,6 +152,10 @@ export async function registrarPago(
   }
 
   await emitEvent(EVENT_TYPES.pago_registrado, { pago_id: data.id, factura_id, monto: montoNum });
+
+  // Si el sistema del cliente estaba bloqueado por la automatización de mora y con este pago
+  // quedó sin cuotas vencidas, se le devuelve el acceso ahora. Nunca hace fallar el pago.
+  if (nuevoSaldo <= 0) await desbloquearClienteSiAlDia(auth.empresa_id, factura.cliente_id as string | null, hoyAsuncionYmd(new Date()));
 
   return { ok: true, pago: data as Record<string, unknown>, nuevoSaldo, nuevoEstado };
 }

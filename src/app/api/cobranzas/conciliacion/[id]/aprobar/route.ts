@@ -4,6 +4,8 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { requireCobranzasApiAccess } from "@/lib/contabilidad/contabilidad-auth";
 import { aprobarTransferencia, ConciliacionError } from "@/lib/cobranzas/conciliacion-pg";
 import { limpiarNotificacionesCobro } from "@/lib/cobranzas/cobro-pendiente-notificar";
+import { desbloquearAlDiaTrasAprobacion } from "@/lib/cobranzas/bloqueo-mora";
+import { hoyAsuncionYmd } from "@/lib/cobranzas/cobranzas-data";
 import { ContabilidadError } from "@/lib/contabilidad/asientos-pg";
 
 export const runtime = "nodejs";
@@ -19,6 +21,9 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     const out = await aprobarTransferencia(schema, auth.empresaId, id, auth.usuarioCatalogId);
     // Ya resuelto: limpiar el aviso de la campanita (best-effort).
     await limpiarNotificacionesCobro(schema, auth.empresaId, id);
+    // Pago aprobado: si el cliente quedó sin cuotas vencidas y su sistema estaba bloqueado
+    // por la automatización de mora, se le devuelve el acceso ahora.
+    await desbloquearAlDiaTrasAprobacion(auth.empresaId, hoyAsuncionYmd(new Date()));
     return NextResponse.json(successResponse(out));
   } catch (e) {
     if (e instanceof ConciliacionError || e instanceof ContabilidadError) {

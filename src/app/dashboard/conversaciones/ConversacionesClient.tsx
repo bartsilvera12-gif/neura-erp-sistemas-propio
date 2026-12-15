@@ -130,6 +130,8 @@ type ChatMessage = {
   whatsapp_delivery_status?: string | null;
   /** WAMID (id de WhatsApp) del mensaje; se usa para "Responder" (cita). */
   wa_message_id?: string | null;
+  /** Quién del equipo lo mandó desde el ERP (null si salió del celular o de un bot). */
+  sent_by_user_name?: string | null;
 };
 
 type InboxTemplate = {
@@ -246,7 +248,22 @@ function mapRowToMessage(row: Record<string, unknown>): ChatMessage {
     whatsapp_delivery_status:
       row.whatsapp_delivery_status != null ? String(row.whatsapp_delivery_status) : null,
     wa_message_id: row.wa_message_id != null ? String(row.wa_message_id) : null,
+    sent_by_user_name: row.sent_by_user_name != null ? String(row.sent_by_user_name) : null,
   };
+}
+
+/**
+ * Nombre corto de quien mandó un mensaje desde el ERP: "MILAGROS LUJAN GOMEZ FLORES" →
+ * "Milagros Gomez" (primer nombre y primer apellido). Si es un email, la parte de antes de la @.
+ */
+function nombreCortoAgente(nombre: string | null | undefined): string | null {
+  const t = String(nombre ?? "").trim();
+  if (!t) return null;
+  if (t.includes("@")) return t.split("@")[0];
+  const cap = (w: string) => w.charAt(0).toLocaleUpperCase("es") + w.slice(1).toLocaleLowerCase("es");
+  const p = t.split(/\s+/).filter(Boolean);
+  const partes = p.length >= 4 ? [p[0], p[2]] : p.length >= 2 ? [p[0], p[p.length - 1]] : p;
+  return partes.map(cap).join(" ");
 }
 
 function parseOutgoingImageMessage(message: ChatMessage): { url: string | null; caption: string | null } {
@@ -5003,10 +5020,17 @@ export function ConversacionesClient({
                           {/* En un grupo: quién escribió, arriba del mensaje (como en WhatsApp). */}
                           {(() => {
                             const autor = autorEnGrupo(m);
-                            return autor ? (
-                              <p className={`mb-0.5 pr-14 text-[12px] font-semibold leading-tight ${colorDeAutor(autor)}`}>
-                                {autor}
-                              </p>
+                            if (autor) {
+                              return (
+                                <p className={`mb-0.5 pr-14 text-[12px] font-semibold leading-tight ${colorDeAutor(autor)}`}>
+                                  {autor}
+                                </p>
+                              );
+                            }
+                            // Lo que mandó alguien del equipo desde el ERP: quién fue.
+                            const agente = m.from_me ? nombreCortoAgente(m.sent_by_user_name) : null;
+                            return agente ? (
+                              <p className="mb-0.5 pr-14 text-[11px] font-semibold leading-tight text-white/85">{agente}</p>
                             ) : null;
                           })()}
                           {/* Cita del mensaje respondido (si este mensaje es una respuesta). */}

@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     // 1000 mensajes el resultado es idéntico al anterior (mismo orden, mismos mensajes).
     const { data, error } = await supabase
       .from("chat_messages")
-      .select("id, from_me, message_type, content, raw_payload, created_at, whatsapp_delivery_status, wa_message_id")
+      .select("id, from_me, message_type, content, raw_payload, created_at, whatsapp_delivery_status, wa_message_id, sent_by_user_name")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: false })
       .limit(1000);

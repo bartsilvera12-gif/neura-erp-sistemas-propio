@@ -150,7 +150,7 @@ export default function BloqueosMoraClient() {
             </>
           ) : (
             <>
-              <b>Bloqueo automático activado.</b> Los clientes marcados &quot;Se bloquea&quot; quedan sin acceso en la próxima corrida (08:00, 12:00 y 17:00).
+              <b>Bloqueo automático activado.</b> Los clientes marcados &quot;Se bloquea&quot; quedan sin acceso en la próxima corrida (cada 15 minutos, desde las 08:00).
             </>
           )}
         </div>

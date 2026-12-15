@@ -21,7 +21,7 @@ export const runtime = "nodejs";
 /**
  * Cron del bloqueo por falta de pago. Protegido por `CRON_SECRET` (Bearer).
  *
- * Corre a las 08:00, 12:00 y 17:00 PY (tarea programada de Coolify). Cada parte se cuida sola.
+ * Corre cada 15 minutos (tarea programada de Coolify). Cada parte se cuida sola.
  *  · Siempre: desbloquea lo que la automatización bloqueó y ya está al día o con promesa vigente.
  *  · Siempre (desde las 08:00 PY): bloquea a quienes les toca y todavía no están bloqueados.
  *  · Una vez por día: registra la corrida y avisa quiénes caen mañana. El candado es
@@ -106,7 +106,7 @@ async function handle(req: NextRequest) {
       salida.bloqueados = hechos.length;
       salida.no_se_pudo = sinPoder.length;
     } else if (modo === "activo") {
-      // Corridas siguientes del día (12:00 y 17:00): bloquea a quien haya quedado bloqueable
+      // Corridas siguientes del día: bloquea a quien haya quedado bloqueable
       // desde la corrida anterior (le cargaron el dominio, venció su promesa, etc.).
       const hechos = await aplicarBloqueos(sb, empresaId, evHoy.caen.filter((c) => c.accion === "bloquear"));
       if (hechos.length) {

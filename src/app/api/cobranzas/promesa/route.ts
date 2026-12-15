@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getChatServiceClientForEmpresa } from "@/app/api/chat/_chat-service-client";
 import { requireCobranzasModuleAccess } from "@/lib/cobranzas/cobranzas-auth";
 import { errorResponse, successResponse } from "@/lib/api/response";
+import { desbloquearClienteSiAlDia } from "@/lib/cobranzas/bloqueo-mora";
+import { hoyAsuncionYmd } from "@/lib/cobranzas/cobranzas-data";
 
 /**
  * POST — registrar una promesa de pago (seguimiento) para un cliente.
@@ -48,6 +50,10 @@ export async function POST(request: Request) {
       creado_por_email: email,
     });
     if (error) throw new Error(error.message);
+
+    // La promesa se respeta siempre: si el sistema del cliente estaba bloqueado por la
+    // automatización de mora y la promesa está vigente, se le devuelve el acceso ahora.
+    await desbloquearClienteSiAlDia(auth.empresaId, clienteId, hoyAsuncionYmd(new Date()));
 
     return NextResponse.json(successResponse({ ok: true, cliente_id: clienteId, fecha_promesa: fecha }));
   } catch (e) {

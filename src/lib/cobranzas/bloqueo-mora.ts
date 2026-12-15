@@ -309,6 +309,29 @@ export async function aplicarBloqueos(sb: Sb, empresaId: string, caen: ClienteMo
   return hechos;
 }
 
+/** Clientes cuya ÚLTIMA promesa pendiente (por fecha de carga) vence hoy o después. */
+async function clientesConPromesaVigente(sb: Sb, empresaId: string, clienteIds: string[], fecha: string): Promise<Set<string>> {
+  const ultima = new Map<string, { fecha: string; creada: string }>();
+  for (const t of enTandas(clienteIds)) {
+    const { data, error } = await sb
+      .from("cobranza_promesas")
+      .select("cliente_id, fecha_promesa, created_at")
+      .eq("empresa_id", empresaId)
+      .eq("estado", "pendiente")
+      .in("cliente_id", t);
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as Record<string, unknown>[]) {
+      const cid = String(r.cliente_id ?? "");
+      const f = ymd(r.fecha_promesa);
+      if (!cid || !f) continue;
+      const creada = String(r.created_at ?? "");
+      const prev = ultima.get(cid);
+      if (!prev || creada > prev.creada) ultima.set(cid, { fecha: f, creada });
+    }
+  }
+  return new Set([...ultima].filter(([, v]) => v.fecha >= fecha).map(([k]) => k));
+}
+
 /**
  * Levanta los bloqueos AUTOMÁTICOS de los clientes que ya no tienen cuotas vencidas.
  * Si se pasa `clienteId` revisa solo a ese cliente (al registrar un pago).
@@ -328,9 +351,13 @@ export async function desbloquearAlDia(sb: Sb, empresaId: string, fecha: string,
   if (bloqueados.length === 0) return [];
 
   const conDeuda = new Set((await cuotasVencidas(sb, empresaId, fecha, clienteId)).map((c) => c.cliente_id));
+  // La promesa de pago se respeta siempre: con promesa vigente (hasta hoy inclusive) el sistema
+  // se devuelve aunque siga la deuda. Si la promesa vence sin pago, el cron lo vuelve a bloquear.
+  const conPromesa = await clientesConPromesaVigente(sb, empresaId, [...conDeuda], fecha);
   const liberados: string[] = [];
   for (const p of bloqueados) {
-    if (conDeuda.has(String(p.cliente_id ?? ""))) continue;
+    const cid = String(p.cliente_id ?? "");
+    if (conDeuda.has(cid) && !conPromesa.has(cid)) continue;
     const { data: upd, error: err } = await sb
       .from("proyectos")
       .update({ acceso_suspendido: false, acceso_suspendido_at: null, acceso_suspendido_por: null, acceso_suspendido_auto: false })

@@ -285,7 +285,13 @@ export async function saveIncomingMessage(params: SaveIncomingMessageParams): Pr
   // que compartían nombre de pila (nov/2026). La unión automática queda solo por TELÉFONO
   // (webhook del puente, cuando WhatsApp resuelve el @lid); por nombre, solo a mano con el
   // botón de vincular.
-  const aliasAplicado: string | null = (contact.alias_de_contact_id as string | null) ?? null;
+  // Un grupo de WhatsApp (120363…) es siempre su propia conversación: nunca sigue un vínculo
+  // a una persona. Había grupos vinculados a un integrante y sus mensajes caían en el chat
+  // individual de esa persona.
+  const esGrupoWhatsapp = /^120363\d{6,}$/.test(address);
+  const aliasAplicado: string | null = esGrupoWhatsapp
+    ? null
+    : ((contact.alias_de_contact_id as string | null) ?? null);
 
   // Seguimiento de alias: si este contacto es un alias (p. ej. un @lid de WhatsApp
   // vinculado al teléfono real), toda la conversación corre bajo el contacto real.

@@ -129,7 +129,8 @@ export default function BloqueosMoraClient() {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Bloqueos por falta de pago</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Clientes de ERP y Web con cuota de mensualidad vencida. El día {datos?.dia_corte ?? 13} se bloquea a quien no tiene promesa de pago; con promesa, se
-            bloquea al día siguiente de la fecha prometida si no pagó. Al registrar el pago se desbloquea solo.
+            bloquea al día siguiente de la fecha prometida si no pagó. Se desbloquea solo cuando el pago queda aprobado o cuando se carga una promesa de
+            pago vigente.
           </p>
         </div>
         <button
@@ -149,7 +150,7 @@ export default function BloqueosMoraClient() {
             </>
           ) : (
             <>
-              <b>Bloqueo automático activado.</b> Los clientes marcados &quot;Se bloquea&quot; quedan sin acceso en la corrida de las 08:00.
+              <b>Bloqueo automático activado.</b> Los clientes marcados &quot;Se bloquea&quot; quedan sin acceso en la próxima corrida (08:00, 12:00 y 17:00).
             </>
           )}
         </div>

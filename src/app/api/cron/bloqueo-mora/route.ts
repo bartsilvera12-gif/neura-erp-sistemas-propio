@@ -21,10 +21,11 @@ export const runtime = "nodejs";
 /**
  * Cron del bloqueo por falta de pago. Protegido por `CRON_SECRET` (Bearer).
  *
- * Se puede llamar seguido (cada 15 min): cada parte se cuida sola.
- *  · Siempre: desbloquea lo que la automatización bloqueó y ya está al día.
- *  · Una vez por día, desde las 08:00 PY: bloquea a quienes les toca hoy y avisa
- *    quiénes caen mañana. El candado es `bloqueo_mora_corridas` (único por día y tipo).
+ * Corre a las 08:00, 12:00 y 17:00 PY (tarea programada de Coolify). Cada parte se cuida sola.
+ *  · Siempre: desbloquea lo que la automatización bloqueó y ya está al día o con promesa vigente.
+ *  · Siempre (desde las 08:00 PY): bloquea a quienes les toca y todavía no están bloqueados.
+ *  · Una vez por día: registra la corrida y avisa quiénes caen mañana. El candado es
+ *    `bloqueo_mora_corridas` (único por día y tipo).
  *
  * `BLOQUEO_MORA_MODO=activo` bloquea de verdad. Sin eso es simulación: no toca proyectos.
  * `?dryRun=1` solo calcula y devuelve; no escribe nada ni toma el turno del día.
@@ -104,6 +105,17 @@ async function handle(req: NextRequest) {
       }
       salida.bloqueados = hechos.length;
       salida.no_se_pudo = sinPoder.length;
+    } else if (modo === "activo") {
+      // Corridas siguientes del día (12:00 y 17:00): bloquea a quien haya quedado bloqueable
+      // desde la corrida anterior (le cargaron el dominio, venció su promesa, etc.).
+      const hechos = await aplicarBloqueos(sb, empresaId, evHoy.caen.filter((c) => c.accion === "bloquear"));
+      if (hechos.length) {
+        const { data: fila } = await sb.from("bloqueo_mora_corridas").select("id, detalle").eq("empresa_id", empresaId).eq("fecha", hoy).eq("tipo", "bloqueo").maybeSingle();
+        const f = fila as { id: string; detalle: Record<string, unknown[]> | null } | null;
+        if (f) await guardarDetalleCorrida(sb, f.id, { ...(f.detalle ?? {}), bloqueados: [...((f.detalle?.bloqueados as unknown[]) ?? []), ...hechos.map(resumen)] });
+        await notificarMora(sb, empresaId, modo, { ...textoAvisoBloqueo(hechos, [], modo), fecha: hoy });
+      }
+      salida.bloqueados = hechos.length;
     } else {
       salida.bloqueo = "ya corrió hoy";
     }

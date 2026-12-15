@@ -95,7 +95,7 @@ export type ChatInboxFilters = {
    * respuesta) o "no_leidos" (además sin abrir en el ERP, unread_count>0). Se basa en
    * `last_message_from_me` (columna solo-neura, mantenida por trigger). "todos"/null = sin filtro.
    */
-  tab?: "todos" | "sin_responder" | "no_leidos" | null;
+  tab?: "todos" | "sin_responder" | "no_leidos" | "grupos" | null;
   queue_id?: string | null;
   status?: string | null;
   priority?: string | null;
@@ -592,6 +592,19 @@ async function fetchChatConversationsUnsafe(
       } else if (ftab === "no_leidos") {
         qb = qb.eq("last_message_from_me", false).gt("unread_count", 0);
       }
+    }
+
+    // Bandeja "Grupos": las conversaciones de grupos de WhatsApp (WhatsApp por QR; el "contacto"
+    // es el grupo, con id 120363…).
+    if (filters?.tab?.trim() === "grupos") {
+      const { data: grupos } = await supabase
+        .from("chat_contacts")
+        .select("id")
+        .eq("empresa_id", empresa_id)
+        .like("phone_number", "120363%")
+        .limit(1000);
+      const ids = ((grupos ?? []) as { id: string }[]).map((g) => g.id);
+      qb = ids.length ? qb.in("contact_id", ids) : qb.eq("id", OMNICANAL_IMPOSSIBLE_CONVERSATION_ID);
     }
 
     // Búsqueda server-side: teléfono / nombre de contacto / preview. Pre-resuelve contact_ids.

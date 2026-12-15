@@ -1083,7 +1083,7 @@ function parseInboxFilters(sp: URLSearchParams): ChatInboxFilters | undefined {
     priorityRaw && ["low", "medium", "high"].includes(priorityRaw) ? priorityRaw : null;
   const bandejaRaw = sp.get("bandeja")?.trim().toLowerCase() || null;
   const tab: ChatInboxFilters["tab"] =
-    bandejaRaw === "sin_responder" || bandejaRaw === "no_leidos" ? bandejaRaw : null;
+    bandejaRaw === "sin_responder" || bandejaRaw === "no_leidos" || bandejaRaw === "grupos" ? bandejaRaw : null;
   const has =
     assignment !== "all" ||
     (queue_id && queue_id.length > 0) ||
@@ -1584,11 +1584,12 @@ export function ConversacionesClient({
   const [inboxAgents, setInboxAgents] = useState<{ id: string; nombre: string }[]>([]);
 
   const urlCanal = searchParams?.get("canal")?.trim() ?? "";
-  // Bandeja/tab activa: "" (Todos) | "sin_responder" | "no_leidos".
+  // Bandeja/tab activa: "" (Todos) | "sin_responder" | "no_leidos" | "grupos".
   const bandejaActiva = (searchParams?.get("bandeja")?.trim().toLowerCase() ?? "") as
     | ""
     | "sin_responder"
-    | "no_leidos";
+    | "no_leidos"
+    | "grupos";
   const urlCola = searchParams?.get("cola")?.trim() ?? "";
   const urlAsesor = searchParams?.get("asesor")?.trim() ?? "";
   const urlAsignacionRaw = searchParams?.get("asignacion")?.trim();
@@ -4194,6 +4195,7 @@ export function ConversacionesClient({
                 { v: "", label: "Todos" },
                 { v: "sin_responder", label: "Sin responder" },
                 { v: "no_leidos", label: "No leídos" },
+                { v: "grupos", label: "Grupos" },
               ] as const
             ).map((t) => {
               const active = bandejaActiva === t.v;

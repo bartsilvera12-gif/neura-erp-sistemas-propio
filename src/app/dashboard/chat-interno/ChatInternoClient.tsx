@@ -921,6 +921,12 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
   /** Contador de pedidos de mensajes, para descartar respuestas atrasadas. */
   const pedidoRef = useRef(0);
   /**
+   * La vista abierta además de la conversación: una búsqueda o los destacados
+   * (`VISTA_DESTACADOS`). Los refrescos de fondo vuelven a pedir ESA vista: antes
+   * traían la conversación entera y la pisaban ("50 mensajes destacados").
+   */
+  const vistaRef = useRef<string | null>(null);
+  /**
    * Mis reacciones recién tocadas (mensaje + emoji → puesta o sacada). Un refresco que salió
    * ANTES de que el servidor guardara el cambio vuelve con la versión vieja; sin esto el emoji
    * aparecía, se iba con ese refresco y volvía con el siguiente. Cada una se suelta cuando el
@@ -1038,6 +1044,11 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
    * cambia nada de lo que se ve.
    */
   const cargarMensajes = useCallback(async (id: string, q?: string, silencioso = false) => {
+    if (q && q.trim()) vistaRef.current = q;
+    // Cargar la conversación a propósito (cambiar de sala, cerrar la búsqueda) sale de la vista.
+    else if (!silencioso) vistaRef.current = null;
+    // Un refresco de fondo sigue en la vista que está abierta.
+    else if (vistaRef.current) q = vistaRef.current;
     if (!silencioso) setCargandoMsgs(true);
     // Al cambiar rápido de conversación, la respuesta de la anterior puede
     // llegar después que la de la nueva y pisarla. Se descarta la que ya no
@@ -2974,6 +2985,7 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
                             void cargarMensajes(salaActual.id, v, true);
                           } else if (enBusqueda) {
                             setEnBusqueda(false);
+                            vistaRef.current = null;
                             void cargarMensajes(salaActual.id, undefined, true);
                           }
                         }, 250);

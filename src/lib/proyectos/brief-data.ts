@@ -6,6 +6,8 @@
 export type BriefFieldDef =
   | { kind: "checkbox"; key: string; label: string }
   | { kind: "text"; key: string; label: string; placeholder?: string }
+  /** Pregunta de Sí / No. Se guarda como texto: "si" | "no" (vacío = sin responder). */
+  | { kind: "si_no"; key: string; label: string }
   | { kind: "url_list"; key: string; label: string; placeholder?: string; addLabel?: string };
 
 export type ProyectoModuloSnapshot = {
@@ -23,10 +25,22 @@ export type ProyectoSaasBriefForm = {
   facturacion: string;
 };
 
+/**
+ * ¿La web lleva Panel Administrador? Obligatorio al crear un proyecto web: cambia el
+ * alcance del trabajo, y preguntarlo después es descubrirlo tarde. Los proyectos
+ * anteriores al campo no lo tienen (se ve "sin responder" en la ficha).
+ */
+export const BRIEF_KEY_PANEL_ADMIN = "panel_admin";
+
+export function esSiNoValido(v: unknown): v is "si" | "no" {
+  return v === "si" || v === "no";
+}
+
 /** Campos editables en la pestaña "Datos" (proyecto web y compat. con JSON previo). */
 export const PROYECTO_DATOS_BRIEF_FIELDS: BriefFieldDef[] = [
   { kind: "text", key: "marca", label: "Nombre de la marca" },
   { kind: "text", key: "dominio_usar", label: "Dominio a usar", placeholder: "ej. midominio.com.py" },
+  { kind: "si_no", key: BRIEF_KEY_PANEL_ADMIN, label: "¿La página va a contar con Panel Administrador?" },
   { kind: "text", key: "tipo_web", label: "Tipo de web" },
   { kind: "text", key: "rubro", label: "Rubro" },
   { kind: "text", key: "objetivo", label: "Objetivo de la web" },
@@ -309,6 +323,10 @@ export function applyBriefFormToExisting(
         .filter((u) => u.length > 0);
       if (arr.length === 0) delete base[f.key];
       else base[f.key] = arr;
+    } else if (f.kind === "si_no") {
+      const v = (form[f.key] ?? "").trim().toLowerCase();
+      if (esSiNoValido(v)) base[f.key] = v;
+      else delete base[f.key];
     } else {
       const v = form[f.key] ?? "";
       const t = v.trim();

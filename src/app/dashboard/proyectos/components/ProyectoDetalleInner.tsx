@@ -3412,6 +3412,41 @@ export default function ProyectoDetalleInner({
                       </label>
                     );
                   }
+                  if (f.kind === "si_no") {
+                    // Misma pregunta que al crear. En proyectos anteriores al campo queda
+                    // sin responder hasta que alguien la marque.
+                    const valor = briefForm[f.key] ?? "";
+                    return (
+                      <div key={f.key} className="block text-sm sm:col-span-2">
+                        <span className={labelCls}>{f.label}</span>
+                        <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={f.label}>
+                          {[
+                            { value: "si", label: "Sí, con Panel Administrador" },
+                            { value: "no", label: "No, sin panel" },
+                          ].map((o) => {
+                            const activo = valor === o.value;
+                            return (
+                              <button
+                                key={o.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={activo}
+                                onClick={() => setBriefForm((b) => ({ ...b, [f.key]: o.value }))}
+                                className={`rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
+                                  activo
+                                    ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#2F6E71]"
+                                    : "border-slate-200 bg-white text-slate-600 hover:border-[#4FAEB2]/50"
+                                }`}
+                              >
+                                {o.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {valor ? null : <span className="mt-1 block text-[11px] text-amber-700">Sin responder.</span>}
+                      </div>
+                    );
+                  }
                   if (f.kind === "checkbox") {
                     return (
                       <label

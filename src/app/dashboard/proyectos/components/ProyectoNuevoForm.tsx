@@ -14,6 +14,8 @@ import {
 } from "@/app/dashboard/proyectos/components/ProyectoModuloSelector";
 import { FancySelect } from "@/app/dashboard/proyectos/components/FancySelect";
 import {
+  BRIEF_KEY_PANEL_ADMIN,
+  esSiNoValido,
   PROYECTO_DATOS_BRIEF_FIELDS,
   PROYECTO_WEB_KEYS_OCULTAS,
   PROYECTO_FACTURACION_OPCIONES,
@@ -46,6 +48,11 @@ export type ProyectoNuevoFormProps = {
 const INPUT_CLS =
   "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition-colors hover:border-[#4FAEB2]/60 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20";
 const LABEL_CLS = "text-xs font-medium uppercase tracking-wide text-slate-500";
+
+const SI_NO_OPCIONES = [
+  { value: "si", label: "Sí, con Panel Administrador" },
+  { value: "no", label: "No, sin panel" },
+] as const;
 
 export default function ProyectoNuevoForm({
   variant = "page",
@@ -271,6 +278,11 @@ export default function ProyectoNuevoForm({
     // El dominio a usar es obligatorio en proyectos web y mixtos.
     if (esWeb && !(brief.dominio_usar ?? "").trim()) {
       setErr("Indicá el dominio a usar.");
+      return;
+    }
+    // Con o sin Panel Administrador cambia el alcance de la web: se responde al crear.
+    if (esWeb && !esSiNoValido(brief[BRIEF_KEY_PANEL_ADMIN])) {
+      setErr("Indicá si la página va a contar con Panel Administrador.");
       return;
     }
     // Factura obligatoria cuando el cliente TIENE facturas: así el proyecto nace vinculado
@@ -667,6 +679,37 @@ export default function ProyectoNuevoForm({
                       />
                       {f.label}
                     </label>
+                  );
+                }
+                if (f.kind === "si_no") {
+                  const valor = brief[f.key] ?? "";
+                  return (
+                    <div key={f.key} className="block text-sm sm:col-span-2">
+                      <span className={LABEL_CLS}>
+                        {f.label} <span className="text-rose-500">*</span>
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={f.label}>
+                        {SI_NO_OPCIONES.map((o) => {
+                          const activo = valor === o.value;
+                          return (
+                            <button
+                              key={o.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={activo}
+                              onClick={() => setBrief((b) => ({ ...b, [f.key]: o.value }))}
+                              className={`rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
+                                activo
+                                  ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#2F6E71]"
+                                  : "border-slate-200 bg-white text-slate-600 hover:border-[#4FAEB2]/50"
+                              }`}
+                            >
+                              {o.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 }
                 if (f.kind === "url_list") {

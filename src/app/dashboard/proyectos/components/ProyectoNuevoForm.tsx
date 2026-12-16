@@ -684,11 +684,21 @@ export default function ProyectoNuevoForm({
                 if (f.kind === "si_no") {
                   const valor = brief[f.key] ?? "";
                   return (
-                    <div key={f.key} className="block text-sm sm:col-span-2">
-                      <span className={LABEL_CLS}>
+                    // Recuadro propio: es la pregunta que más cambia el alcance de la web y
+                    // no puede pasar desapercibida entre los demás campos.
+                    <div
+                      key={f.key}
+                      className={`block rounded-xl border-2 px-3.5 py-3 text-sm sm:col-span-2 ${
+                        valor ? "border-[#4FAEB2]/40 bg-[#4FAEB2]/5" : "border-amber-300 bg-amber-50"
+                      }`}
+                    >
+                      <span className="block text-sm font-semibold text-slate-900">
                         {f.label} <span className="text-rose-500">*</span>
                       </span>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={f.label}>
+                      <span className="mt-0.5 block text-[11px] text-slate-500">
+                        {valor ? "Define el alcance del trabajo." : "Obligatorio: elegí una opción para poder crear el proyecto."}
+                      </span>
+                      <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={f.label}>
                         {SI_NO_OPCIONES.map((o) => {
                           const activo = valor === o.value;
                           return (
@@ -698,10 +708,10 @@ export default function ProyectoNuevoForm({
                               role="radio"
                               aria-checked={activo}
                               onClick={() => setBrief((b) => ({ ...b, [f.key]: o.value }))}
-                              className={`rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
+                              className={`rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
                                 activo
-                                  ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#2F6E71]"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-[#4FAEB2]/50"
+                                  ? "border-[#4FAEB2] bg-[#4FAEB2] text-white shadow-sm"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-[#4FAEB2]"
                               }`}
                             >
                               {o.label}

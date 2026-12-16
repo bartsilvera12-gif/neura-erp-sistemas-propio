@@ -81,7 +81,10 @@ async function main() {
     const stock = num(it.sal) ?? 0;
     const activoFx = String(it.atv) === "1";
     if (costo <= 0) { skippedNoPrice++; continue; }
-    const row = { sku, precio, costo, stock, publicado: activoFx };
+    // Regla: solo publicamos en el Market lo que tiene stock > 0 (y está activo en Fastrax).
+    // Si entra stock a un producto que estaba despublicado, el sync lo re-publica solo.
+    // Si se agota, lo despublicamos en la próxima corrida.
+    const row = { sku, precio, costo, stock, publicado: activoFx && stock > 0 };
     if (existing.has(sku)) toUpdate.push(row);
     else toInsert.push(row);
   }
@@ -138,11 +141,27 @@ async function main() {
       }
     }
 
+    // Cleanup: cualquier producto Fastrax (sku en op 98) que tenga publicado_web=true
+    // pero stock_actual=0 → despublicar. Cubre los casos donde op 98 no devolvió el SKU
+    // en una corrida (sin_precio, etc.) o quedó un estado viejo.
+    const allSkus = items.map(i => String(i.sku));
+    const cleanupRes = await pool.query(
+      `UPDATE neura.productos
+          SET publicado_web = false, updated_at = now()
+        WHERE empresa_id = $1::uuid
+          AND publicado_web
+          AND (stock_actual = 0 OR stock_actual IS NULL)
+          AND sku = ANY($2::text[])
+        RETURNING sku`,
+      [EMPRESA_NEURA, allSkus]
+    );
+
     await pool.query("COMMIT");
     console.log(`\n✓ Sync stock/precio OK:`);
     console.log(`   actualizados : ${toUpdate.length}`);
     console.log(`   insertados   : ${inserted}${insertMissing ? "" : " (--insert-missing no activo)"}`);
     console.log(`   sin_precio   : ${skippedNoPrice}`);
+    console.log(`   despublicados por stock=0: ${cleanupRes.rowCount}`);
   } catch (e) {
     await pool.query("ROLLBACK");
     throw e;

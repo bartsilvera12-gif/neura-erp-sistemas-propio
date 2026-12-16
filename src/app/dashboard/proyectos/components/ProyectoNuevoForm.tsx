@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  ReunionFirefliesModal,
+  type ReunionElegida,
+} from "@/app/dashboard/proyectos/components/ReunionFirefliesModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { ClienteSearchSelect } from "@/app/dashboard/proyectos/components/ClienteSearchSelect";
 import { FacturaSelect } from "@/app/dashboard/proyectos/components/FacturaSelect";
@@ -78,6 +82,16 @@ export default function ProyectoNuevoForm({
   // carga el comercial queda impactado en la conversación del proyecto.
   const [comentarioInicial, setComentarioInicial] = useState("");
   const [archivosNuevos, setArchivosNuevos] = useState<File[]>([]);
+  // "Traer de una reunión" (Fireflies): atajo opcional para llenar Comentarios. Solo se
+  // ofrece si el usuario tiene un canal asignado (lo decide el servidor).
+  const [firefliesDisponible, setFirefliesDisponible] = useState(false);
+  const [reunionModalAbierto, setReunionModalAbierto] = useState(false);
+  const [reunionOrigen, setReunionOrigen] = useState<{
+    titulo: string;
+    fechaCorta: string;
+    texto: string;
+    archivo: File | null;
+  } | null>(null);
   const [saasEmpresaNombre, setSaasEmpresaNombre] = useState("");
   // WhatsApp / contacto del proyecto (arriba, junto a Fecha prometida). Se autocompleta con el
   // teléfono del cliente elegido y queda editable.
@@ -162,6 +176,50 @@ export default function ProyectoNuevoForm({
       cancel = true;
     };
   }, []);
+
+  // ¿Este usuario puede traer reuniones de Fireflies? Si no (sin canal, o el ERP no usa
+  // Fireflies), el botón no aparece y el formulario queda igual que siempre.
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      try {
+        const r = await fetchWithSupabaseSession("/api/fireflies/reuniones?estado=1", { cache: "no-store" });
+        const j = (await r.json().catch(() => null)) as { habilitado?: boolean } | null;
+        if (!cancel && r.ok && j?.habilitado === true) setFirefliesDisponible(true);
+      } catch {
+        // Sin Fireflies se sigue cargando a mano.
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  // El texto de la reunión se SUMA a lo que ya estaba escrito (nunca lo pisa) y la
+  // transcripción, si se pidió, entra como un archivo más de la lista.
+  function usarReunion(r: ReunionElegida) {
+    const previa = reunionOrigen;
+    setComentarioInicial((actual) => {
+      // Si se cambia de reunión, sale el texto de la anterior (si sigue intacto).
+      const base = previa && actual.includes(previa.texto) ? actual.replace(previa.texto, "") : actual;
+      const limpio = base.trim();
+      return limpio ? `${limpio}\n\n${r.texto}` : r.texto;
+    });
+    setArchivosNuevos((prev) => {
+      const sinAnterior = previa?.archivo ? prev.filter((f) => f !== previa.archivo) : prev;
+      return r.archivo ? [...sinAnterior, r.archivo] : sinAnterior;
+    });
+    setReunionOrigen({ titulo: r.titulo, fechaCorta: r.fechaCorta, texto: r.texto, archivo: r.archivo });
+    setReunionModalAbierto(false);
+  }
+
+  function quitarReunion() {
+    const previa = reunionOrigen;
+    if (!previa) return;
+    setComentarioInicial((actual) => (actual.includes(previa.texto) ? actual.replace(previa.texto, "").trim() : actual));
+    if (previa.archivo) setArchivosNuevos((prev) => prev.filter((f) => f !== previa.archivo));
+    setReunionOrigen(null);
+  }
 
   // Al elegir un cliente: setear el cliente y autocompletar WhatsApp/contacto con su teléfono
   // (editable). Se hace en el evento de selección, no en un efecto.
@@ -335,19 +393,48 @@ export default function ProyectoNuevoForm({
   // pestaña Archivos del proyecto (cualquier tipo).
   const comentariosYArchivos = (
     <>
-      <label className="block text-sm sm:col-span-2">
-        <span className={LABEL_CLS}>
-          Comentarios <span className="text-rose-500">*</span>
-        </span>
+      <div className="block text-sm sm:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className={LABEL_CLS}>
+            Comentarios <span className="text-rose-500">*</span>
+          </span>
+          {/* Atajo opcional: solo aparece si el usuario tiene un canal de Fireflies. Si el
+              cliente llamó o vino al local, se escribe a mano como siempre. */}
+          {firefliesDisponible ? (
+            <button
+              type="button"
+              onClick={() => setReunionModalAbierto(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4FAEB2]/40 bg-[#4FAEB2]/5 px-2.5 py-1.5 text-xs font-semibold text-[#3F8E91] transition-colors hover:border-[#4FAEB2] hover:bg-[#4FAEB2]/10"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M23 7l-7 5 7 5V7z" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+              Traer de una reunión
+            </button>
+          ) : null}
+        </div>
         <textarea
+          aria-label="Comentarios"
           required
           className={`${INPUT_CLS} min-h-[88px]`}
-          rows={3}
+          rows={comentarioInicial.length > 400 ? 9 : 3}
           value={comentarioInicial}
           onChange={(e) => setComentarioInicial(e.target.value)}
           placeholder="Contanos qué necesita el cliente. Queda como primer comentario de la tarjeta."
         />
-      </label>
+        {reunionOrigen ? (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+            <span>
+              Tomado de la reunión <span className="font-semibold text-slate-700">{reunionOrigen.titulo}</span>
+              {reunionOrigen.fechaCorta ? ` · ${reunionOrigen.fechaCorta}` : ""}. Podés editar el texto.
+            </span>
+            <button type="button" onClick={quitarReunion} className="font-semibold text-rose-600 hover:underline">
+              Quitar
+            </button>
+          </p>
+        ) : null}
+      </div>
       {/* Archivos de cualquier tipo (pdf, docs, imágenes…): al crear el proyecto
           se suben a su pestaña Archivos. */}
       <div className="block text-sm sm:col-span-2">
@@ -700,6 +787,9 @@ export default function ProyectoNuevoForm({
           {saving ? "Guardando…" : "Crear proyecto"}
         </button>
       </div>
+      {reunionModalAbierto ? (
+        <ReunionFirefliesModal onClose={() => setReunionModalAbierto(false)} onUsar={usarReunion} />
+      ) : null}
     </form>
   );
 }

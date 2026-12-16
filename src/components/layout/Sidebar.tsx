@@ -192,6 +192,7 @@ const MENU_STRUCTURE: MenuItem[] = [
   ]},
   { key: "clientes", slug: "clientes", label: "Clientes", href: "/clientes", icon: Users },
   { key: "pedidos", slug: "pedidos", label: "Pedidos de venta", href: "/pedidos", icon: ClipboardList },
+  { key: "pedidos_web", slug: "pedidos_web", label: "Pedidos web", href: "/pedidos-web", icon: ShoppingCart },
   {
     key: "compras",
     slug: "compras",
@@ -406,7 +407,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     id: "comercial",
     title: "Comercial",
     icon: Briefcase,
-    itemKeys: ["clientes", "pedidos", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
+    itemKeys: ["clientes", "pedidos", "pedidos_web", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
   },
   {
     id: "finanzas",

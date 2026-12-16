@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/lib/api/fetch";
+import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 
 export interface ProductoHit {
   id: string;

@@ -1,0 +1,26 @@
+{
+  "name": "neura-erp-dropshipping-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker cron para sync Fastrax → Neura ERP.",
+  "scripts": {
+    "start": "tsx scheduler.ts",
+    "once:stock": "tsx ../scripts/fastrax/sync-stock-precio.ts --confirm",
+    "once:catalogo": "tsx ../scripts/fastrax/sync-productos.ts --confirm --page-size=200 --detail-batch=100",
+    "once:imagenes": "tsx ../scripts/fastrax/sync-imagenes-full.ts --confirm --concurrency=6 --img-max=10",
+    "once:categorias-fotos": "tsx ../scripts/fastrax/set-categorias-fotos.ts --confirm"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.99.0",
+    "dotenv": "^17.3.1",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.0",
+    "tsx": "^4.21.0",
+    "undici": "^7.29.0",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import FormularioCreditoModal from "./FormularioCreditoModal";
 import BuscadorProducto from "./BuscadorProducto";
 import type { CreditoDatos } from "@/lib/pedidos/credito-datos";
+import ProductPickerModal, { type AgregarVentaPayload } from "@/components/inventario/ProductPickerModal";
 
 type Estado =
   | "borrador"
@@ -144,6 +145,7 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
   const [descuentoCab, setDescuentoCab] = useState<string>("0");
   const [observaciones, setObservaciones] = useState<string>("");
   const [items, setItems] = useState<Item[]>([nuevoItem(0)]);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const [clientes, setClientes] = useState<ClienteOpt[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioOpt[]>([]);
@@ -398,6 +400,28 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
 
   const addLinea = () => setItems((xs) => [...xs, nuevoItem(xs.length)]);
   const delLinea = (idx: number) => setItems((xs) => xs.filter((_, i) => i !== idx));
+
+  function handleAgregarDesdePicker(payload: AgregarVentaPayload): boolean {
+    const { producto: p, cantidad, precio_input } = payload;
+    setItems((prev) => {
+      // Si la ultima linea esta vacia (sin producto y sin descripcion), la reemplazamos
+      const base = prev.length > 0 && !prev[prev.length - 1].producto_id && !prev[prev.length - 1].descripcion.trim()
+        ? prev.slice(0, -1)
+        : prev;
+      return [
+        ...base,
+        {
+          producto_id: p.id,
+          descripcion: p.nombre,
+          cantidad: String(cantidad),
+          precio_unitario: String(precio_input),
+          descuento: "0",
+          orden: base.length,
+        },
+      ];
+    });
+    return true;
+  }
 
   const buildPayload = () => ({
     cliente_id: clienteId,
@@ -796,13 +820,22 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
             <span className="text-xs text-slate-400">· {items.length} línea{items.length === 1 ? "" : "s"}</span>
           </div>
           {!readOnly ? (
-            <button
-              type="button"
-              onClick={addLinea}
-              className="inline-flex items-center gap-1 rounded-md border border-[#4FAEB2]/40 bg-[#4FAEB2]/10 px-2.5 py-1 text-xs font-medium text-[#3f9699] hover:bg-[#4FAEB2]/20"
-            >
-              + Agregar línea
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-[#4FAEB2] bg-[#4FAEB2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#3f9699]"
+              >
+                + Buscar producto
+              </button>
+              <button
+                type="button"
+                onClick={addLinea}
+                className="inline-flex items-center gap-1 rounded-md border border-[#4FAEB2]/40 bg-[#4FAEB2]/10 px-2.5 py-1 text-xs font-medium text-[#3f9699] hover:bg-[#4FAEB2]/20"
+              >
+                + Línea libre
+              </button>
+            </div>
           ) : null}
         </div>
         <div className="overflow-x-auto rounded-lg border border-slate-100">
@@ -1146,6 +1179,16 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
           </div>
         </div>
       ) : null}
+
+      <ProductPickerModal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onAgregar={handleAgregarDesdePicker}
+        excludeIds={items.map((i) => i.producto_id).filter((x): x is string => !!x)}
+        moneda={moneda === "PYG" ? "GS" : "USD"}
+        tipoCambio={1}
+        ivaDefault="10%"
+      />
     </div>
   );
 }

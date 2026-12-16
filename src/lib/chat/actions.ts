@@ -221,6 +221,8 @@ async function mapLastMessageByConversation(
           .select("conversation_id, created_at, from_me")
           .eq("empresa_id", empresaId)
           .eq("conversation_id", cid)
+          // Una reacción con emoji no es "el último mensaje": no cambia de quién es el turno.
+          .neq("message_type", "reaction")
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();

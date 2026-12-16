@@ -226,6 +226,61 @@ export async function POST(request: NextRequest) {
     const { message_type, placeholder } = mapped;
     const content = message_type === "text" ? text : text || placeholder;
 
+    // Reacción con emoji: NO es un mensaje nuevo. Se cuelga del mensaje al que apunta (el
+    // inbox la dibuja sobre esa burbuja) y la conversación no se toca: ni sube en la bandeja,
+    // ni pasa a "Sin responder", ni cambia la vista previa, ni reabre, ni reasigna. Antes
+    // entraba como mensaje del cliente: si reaccionaba con 👍 a la respuesta del asesor, el
+    // chat quedaba como esperando respuesta y con "—" de vista previa.
+    if (message_type === "reaction") {
+      const r =
+        body?.reaction && typeof body.reaction === "object" && !Array.isArray(body.reaction)
+          ? (body.reaction as Record<string, unknown>)
+          : null;
+      const targetId = typeof r?.targetId === "string" ? r.targetId.trim() : "";
+      const emoji = typeof r?.emoji === "string" ? r.emoji.trim().slice(0, 16) : "";
+      if (!targetId) {
+        // Puente viejo (no manda a qué mensaje apunta): sin destino no hay dónde mostrarla.
+        return NextResponse.json({ ok: true, skipped: true, reason: "reaccion_sin_destino" });
+      }
+      const { data: destino } = await supabase
+        .from("chat_messages")
+        .select("conversation_id")
+        .eq("empresa_id", empresaId)
+        .eq("wa_message_id", targetId)
+        .limit(1)
+        .maybeSingle();
+      const convId = (destino as { conversation_id?: string } | null)?.conversation_id ?? null;
+      if (!convId) {
+        return NextResponse.json({ ok: true, skipped: true, reason: "reaccion_a_mensaje_desconocido" });
+      }
+      const { error: rErr } = await supabase.from("chat_messages").insert({
+        empresa_id: empresaId,
+        conversation_id: convId,
+        wa_message_id: waMessageId,
+        from_me: fromMe,
+        sender_type: fromMe ? "human" : "contact",
+        message_type: "reaction",
+        content: emoji || null,
+        raw_payload: {
+          source: "baileys",
+          // Forma que lee extractReaction (lib/chat/message-reactions). Emoji vacío = la retiró.
+          reaction: { message_id: targetId, emoji },
+          bridge: {
+            fromDigits,
+            messageKind,
+            fromMe,
+            timestamp: body?.timestamp ?? null,
+            ...(esGrupo ? { group: grupo } : {}),
+          },
+        },
+      });
+      if (rErr && rErr.code !== "23505") {
+        console.warn(LOG, "reaccion_no_guardada", rErr.message);
+        return NextResponse.json({ ok: false, error: rErr.message }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, reaction: true });
+    }
+
     // El contacto se guarda SIEMPRE con el identificador con el que llega el mensaje.
     //
     // Se probó guardarlo con el teléfono real cuando WhatsApp lo mandaba, para que el inbox no

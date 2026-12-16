@@ -255,6 +255,7 @@ async function pgMapLastMessageByConversation(
           ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY created_at DESC) AS rn
         FROM ${qt}
         WHERE empresa_id = $1::uuid AND conversation_id = ANY($2::uuid[])
+          AND message_type IS DISTINCT FROM 'reaction'
       ) x
       WHERE rn = 1
     `;

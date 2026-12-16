@@ -76,6 +76,15 @@ function duracion(min: number | null): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** Primera idea del resumen, para la lista: el texto entero se ve a la derecha al elegir. */
+function recortar(texto: string, max: number): string {
+  const limpio = texto.replace(/\s+/g, " ").trim();
+  if (limpio.length <= max) return limpio;
+  const corte = limpio.slice(0, max);
+  const esp = corte.lastIndexOf(" ");
+  return `${(esp > max * 0.6 ? corte.slice(0, esp) : corte).replace(/[\s,;:.]+$/, "")}…`;
+}
+
 function armarTexto(r: Reunion, modo: Modo, enlace: string): string {
   const cabecera = [`Reunión: ${r.titulo}`, fechaCorta(r.fecha), duracion(r.duracion_min)].filter(Boolean).join(" · ");
   const partes = [cabecera];
@@ -111,8 +120,12 @@ export function ReunionFirefliesModal({
   const [buscadoEnFireflies, setBuscadoEnFireflies] = useState("");
   const [elegidaId, setElegidaId] = useState<string | null>(null);
   const [modo, setModo] = useState<Modo>("clave");
-  const [trayendo, setTrayendo] = useState(false);
+  /** Transcripciones ya traídas, por reunión ("" = no tiene). Se piden al elegir "Reunión completa". */
+  const [transcripciones, setTranscripciones] = useState<Record<string, string>>({});
+  const [cargandoTr, setCargandoTr] = useState(false);
+  const [errorTr, setErrorTr] = useState<string | null>(null);
   const pedido = useRef(0);
+  const [reintento, setReintento] = useState(0);
 
   const cargar = useCallback(async (canal: string | null, q: string) => {
     const n = ++pedido.current;
@@ -164,41 +177,51 @@ export function ReunionFirefliesModal({
     // Sin resumen solo tiene sentido traer la reunión completa.
     setModo(r.con_resumen ? "clave" : "completa");
     setError(null);
+    setErrorTr(null);
   }
 
-  async function usar() {
-    if (!elegida || trayendo) return;
+  const transcripcion = elegidaId != null ? transcripciones[elegidaId] : undefined;
+
+  useEffect(() => {
+    if (modo !== "completa" || !elegidaId || transcripciones[elegidaId] !== undefined) return;
+    let cancel = false;
+    const id = elegidaId;
+    setCargandoTr(true);
+    setErrorTr(null);
+    (async () => {
+      try {
+        const r = await fetchWithSupabaseSession(`/api/fireflies/reuniones/${encodeURIComponent(id)}?completa=1`, { cache: "no-store" });
+        const j = (await r.json().catch(() => null)) as
+          | { success?: boolean; error?: string; data?: { transcripcion?: string } }
+          | null;
+        if (cancel) return;
+        if (!r.ok || !j?.success) setErrorTr(j?.error ?? "No se pudo traer la transcripción.");
+        else setTranscripciones((prev) => ({ ...prev, [id]: (j.data?.transcripcion ?? "").trim() }));
+      } catch {
+        if (!cancel) setErrorTr("No se pudo traer la transcripción. Revisá la conexión.");
+      } finally {
+        if (!cancel) setCargandoTr(false);
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [modo, elegidaId, transcripciones, reintento]);
+
+  function usar() {
+    if (!elegida) return;
     const enlace = `https://app.fireflies.ai/view/${elegida.id}`;
     if (modo === "clave") {
       onUsar({ id: elegida.id, titulo: elegida.titulo, texto: armarTexto(elegida, "clave", enlace), archivo: null, fechaCorta: fechaCorta(elegida.fecha) });
       return;
     }
-    setTrayendo(true);
-    setError(null);
-    try {
-      const r = await fetchWithSupabaseSession(`/api/fireflies/reuniones/${encodeURIComponent(elegida.id)}?completa=1`, { cache: "no-store" });
-      const j = (await r.json().catch(() => null)) as
-        | { success?: boolean; error?: string; data?: { transcripcion?: string } }
-        | null;
-      if (!r.ok || !j?.success) {
-        setError(j?.error ?? "No se pudo traer la transcripción.");
-        return;
-      }
-      const cuerpo = (j.data?.transcripcion ?? "").trim();
-      if (!cuerpo) {
-        setError("Esa reunión no tiene transcripción (puede que nadie haya hablado o que siga procesándose).");
-        return;
-      }
-      const cabecera = [`Reunión: ${elegida.titulo}`, fechaLarga(elegida.fecha), duracion(elegida.duracion_min), enlace].filter(Boolean).join("\n");
-      const archivo = new File([`${cabecera}\n\n${"-".repeat(40)}\n\n${cuerpo}\n`], nombreArchivo(elegida), { type: "text/plain" });
-      onUsar({ id: elegida.id, titulo: elegida.titulo, texto: armarTexto(elegida, "completa", enlace), archivo, fechaCorta: fechaCorta(elegida.fecha) });
-    } catch {
-      setError("No se pudo traer la transcripción. Revisá la conexión.");
-    } finally {
-      setTrayendo(false);
-    }
+    if (!transcripcion) return;
+    const cabecera = [`Reunión: ${elegida.titulo}`, fechaLarga(elegida.fecha), duracion(elegida.duracion_min), enlace].filter(Boolean).join("\n");
+    const archivo = new File([`${cabecera}\n\n${"-".repeat(40)}\n\n${transcripcion}\n`], nombreArchivo(elegida), { type: "text/plain" });
+    onUsar({ id: elegida.id, titulo: elegida.titulo, texto: armarTexto(elegida, "completa", enlace), archivo, fechaCorta: fechaCorta(elegida.fecha) });
   }
 
+  const completaLista = modo !== "completa" || !!transcripcion;
   const hayTexto = texto.trim().length > 0;
   const yaBuscado = buscadoEnFireflies !== "" && buscadoEnFireflies === texto.trim();
 
@@ -316,8 +339,8 @@ export function ReunionFirefliesModal({
                             {fechaLarga(r.fecha)}
                             {r.duracion_min != null ? ` · ${duracion(r.duracion_min)}` : ""}
                           </span>
-                          <span className="mt-1 line-clamp-2 block text-xs text-slate-600">
-                            {r.con_resumen ? r.resumen : "Sin resumen de Fireflies (se puede traer la transcripción)."}
+                          <span className="mt-1 block truncate text-xs text-slate-500">
+                            {r.con_resumen ? recortar(r.resumen, 90) : "Sin resumen (se puede traer la transcripción)."}
                           </span>
                         </button>
                       </li>
@@ -366,6 +389,31 @@ export function ReunionFirefliesModal({
                     Fireflies no generó resumen de esta reunión. Podés traer la transcripción completa como archivo adjunto.
                   </p>
                 )}
+                {modo === "completa" ? (
+                  <div className="border-t border-slate-200 pt-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      Transcripción completa <span className="font-normal normal-case tracking-normal text-slate-400">· va como archivo adjunto</span>
+                    </p>
+                    {cargandoTr ? (
+                      <p className="mt-2 text-sm text-slate-500">Trayendo la transcripción…</p>
+                    ) : errorTr ? (
+                      <p className="mt-2 text-xs text-rose-700">
+                        {errorTr}{" "}
+                        <button type="button" onClick={() => setReintento((n) => n + 1)} className="font-semibold underline">
+                          Reintentar
+                        </button>
+                      </p>
+                    ) : transcripcion === "" ? (
+                      <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Esta reunión no tiene transcripción (puede que nadie haya hablado o que siga procesándose).
+                      </p>
+                    ) : transcripcion ? (
+                      <p className="mt-2 whitespace-pre-line rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] leading-relaxed text-slate-600">
+                        {transcripcion}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="flex min-h-[140px] flex-1 items-center justify-center px-6 text-center text-sm text-slate-400">
@@ -416,10 +464,10 @@ export function ReunionFirefliesModal({
               <button
                 type="button"
                 onClick={() => void usar()}
-                disabled={!elegida || trayendo}
+                disabled={!elegida || !completaLista}
                 className="rounded-xl bg-[#4FAEB2] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#3F8E91] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
               >
-                {trayendo ? "Trayendo…" : "Usar en Comentarios"}
+                {modo === "completa" && cargandoTr ? "Trayendo…" : "Usar en Comentarios"}
               </button>
             </div>
           </div>

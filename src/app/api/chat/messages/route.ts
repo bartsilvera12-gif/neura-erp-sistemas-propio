@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     // 1000 mensajes el resultado es idéntico al anterior (mismo orden, mismos mensajes).
     const { data, error } = await supabase
       .from("chat_messages")
-      .select("id, from_me, message_type, content, raw_payload, created_at, whatsapp_delivery_status, wa_message_id, sent_by_user_name")
+      .select("id, from_me, message_type, content, raw_payload, created_at, whatsapp_delivery_status, wa_message_id, sent_by_user_name, sent_by_user_id")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: false })
       .limit(1000);
@@ -114,9 +114,39 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(errorResponse(error.message), { status: 400 });
     }
     const ordered = (data ?? []).slice().reverse();
+    await usarNombreDeChat(ordered as FilaConAutor[]);
     return NextResponse.json(successResponse(ordered));
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Error";
     return NextResponse.json(errorResponse(msg), { status: 500 });
+  }
+}
+
+type FilaConAutor = { sent_by_user_id?: string | null; sent_by_user_name?: string | null };
+
+/**
+ * El nombre que se muestra en la burbuja de quien envió: el que cada uno eligió para el chat
+ * (`usuarios.nombre_chat`, p. ej. "Luján Gomez") en vez del nombre completo del catálogo, que es
+ * el que quedó guardado al enviar. `sent_by_user_id` es el usuario de login (auth), no `usuarios.id`. Si no eligió ninguno, queda el guardado. Nunca rompe la lista.
+ */
+async function usarNombreDeChat(filas: FilaConAutor[]): Promise<void> {
+  const ids = [...new Set(filas.map((f) => f.sent_by_user_id).filter((x): x is string => Boolean(x)))];
+  if (ids.length === 0) return;
+  try {
+    const { data } = await createServiceRoleClient()
+      .from("usuarios")
+      .select("auth_user_id, nombre_chat")
+      .in("auth_user_id", ids);
+    const porId = new Map<string, string>();
+    for (const u of (data ?? []) as { auth_user_id: string | null; nombre_chat: string | null }[]) {
+      const n = (u.nombre_chat ?? "").trim();
+      if (n && u.auth_user_id) porId.set(u.auth_user_id, n);
+    }
+    for (const f of filas) {
+      const n = f.sent_by_user_id ? porId.get(f.sent_by_user_id) : undefined;
+      if (n) f.sent_by_user_name = n;
+    }
+  } catch {
+    /* sin el apodo se muestra el nombre guardado */
   }
 }

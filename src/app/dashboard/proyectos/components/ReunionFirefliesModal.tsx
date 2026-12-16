@@ -203,7 +203,9 @@ export function ReunionFirefliesModal({
   const yaBuscado = buscadoEnFireflies !== "" && buscadoEnFireflies === texto.trim();
 
   return (
-    <CapaModal onClose={onClose} z="z-[60]">
+    // z-[130]: se abre ENCIMA de "Crear proyecto" (z-[100]) y de los demás modales del
+    // tablero (hasta z-[120]); con menos queda tapado y parece que el botón no hace nada.
+    <CapaModal onClose={onClose} z="z-[130]">
       <div className={`flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${ALTO_MAX_MODAL}`}>
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">

@@ -101,6 +101,7 @@ import {
 import { assignmentWaitBadge, assignmentWaitBadgeClass } from "@/lib/chat/inbox-assignment-labels";
 import type { OmnicanalOperatorRole } from "@/lib/chat/omnicanal-supervision-read";
 import { playInboxNotificationBeep, readInboxNotificationSoundEnabled } from "@/lib/chat/inbox-notification-preference";
+import { leerSonidoActivado } from "@/lib/notificaciones/sonido";
 import { createBrowserClientForSchema } from "@/lib/supabase";
 import { autenticarRealtime } from "@/lib/realtime/autenticar";
 import { ChannelBadge } from "@/components/chat/ChannelBadge";
@@ -2538,7 +2539,10 @@ export function ConversacionesClient({
             inboundSoundMsgIdsRef.current.clear();
           }
           if (!inboxSoundPrimedRef.current) return;
-          if (readInboxNotificationSoundEnabled()) {
+          // Respeta tanto la toggle del inbox como el silencio maestro de la
+          // campanita (sin este chequeo, silenciar la campanita no callaba
+          // los beeps del inbox).
+          if (readInboxNotificationSoundEnabled() && leerSonidoActivado()) {
             playInboxNotificationBeep();
           }
         }

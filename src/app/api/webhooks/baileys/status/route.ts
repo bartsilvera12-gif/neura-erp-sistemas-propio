@@ -98,7 +98,9 @@ export async function POST(request: NextRequest) {
     const cur = String(r.whatsapp_delivery_status ?? "").toLowerCase();
 
     // Guarda monotónica: no pisar un estado terminal/superior.
-    if (cur === "failed") {
+    // `failed` es terminal, salvo que después llegue un recibo de entrega/lectura: eso prueba
+    // que el mensaje SÍ llegó (pasa en grupos, donde un error de ack no impide la entrega).
+    if (cur === "failed" && status !== "delivered" && status !== "read") {
       return NextResponse.json({ ok: true, idempotente: true, de: cur, intento: status });
     }
     if (status === "failed") {

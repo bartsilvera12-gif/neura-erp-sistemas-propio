@@ -2578,6 +2578,74 @@
     "x": 35.4,
     "y": 12.5
    }
+  },
+  "fireflies-mover": {
+   "···": {
+    "x": 55.3,
+    "y": 57.8
+   },
+   "Move to channel": {
+    "x": 55.9,
+    "y": 77
+   }
+  },
+  "fireflies-canal": {
+   "Patricio": {
+    "x": 31.6,
+    "y": 68.4
+   }
+  },
+  "proyecto-reunion-boton": {
+   "Traer de una reunión": {
+    "x": 64.2,
+    "y": 56.3
+   }
+  },
+  "proyecto-reunion-elegir": {
+   "Buscar": {
+    "x": 16.3,
+    "y": 23.3
+   },
+   "entrenador pato": {
+    "x": 15.6,
+    "y": 32.4
+   },
+   "Puntos clave": {
+    "x": 16.6,
+    "y": 91.9
+   },
+   "Usar en Comentarios": {
+    "x": 69.4,
+    "y": 91.9
+   }
+  },
+  "proyecto-reunion-completa": {
+   "Reunión completa": {
+    "x": 28.4,
+    "y": 91.9
+   },
+   "Transcripción completa": {
+    "x": 49.1,
+    "y": 13.4
+   }
+  },
+  "proyecto-reunion-comentario": {
+   "COMENTARIOS": {
+    "x": 23.6,
+    "y": 55.6
+   },
+   "Tomado de la reunión": {
+    "x": 23.6,
+    "y": 69.7
+   },
+   "Quitar": {
+    "x": 54.2,
+    "y": 69.7
+   },
+   "Reunión - entrenador pato": {
+    "x": 23.6,
+    "y": 82.6
+   }
   }
  }
 }

@@ -513,9 +513,40 @@ export const GUIAS: Guia[] = [
         { t: "Poné el título del proyecto.", marca: "TÍTULO" },
         { t: "Elegí el tipo de proyecto.", d: "Según el tipo, cambian los datos que pide más abajo.", marca: "Tipo de proyecto" },
         { t: "Elegí el responsable comercial.", marca: "Responsable comercial" },
+        { t: "Si es un proyecto web, indicá si la página va a contar con Panel Administrador.", d: "Es obligatorio: sin elegir Sí o No no deja crear el proyecto." },
         { t: "Completá los datos y escribí en Comentarios qué necesita el cliente.", d: "Ese texto queda como primer comentario del proyecto. También podés adjuntar archivos." },
         { t: "Tocá Crear proyecto, al final del formulario." },
+      ], consejo: "Si la reunión con el cliente quedó grabada en Fireflies, no hace falta escribir el comentario a mano: seguí con los pasos que vienen." },
+      // ── Traer la reunión de Fireflies a Comentarios (solo quien tiene un canal asignado) ──
+      { img: "fireflies-mover", alt: "Lista de reuniones en Fireflies, con el menú de una reunión abierto",
+        texto: "Traer una reunión grabada a Comentarios. Primero, en Fireflies: la reunión tiene que estar en tu canal.", pasos: [
+        { t: "En Fireflies (app.fireflies.ai), entrá a Meetings y pasá el mouse sobre tu reunión: aparece el botón de los tres puntos.", d: "Esto se hace una sola vez por reunión, cuando termina.", marca: "···" },
+        { t: "Tocá los tres puntos y elegí Move to channel.", marca: "Move to channel" },
       ] },
+      { img: "fireflies-canal", alt: "Ventana de Fireflies para elegir el canal de la reunión", pasos: [
+        { t: "Elegí el canal que lleva tu nombre.", d: "En el ejemplo, Patricio. La reunión queda en el canal al instante, con la etiqueta # y el nombre del canal.", marca: "Patricio" },
+      ], ojo: "En el ERP solo ves las reuniones de tu canal. Si no la movés, no aparece." },
+      { img: "proyecto-reunion-boton", alt: "Formulario de proyecto nuevo, con el botón Traer de una reunión sobre Comentarios", pasos: [
+        { t: "De vuelta en el ERP, en el formulario del proyecto, tocá Traer de una reunión.", d: "Está arriba a la derecha del campo Comentarios. Si no lo ves, todavía no tenés un canal asignado.", marca: "Traer de una reunión" },
+      ] },
+      { img: "proyecto-reunion-elegir", alt: "Ventana para elegir la reunión, con el resumen a la derecha", pasos: [
+        { t: "Tocá la reunión en la lista.", d: "Están de la más nueva a la más vieja. A la derecha se ve el resumen y los pendientes.", marca: "entrenador pato" },
+        { t: "Si hay muchas, usá el buscador.", d: "Podés escribir el título, el cliente o un tema que se haya hablado.", marca: "Buscar" },
+        { t: "Dejá marcado Puntos clave para pasar el resumen y los pendientes.", d: "Es lo más usado.", marca: "Puntos clave" },
+      ] },
+      { img: "proyecto-reunion-completa", alt: "La misma ventana con Reunión completa elegida y la transcripción a la derecha", pasos: [
+        { t: "Si necesitás todo lo conversado, elegí Reunión completa.", d: "Suma la transcripción: quién dijo qué y en qué minuto.", marca: "Reunión completa" },
+        { t: "La transcripción no se pega en el comentario: va como archivo adjunto.", marca: "Transcripción completa" },
+      ] },
+      { img: "proyecto-reunion-elegir", alt: "Ventana para elegir la reunión", pasos: [
+        { t: "Tocá Usar en Comentarios.", marca: "Usar en Comentarios" },
+      ] },
+      { img: "proyecto-reunion-comentario", alt: "Formulario con el texto de la reunión ya cargado en Comentarios", pasos: [
+        { t: "El texto de la reunión queda en Comentarios, y lo podés editar.", d: "Si ya habías escrito algo, no se borra: la reunión se agrega debajo.", marca: "COMENTARIOS" },
+        { t: "Debajo dice de qué reunión salió. Con Quitar lo sacás.", marca: "Quitar" },
+        { t: "Si elegiste Reunión completa, la transcripción aparece en Archivos.", marca: "Reunión - entrenador pato" },
+        { t: "Completá lo que falte y tocá Crear proyecto." },
+      ], consejo: "Si el cliente llamó por teléfono o vino al local, escribí el comentario a mano como siempre: el botón es solo un atajo." },
     ],
   },
   {

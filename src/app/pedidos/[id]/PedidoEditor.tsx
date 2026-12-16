@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import FormularioCreditoModal from "./FormularioCreditoModal";
+import BuscadorProducto from "./BuscadorProducto";
 import type { CreditoDatos } from "@/lib/pedidos/credito-datos";
 
 type Estado =
@@ -820,11 +821,20 @@ export default function PedidoEditor({ pedidoId }: { pedidoId: string | null }) 
               {items.map((it, i) => (
                 <tr key={i} className="hover:bg-slate-50/60 transition-colors">
                   <td className="py-1 px-2">
-                    <input
-                      className={INPUT}
+                    <BuscadorProducto
                       value={it.descripcion}
-                      onChange={(e) => upd(i, { descripcion: e.target.value })}
+                      productoId={it.producto_id}
                       disabled={readOnly}
+                      onPickProducto={(p) =>
+                        upd(i, {
+                          producto_id: p.id,
+                          descripcion: p.nombre,
+                          precio_unitario: String(p.precio_venta ?? 0),
+                        })
+                      }
+                      onChangeTextoLibre={(v) =>
+                        upd(i, { descripcion: v, producto_id: null })
+                      }
                     />
                   </td>
                   <td className="py-1 px-2">

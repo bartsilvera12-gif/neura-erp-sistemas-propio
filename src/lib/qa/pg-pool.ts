@@ -31,7 +31,12 @@ function store(pool: pg.Pool): void {
  * No lanza: deja que las rutas decidan el status 500 con un mensaje claro.
  */
 export function getQaPool(): pg.Pool | null {
-  const url = process.env.QA_DB_URL?.trim();
+  // Fallback a DATABASE_URL: qa_center.* vive en el MISMO Postgres físico
+  // que neura.* (confirmado en el sync y en los schemas). Sin este
+  // fallback, si QA_DB_URL no está seteada en prod (Coolify), el sync
+  // tira "QA_DB_URL no configurada" y se loguea como excepción silenciosa
+  // en el endpoint /finish → ninguna observación se sincroniza.
+  const url = (process.env.QA_DB_URL ?? process.env.DATABASE_URL ?? "").trim();
   if (!url) return null;
 
   const existing = current();

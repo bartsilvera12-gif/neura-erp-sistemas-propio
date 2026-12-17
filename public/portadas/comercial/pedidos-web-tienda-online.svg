@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 666" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F3B3D"/>
+      <stop offset="55%" stop-color="#1D5C5F"/>
+      <stop offset="100%" stop-color="#2A7E82"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#4FAEB2" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#4FAEB2" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Fondo -->
+  <rect width="1000" height="666" fill="url(#bg)"/>
+  <rect width="1000" height="666" fill="url(#grid)"/>
+  <rect width="1000" height="666" fill="url(#glow)"/>
+
+  <!-- Confetti sutil de círculos (como carritos en movimiento) -->
+  <g opacity="0.08" fill="#4FAEB2">
+    <circle cx="140" cy="90" r="4"/>
+    <circle cx="830" cy="140" r="6"/>
+    <circle cx="920" cy="440" r="5"/>
+    <circle cx="80" cy="520" r="4"/>
+    <circle cx="200" cy="580" r="3"/>
+    <circle cx="700" cy="60" r="3"/>
+  </g>
+
+  <!-- Laptop base/sombra -->
+  <ellipse cx="500" cy="600" rx="340" ry="14" fill="#000" opacity="0.25"/>
+
+  <!-- Laptop body: parte inferior -->
+  <path d="M 190 580 L 810 580 L 860 605 L 140 605 Z" fill="#1E293B"/>
+  <rect x="470" y="580" width="60" height="6" rx="2" fill="#0F172A"/>
+
+  <!-- Laptop screen frame -->
+  <rect x="210" y="150" width="580" height="430" rx="12" fill="#0F172A"/>
+  <rect x="222" y="162" width="556" height="406" rx="6" fill="url(#screen)"/>
+
+  <!-- Pantalla: header de e-commerce -->
+  <rect x="222" y="162" width="556" height="46" fill="#0F3B3D"/>
+  <circle cx="242" cy="185" r="4" fill="#4FAEB2"/>
+  <circle cx="256" cy="185" r="4" fill="#4FAEB2" opacity="0.6"/>
+  <circle cx="270" cy="185" r="4" fill="#4FAEB2" opacity="0.3"/>
+  <rect x="300" y="178" width="200" height="14" rx="3" fill="#FFFFFF" opacity="0.8"/>
+  <rect x="720" y="178" width="50" height="14" rx="3" fill="#4FAEB2"/>
+
+  <!-- Tarjetas de productos (grid 3x2) -->
+  <g>
+    <!-- fila 1 -->
+    <rect x="240" y="226" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="252" y="238" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <circle cx="320" cy="278" r="22" fill="#94A3B8" opacity="0.5"/>
+    <rect x="252" y="328" width="100" height="10" rx="2" fill="#475569"/>
+    <rect x="252" y="346" width="60" height="12" rx="2" fill="#2A7E82"/>
+
+    <rect x="420" y="226" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="432" y="238" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <rect x="462" y="258" width="76" height="40" rx="4" fill="#94A3B8" opacity="0.5"/>
+    <rect x="432" y="328" width="110" height="10" rx="2" fill="#475569"/>
+    <rect x="432" y="346" width="60" height="12" rx="2" fill="#2A7E82"/>
+
+    <rect x="600" y="226" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="612" y="238" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <path d="M 650 260 L 710 260 L 710 300 L 650 300 Z M 680 275 L 700 275 M 680 285 L 700 285" stroke="#94A3B8" stroke-width="2" fill="none" opacity="0.5"/>
+    <rect x="612" y="328" width="90" height="10" rx="2" fill="#475569"/>
+    <rect x="612" y="346" width="60" height="12" rx="2" fill="#2A7E82"/>
+
+    <!-- fila 2 (asomando desde abajo) -->
+    <rect x="240" y="396" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="252" y="408" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <circle cx="320" cy="448" r="18" fill="#94A3B8" opacity="0.5"/>
+    <circle cx="300" cy="465" r="10" fill="#94A3B8" opacity="0.4"/>
+    <rect x="252" y="498" width="110" height="10" rx="2" fill="#475569"/>
+    <rect x="252" y="516" width="60" height="12" rx="2" fill="#2A7E82"/>
+
+    <rect x="420" y="396" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="432" y="408" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <rect x="462" y="420" width="76" height="56" rx="6" fill="#94A3B8" opacity="0.5"/>
+    <rect x="432" y="498" width="100" height="10" rx="2" fill="#475569"/>
+    <rect x="432" y="516" width="60" height="12" rx="2" fill="#2A7E82"/>
+
+    <rect x="600" y="396" width="160" height="150" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="612" y="408" width="136" height="80" rx="4" fill="#E2E8F0"/>
+    <circle cx="680" cy="448" r="22" fill="#94A3B8" opacity="0.5"/>
+    <rect x="612" y="498" width="90" height="10" rx="2" fill="#475569"/>
+    <rect x="612" y="516" width="60" height="12" rx="2" fill="#2A7E82"/>
+  </g>
+
+  <!-- Carrito flotante grande (lado izquierdo, decorativo) -->
+  <g transform="translate(80 310)" opacity="0.92">
+    <circle cx="60" cy="60" r="58" fill="#4FAEB2"/>
+    <path d="M 36 42 L 44 42 L 50 72 L 82 72 L 88 50 L 48 50"
+          stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="56" cy="82" r="5" fill="#FFFFFF"/>
+    <circle cx="78" cy="82" r="5" fill="#FFFFFF"/>
+    <circle cx="90" cy="30" r="10" fill="#FBBF24"/>
+    <text x="90" y="34" text-anchor="middle" font-family="Helvetica,Arial,sans-serif"
+          font-size="12" font-weight="700" fill="#1E293B">3</text>
+  </g>
+
+  <!-- Notificación flotante (lado derecho) -->
+  <g transform="translate(830 220)" opacity="0.92">
+    <rect x="0" y="0" width="140" height="56" rx="10" fill="#FFFFFF"/>
+    <circle cx="22" cy="28" r="12" fill="#16A34A"/>
+    <path d="M 16 28 L 20 32 L 28 24" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="42" y="18" width="80" height="8" rx="2" fill="#0F172A"/>
+    <rect x="42" y="32" width="56" height="7" rx="2" fill="#64748B"/>
+  </g>
+</svg>

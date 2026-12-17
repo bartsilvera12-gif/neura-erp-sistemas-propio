@@ -3308,7 +3308,15 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
                                 </div>
                               ))}
                               {m.texto ? (
-                                <p className={`whitespace-pre-wrap break-words text-[14.5px] leading-relaxed ${m.adjuntos.length > 0 ? "mt-1.5 px-0.5" : ""}`}>
+                                <p className={`flow-root whitespace-pre-wrap break-words text-[14.5px] leading-relaxed ${m.adjuntos.length > 0 ? "mt-1.5 px-0.5" : ""}`}>
+                                  <TextoConEnlaces
+                                    texto={m.texto}
+                                    propio={m.propio}
+                                    menciones={nombresMencionables}
+                                    onMencion={setPerfilVer}
+                                  />
+                                  {/* Hora y visto al final, como en WhatsApp: en la última línea si
+                                      entran; si no, en una línea propia abajo a la derecha. */}
                                   <span className="float-right ml-2 mt-[9px] text-[11px] leading-none text-slate-400">
                                     {m.fijado ? <Pin className="mr-0.5 inline h-3 w-3 -translate-y-px" /> : null}
                                     {m.destacado ? <Star className="mr-0.5 inline h-3 w-3 -translate-y-px fill-amber-400 text-amber-500" /> : null}
@@ -3324,12 +3332,6 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
                                       />
                                     ) : null}
                                   </span>
-                                  <TextoConEnlaces
-                                    texto={m.texto}
-                                    propio={m.propio}
-                                    menciones={nombresMencionables}
-                                    onMencion={setPerfilVer}
-                                  />
                                 </p>
                               ) : null}
                             </>

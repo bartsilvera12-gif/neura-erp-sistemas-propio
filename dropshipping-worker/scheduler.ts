@@ -41,6 +41,20 @@ const jobs: Job[] = [
     running: false,
   },
   {
+    name: "pedidos-fastrax",
+    schedule: process.env.CRON_PEDIDOS ?? "*/5 * * * *",
+    script: "send-pedidos-fastrax.ts",
+    args: [],
+    running: false,
+  },
+  {
+    name: "estado-fastrax",
+    schedule: process.env.CRON_ESTADO ?? "*/10 * * * *",
+    script: "sync-estado-fastrax.ts",
+    args: [],
+    running: false,
+  },
+  {
     name: "catalogo",
     schedule: process.env.CRON_CATALOGO ?? "0 3 * * *",
     script: "sync-productos.ts",

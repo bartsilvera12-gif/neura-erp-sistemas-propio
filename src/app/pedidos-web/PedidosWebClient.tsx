@@ -20,6 +20,39 @@ interface PedidoRow {
   creado: string;
   items_count: number;
   unidades_total: number;
+  fastrax_pedido_id: number | null;
+  fastrax_estado: string | null;
+  sit_fastrax: number | null;
+  fastrax_error: string | null;
+}
+
+const SIT_LABEL: Record<number, string> = {
+  1: "Emitido", 2: "Borrado", 3: "Pagado", 4: "Separando", 5: "Separado",
+  6: "Expedido", 7: "Entregado", 8: "RMA", 9: "Devuelto",
+};
+
+function FastraxBadge({ p }: { p: PedidoRow }) {
+  if (!p.fastrax_estado) {
+    return <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">pendiente</span>;
+  }
+  if (p.fastrax_estado === "error") {
+    return <span title={p.fastrax_error ?? ""} className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-red-200">error</span>;
+  }
+  const sitLbl = p.sit_fastrax ? SIT_LABEL[p.sit_fastrax] : null;
+  const color =
+    p.sit_fastrax === 7 ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+    : p.sit_fastrax === 6 ? "bg-cyan-50 text-cyan-700 ring-cyan-200"
+    : p.sit_fastrax === 4 || p.sit_fastrax === 5 ? "bg-purple-50 text-purple-700 ring-purple-200"
+    : p.sit_fastrax === 3 ? "bg-indigo-50 text-indigo-700 ring-indigo-200"
+    : "bg-blue-50 text-blue-700 ring-blue-200";
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${color}`}>
+        {sitLbl ?? "Enviado"}
+      </span>
+      {p.fastrax_pedido_id ? <span className="text-[10px] text-slate-400">#{p.fastrax_pedido_id}</span> : null}
+    </div>
+  );
 }
 
 interface PedidoItem {
@@ -205,14 +238,15 @@ export default function PedidosWebClient() {
                 <th className="text-right py-2.5 px-3 font-medium">Items</th>
                 <th className="text-right py-2.5 px-3 font-medium">Total</th>
                 <th className="text-left py-2.5 px-3 font-medium">Estado</th>
+                <th className="text-left py-2.5 px-3 font-medium">Fastrax</th>
                 <th />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={10} className="py-10 text-center text-slate-400">Cargando…</td></tr>
+                <tr><td colSpan={11} className="py-10 text-center text-slate-400">Cargando…</td></tr>
               ) : pedidos.length === 0 ? (
-                <tr><td colSpan={10} className="py-10 text-center text-slate-400">No hay pedidos con esos filtros.</td></tr>
+                <tr><td colSpan={11} className="py-10 text-center text-slate-400">No hay pedidos con esos filtros.</td></tr>
               ) : pedidos.map(p => {
                 const cli = p.cliente ?? {};
                 const nombre = [cli.nombre, cli.apellido].filter(Boolean).join(" ") || "—";
@@ -236,6 +270,9 @@ export default function PedidosWebClient() {
                       >
                         {ESTADOS_LIST.map(e => <option key={e} value={e}>{e}</option>)}
                       </select>
+                    </td>
+                    <td className="py-2 px-3">
+                      <FastraxBadge p={p} />
                     </td>
                     <td className="py-2 px-3">
                       <button

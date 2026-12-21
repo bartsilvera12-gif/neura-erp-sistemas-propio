@@ -18,6 +18,8 @@ interface PedidoRow {
   pago: string | null;
   cliente: ClienteJson | null;
   creado: string;
+  vendedor_usuario_id: string | null;
+  vendedor_nombre: string | null;
   items_count: number;
   unidades_total: number;
   fastrax_pedido_id: number | null;
@@ -96,6 +98,16 @@ export default function PedidosWebClient() {
   const [detalle, setDetalle] = useState<PedidoRow | null>(null);
   const [detalleItems, setDetalleItems] = useState<PedidoItem[]>([]);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [vendedores, setVendedores] = useState<{ id: string; nombre: string }[]>([]);
+
+  useEffect(() => {
+    void apiFetch("/api/pedidos-web/vendedores", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j: { success?: boolean; data?: { vendedores: { id: string; nombre: string }[] } }) => {
+        if (j.success) setVendedores(j.data?.vendedores ?? []);
+      })
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,6 +156,27 @@ export default function PedidosWebClient() {
       if (!res.ok) throw new Error("No se pudo actualizar");
       setPedidos((xs) => xs.map(x => x.id === pedido.id ? { ...x, estado: nuevo } : x));
       if (detalle?.id === pedido.id) setDetalle({ ...detalle, estado: nuevo });
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Error");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  // Vendedor que atendió el pedido: comisiona el 3% de los productos de Fastrax (ver Comisiones).
+  async function cambiarVendedor(pedido: PedidoRow, vendedorId: string) {
+    const vid = vendedorId || null;
+    if (vid === pedido.vendedor_usuario_id) return;
+    setSavingId(pedido.id);
+    try {
+      const res = await apiFetch(`/api/pedidos-web/${pedido.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vendedor_usuario_id: vid }),
+      });
+      if (!res.ok) throw new Error("No se pudo asignar el vendedor");
+      const nombre = vendedores.find((v) => v.id === vid)?.nombre ?? null;
+      setPedidos((xs) => xs.map(x => x.id === pedido.id ? { ...x, vendedor_usuario_id: vid, vendedor_nombre: nombre } : x));
     } catch (e) {
       alert(e instanceof Error ? e.message : "Error");
     } finally {
@@ -238,15 +271,16 @@ export default function PedidosWebClient() {
                 <th className="text-right py-2.5 px-3 font-medium">Items</th>
                 <th className="text-right py-2.5 px-3 font-medium">Total</th>
                 <th className="text-left py-2.5 px-3 font-medium">Estado</th>
+                <th className="text-left py-2.5 px-3 font-medium">Vendedor</th>
                 <th className="text-left py-2.5 px-3 font-medium">Fastrax</th>
                 <th />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={11} className="py-10 text-center text-slate-400">Cargando…</td></tr>
+                <tr><td colSpan={12} className="py-10 text-center text-slate-400">Cargando…</td></tr>
               ) : pedidos.length === 0 ? (
-                <tr><td colSpan={11} className="py-10 text-center text-slate-400">No hay pedidos con esos filtros.</td></tr>
+                <tr><td colSpan={12} className="py-10 text-center text-slate-400">No hay pedidos con esos filtros.</td></tr>
               ) : pedidos.map(p => {
                 const cli = p.cliente ?? {};
                 const nombre = [cli.nombre, cli.apellido].filter(Boolean).join(" ") || "—";
@@ -269,6 +303,21 @@ export default function PedidosWebClient() {
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${ESTADOS[p.estado] ?? "bg-slate-100 text-slate-700 ring-slate-200"}`}
                       >
                         {ESTADOS_LIST.map(e => <option key={e} value={e}>{e}</option>)}
+                      </select>
+                    </td>
+                    <td className="py-2 px-3">
+                      <select
+                        value={p.vendedor_usuario_id ?? ""}
+                        onChange={(e) => cambiarVendedor(p, e.target.value)}
+                        disabled={savingId === p.id}
+                        title="Vendedor que atendió el pedido (comisión 3%)"
+                        className={`max-w-[160px] rounded-md border px-2 py-1 text-xs ${p.vendedor_usuario_id ? "border-slate-200 text-slate-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}
+                      >
+                        <option value="">Sin vendedor</option>
+                        {p.vendedor_usuario_id && !vendedores.some(v => v.id === p.vendedor_usuario_id) ? (
+                          <option value={p.vendedor_usuario_id}>{p.vendedor_nombre ?? "Vendedor"}</option>
+                        ) : null}
+                        {vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
                       </select>
                     </td>
                     <td className="py-2 px-3">

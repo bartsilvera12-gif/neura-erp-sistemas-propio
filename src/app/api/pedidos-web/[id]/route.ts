@@ -53,7 +53,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ success: false, error: "Modulo solo disponible para Neura" }, { status: 403 });
   }
   const { id } = await params;
-  const body = await req.json().catch(() => ({})) as { estado?: string; obs?: string };
+  const body = await req.json().catch(() => ({})) as { estado?: string; obs?: string; vendedor_usuario_id?: string | null };
   const pool = getPool();
 
   const updates: string[] = [];
@@ -68,6 +68,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof body.obs === "string") {
     values.push(body.obs);
     updates.push(`obs = $${values.length}`);
+  }
+  // Vendedor que atendió el pedido (comisión Neura Market). null = sin vendedor.
+  if (body.vendedor_usuario_id !== undefined) {
+    const vid = body.vendedor_usuario_id ? String(body.vendedor_usuario_id) : null;
+    if (vid) {
+      const { rowCount } = await pool.query(
+        `SELECT 1 FROM neura.usuarios WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+        [vid, EMPRESA_NEURA]
+      ).catch(() => ({ rowCount: 0 }));
+      if (!rowCount) {
+        return NextResponse.json({ success: false, error: "Vendedor no válido" }, { status: 400 });
+      }
+    }
+    values.push(vid);
+    updates.push(`vendedor_usuario_id = ${values.length}`);
   }
   if (updates.length === 0) {
     return NextResponse.json({ success: false, error: "Nada para actualizar" }, { status: 400 });

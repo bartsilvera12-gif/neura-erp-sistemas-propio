@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ComisionesNeuraMarket from "@/components/comisiones/ComisionesNeuraMarket";
 import { ArrowUpRight, Percent, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import {
@@ -135,6 +136,8 @@ export default function ComisionesMobile() {
           ))}
         </ul>
       )}
+
+      <ComisionesNeuraMarket mes={periodoMes} />
 
       <div className="mt-4">
         <Link

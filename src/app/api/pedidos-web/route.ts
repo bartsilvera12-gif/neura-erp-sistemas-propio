@@ -56,6 +56,8 @@ export async function GET(req: NextRequest) {
             p.pago,
             p.cliente,
             p.creado,
+            p.vendedor_usuario_id,
+            vu.nombre AS vendedor_nombre,
             (SELECT count(*)::int FROM neura_market.nm_pedido_items i WHERE i.pedido = p.id) AS items_count,
             (SELECT sum(cantidad)::int FROM neura_market.nm_pedido_items i WHERE i.pedido = p.id) AS unidades_total,
             f.fastrax_pedido_id,
@@ -64,6 +66,7 @@ export async function GET(req: NextRequest) {
             f.ultimo_error AS fastrax_error
        FROM neura_market.nm_pedidos p
        LEFT JOIN neura_market.nm_pedidos_fastrax f ON f.nm_pedido_id = p.id
+       LEFT JOIN neura.usuarios vu ON vu.id = p.vendedor_usuario_id
        ${whereSql}
       ORDER BY p.creado DESC
       LIMIT 500`,

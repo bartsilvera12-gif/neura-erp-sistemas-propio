@@ -4,6 +4,7 @@ import { ChevronDown, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+import ComisionesNeuraMarket from "@/components/comisiones/ComisionesNeuraMarket";
 import { leerRespuestaApi } from "@/lib/api/leer-respuesta";
 import { RegistrarPagoModal, type RegistrarPagoFacturaRef } from "@/components/pagos/RegistrarPagoModal";
 
@@ -1351,6 +1352,7 @@ function renderVendedorView({
           />
         </>
       )}
+      <ComisionesNeuraMarket mes={selectedSellerMonth} />
     </div>
   );
 }
@@ -1667,6 +1669,7 @@ function renderAdminView({
           </div>
         )}
       </section>
+      <ComisionesNeuraMarket mes={selectedMonth} />
     </div>
   );
 }

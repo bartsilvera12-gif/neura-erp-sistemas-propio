@@ -3,8 +3,8 @@
  * Trae op 98 (saldos, precios y activos) en una sola llamada y actualiza
  * neura.productos de la empresa Neura.
  *
- * - precio_venta  = pre (o precopromo si promo=1 y > 0)
- * - costo_promedio = pre  (precio mayorista Fastrax; margen aplicado por el Market)
+ * - precio_venta  = pre (o precopromo si promo=1 y > 0) + 20% de margen (src/lib/fastrax/precio.ts)
+ * - costo_promedio = pre  (precio mayorista Fastrax)
  * - stock_actual  = sal
  * - publicado_web = (atv=1 AND sta OK)  (si atv=0 → despublicar, pero no tocar activo)
  *
@@ -19,6 +19,7 @@ import { config } from "dotenv";
 import pg from "pg";
 import { join } from "path";
 import { makeFastraxClient } from "../../src/lib/fastrax/client";
+import { precioVentaFastrax } from "../../src/lib/fastrax/precio";
 config({ path: join(process.cwd(), ".env.local"), quiet: true });
 
 const EMPRESA_NEURA = "9fd29108-4b0f-4faf-9eee-c509f6227d47";
@@ -77,7 +78,7 @@ async function main() {
     const sku = String(it.sku);
     const costo = num(it.pre) ?? 0;
     const prm = num(it.precopromo) ?? 0;
-    const precio = Number(it.promo) === 1 && prm > 0 ? prm : costo;
+    const precio = precioVentaFastrax(Number(it.promo) === 1 && prm > 0 ? prm : costo);
     const stock = num(it.sal) ?? 0;
     const activoFx = String(it.atv) === "1";
     if (costo <= 0) { skippedNoPrice++; continue; }

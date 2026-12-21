@@ -16,6 +16,7 @@ import { config } from "dotenv";
 import pg from "pg";
 import { join } from "path";
 import { makeFastraxClient, type FastraxResponse } from "../../src/lib/fastrax/client";
+import { precioVentaFastrax } from "../../src/lib/fastrax/precio";
 config({ path: join(process.cwd(), ".env.local"), quiet: true });
 
 const EMPRESA_NEURA = "9fd29108-4b0f-4faf-9eee-c509f6227d47";
@@ -173,9 +174,9 @@ async function main() {
       if (d.sta === 9) { skipped++; continue; } // no existe en Fastrax
       seenSkus.add(sku);
       const nombre = decode(d.nom).trim().slice(0, 300) || `Producto ${sku}`;
-      // pre: precio mayorista Fastrax en Gs → va a costo_promedio. precio_venta = pre (margen se aplica aparte).
+      // pre: precio mayorista Fastrax en Gs → va a costo_promedio. precio_venta = pre (o prm) + 20% de margen.
       const costoGs = num(d.pre) ?? 0;
-      const precioGs = num(d.prm) && num(d.prm)! > 0 ? num(d.prm)! : costoGs;
+      const precioGs = precioVentaFastrax(num(d.prm) && num(d.prm)! > 0 ? num(d.prm)! : costoGs);
       const stock = num(d.sal) ?? 0;
       const marca = d.mar !== undefined ? marcaMap.get(String(d.mar)) ?? null : null;
       // IMPORTANTE: usamos `caw` (categoría WEB de Fastrax), NO `cat` (categoría de

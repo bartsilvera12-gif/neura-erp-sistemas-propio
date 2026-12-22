@@ -9,6 +9,7 @@
 import type { Pool, PoolClient } from "pg";
 import { ErrorV2, enTransaccion, esUuid } from "@/lib/erp2/server";
 import { createOrden } from "@/lib/ordenes/server/ordenes-pg";
+import { asignarVendedorQueCierra } from "@/lib/neura-market/ventas-comision";
 import { CONFIG_DELIVERY_DEFAULT, fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 
 export type EstadoPedido = "nuevo" | "confirmado" | "pedido_proveedor" | "listo" | "entregado" | "facturado" | "cancelado";
@@ -241,9 +242,11 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO neura.pedidos_venta (empresa_id, numero, origen, estado, cliente_id, cliente_nombre, cliente_telefono, cliente_email,
          cliente_documento, modalidad, direccion, ciudad, zona_id, zona_nombre, referencia, fecha_entrega, costo_envio, subtotal, total,
-         metodo_pago, cobrar_al_entregar, observaciones, idempotency_key, created_by, usuario_nombre)
+         metodo_pago, cobrar_al_entregar, observaciones, idempotency_key, created_by, usuario_nombre, vendedor_usuario_id)
        VALUES ($1::uuid, $2, 'erp', 'nuevo', $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, $14::date, $15, $16, $17,
-         $18, $19, $20, $21::uuid, $22::uuid, $23)
+         $18, $19, $20, $21::uuid, $22::uuid, $23,
+         -- Quien lo carga, si es del área de ventas, es su vendedor (comisión de Neura Market).
+         (SELECT u.id FROM neura.usuarios u WHERE u.id = $22::uuid AND u.empresa_id = $1::uuid AND u.area = 'ventas'))
        RETURNING id`,
       [q.empresaId, numero, cliente.id, cliente.nombre, cliente.telefono, cliente.email, cliente.documento, modalidad,
        modalidad === "delivery" ? direccion : null, txt(b.ciudad, 80), zona?.id ?? null, zona?.nombre ?? null, txt(b.referencia, 300),
@@ -308,6 +311,11 @@ export async function cambiarEstadoEnTx(
     );
   }
   await reflejarEnWeb(c, p.nm_pedido_id, etiquetaWeb(nuevo, p.modalidad));
+  if (nuevo === "entregado" || nuevo === "facturado") {
+    await asignarVendedorQueCierra(c, {
+      pedidoId: id, nmPedidoId: p.nm_pedido_id, usuarioId: esUuid(q.usuarioId) ? q.usuarioId : null, empresaId: q.empresaId,
+    });
+  }
   return { ...p, estado: nuevo };
 }
 

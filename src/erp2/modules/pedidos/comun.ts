@@ -21,7 +21,12 @@ export const ESTADOS_ENTREGA: Record<EstadoEntrega, { label: string; cls: string
   no_entregado: { label: "No entregado", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
 };
 
-export const estadoPedido = (e: string) => ESTADOS_PEDIDO.find((x) => x.key === e) ?? { key: e, label: e, cls: "bg-slate-100 text-slate-700 ring-slate-200" };
+/** Solo del historial: no son estados del pedido. */
+const EVENTOS_PAGO: { key: string; label: string; cls: string }[] = [
+  { key: "pagado", label: "Pagado", cls: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
+  { key: "pago_anulado", label: "Pago anulado", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
+];
+export const estadoPedido = (e: string) => [...ESTADOS_PEDIDO, ...EVENTOS_PAGO].find((x) => x.key === e) ?? { key: e, label: e, cls: "bg-slate-100 text-slate-700 ring-slate-200" };
 
 /** Texto del botón para pasar a cada estado. */
 export const ACCION_ESTADO: Record<string, string> = {

@@ -21,18 +21,25 @@ export default function ComisionesNeuraMarket({ mes }: { mes: string }) {
     let vivo = true;
     setError(null);
     const qs = mes ? `?mes=${encodeURIComponent(mes)}` : "";
-    fetchWithSupabaseSession(`/api/comisiones/neura-market${qs}`, { cache: "no-store" })
+    const cargar = () => fetchWithSupabaseSession(`/api/comisiones/neura-market${qs}`, { cache: "no-store" })
       .then(async (res) => {
         const j = (await res.json().catch(() => null)) as
           | { success?: boolean; data?: NeuraMarketComisionesPayload; error?: string }
           | null;
         if (!vivo) return;
         if (!res.ok || !j?.success || !j.data) setError(j?.error ?? "No se pudo cargar.");
-        else setData(j.data);
+        else {
+          setError(null);
+          setData(j.data);
+        }
       })
       .catch(() => vivo && setError("No se pudo cargar."));
+    void cargar();
+    // Al volver a la pestaña trae las ventas que se cerraron mientras tanto.
+    window.addEventListener("focus", cargar);
     return () => {
       vivo = false;
+      window.removeEventListener("focus", cargar);
     };
   }, [mes]);
 
@@ -46,13 +53,13 @@ export default function ComisionesNeuraMarket({ mes }: { mes: string }) {
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4FAEB2]">Neura Market</p>
           <h2 className="mt-0.5 text-base font-semibold text-slate-900">Comisión por productos de Fastrax</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            {pct}% del subtotal de productos de Fastrax (sin envío) de cada venta cerrada del mes: pedidos web
-            entregados y pedidos del ERP facturados. Sale del margen; no se suma al precio.
+            {pct}% del total de productos (sin envío). Cada venta entra sola cuando se cierra (entregada o
+            facturada) o cuando el cliente paga. Sale del margen; no se suma al precio.
           </p>
         </div>
         {data ? (
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wide text-slate-400">Total comisión</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">Comisión pendiente</div>
             <div className="text-lg font-semibold tabular-nums text-slate-900">{fmtGs(data.total_comision)}</div>
             <div className="text-[11px] text-slate-500 tabular-nums">sobre {fmtGs(data.total_base)}</div>
           </div>
@@ -63,7 +70,7 @@ export default function ComisionesNeuraMarket({ mes }: { mes: string }) {
       {!data && !error ? <p className="mt-4 text-xs text-slate-400">Cargando…</p> : null}
       {data && data.por_vendedor.length === 0 ? (
         <p className="mt-4 rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">
-          No hay ventas cerradas de productos de Fastrax en este mes.
+          No hay ventas cerradas ni pagadas de Neura Market en este mes.
         </p>
       ) : null}
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Pool } from "pg";
 import { getAuthWithRol } from "@/lib/middleware/auth";
+import { asignarVendedorQueCierra, registrarCierreWeb } from "@/lib/neura-market/ventas-comision";
 
 const EMPRESA_NEURA = "9fd29108-4b0f-4faf-9eee-c509f6227d47";
 
@@ -82,15 +83,35 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
     values.push(vid);
-    updates.push(`vendedor_usuario_id = ${values.length}`);
+    updates.push(`vendedor_usuario_id = $${values.length}`);
   }
   if (updates.length === 0) {
     return NextResponse.json({ success: false, error: "Nada para actualizar" }, { status: 400 });
   }
   values.push(id);
-  await pool.query(
-    `UPDATE neura_market.nm_pedidos SET ${updates.join(", ")} WHERE id = $${values.length}`,
-    values
-  );
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const { rows: antes } = await c.query(`SELECT estado FROM neura_market.nm_pedidos WHERE id = $1 FOR UPDATE`, [id]);
+    if (!antes[0]) {
+      await c.query("ROLLBACK");
+      return NextResponse.json({ success: false, error: "Pedido no encontrado" }, { status: 404 });
+    }
+    await c.query(`UPDATE neura_market.nm_pedidos SET ${updates.join(", ")} WHERE id = $${values.length}`, values);
+    if (body.estado) {
+      // Pagado o entregado: la venta entra sola a Comisiones (3% del vendedor).
+      await registrarCierreWeb(c, id, body.estado, auth.nombre ?? null);
+      if (body.estado === "Pagado" || body.estado === "Entregado") {
+        await asignarVendedorQueCierra(c, { nmPedidoId: id, usuarioId: auth.usuarioCatalogId ?? null, empresaId: EMPRESA_NEURA });
+      }
+    }
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    console.error("[PATCH /pedidos-web]", e);
+    return NextResponse.json({ success: false, error: "No se pudo actualizar el pedido" }, { status: 500 });
+  } finally {
+    c.release();
+  }
   return NextResponse.json({ success: true });
 }

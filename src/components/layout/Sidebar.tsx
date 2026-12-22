@@ -196,7 +196,8 @@ const MENU_STRUCTURE: MenuItem[] = [
   // La key es la de `favDeRuta` para que siga marcada a quien ya la tenía en Favoritos.
   { key: favDeRuta("/ventas/pedidos"), slug: "ventas", label: "Pedidos", href: "/ventas/pedidos", icon: ClipboardList },
   { key: "pedidos", slug: "pedidos", label: "Pedidos de venta", href: "/pedidos", icon: ClipboardList },
-  { key: "pedidos_web", slug: "pedidos_web", label: "Pedidos web", href: "/pedidos-web", icon: ShoppingCart },
+  // Usa el permiso de Ventas: "pedidos_web" no existe como módulo en la base y así no lo veía nadie.
+  { key: "pedidos_web", slug: "ventas", label: "Pedidos web", href: "/pedidos-web", icon: ShoppingCart },
   {
     key: "compras",
     slug: "compras",

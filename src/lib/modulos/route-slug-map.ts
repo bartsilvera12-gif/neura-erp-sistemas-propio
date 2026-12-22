@@ -162,6 +162,7 @@ export function pathRequiresModuleSlug(pathname: string): string | null {
   if (p.startsWith("/crm")) return "crm";
   if (p.startsWith("/marketing")) return "marketing";
   if (p.startsWith("/sorteos")) return "sorteos";
+  if (p.startsWith("/pedidos-web")) return "ventas";
   if (p.startsWith("/pedidos")) return "pedidos";
   return null;
 }

@@ -188,7 +188,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                   <tr key={i.id}>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-3">
-                      <FotoProducto src={i.foto} alt={i.producto_nombre} size={44} />
+                      <FotoProducto src={i.foto} alt={i.producto_nombre} size={72} />
                       <div className="min-w-0">
                       <p className="font-medium text-slate-800">{i.producto_nombre}</p>
                       <p className="flex flex-wrap items-center gap-2 text-xs text-slate-400">

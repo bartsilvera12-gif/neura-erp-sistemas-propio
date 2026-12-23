@@ -89,11 +89,11 @@ export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPed
   const limite = Math.min(Math.max(Number(f.limite) || 200, 1), 500);
   const { rows } = await pool.query(
     `SELECT ${COLS}, (SELECT count(*)::int FROM neura.pedido_venta_items i WHERE i.pedido_id = p.id) AS items,
-            -- Hasta 3 fotos de los productos del pedido, para la lista.
+            -- Hasta 2 fotos de los productos del pedido, para la lista.
             ARRAY(SELECT f.foto FROM (SELECT COALESCE(NULLIF(pr.foto_portada_url, ''), CASE WHEN NULLIF(pr.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || pr.imagen_path END, NULLIF(pr.imagen_url, '')) AS foto, i.orden
                                         FROM neura.pedido_venta_items i JOIN neura.productos pr ON pr.id = i.producto_id
                                        WHERE i.pedido_id = p.id) f
-                   WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 3) AS fotos,
+                   WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 2) AS fotos,
             e.estado AS entrega_estado, e.repartidor_nombre
        FROM neura.pedidos_venta p
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id

@@ -206,7 +206,7 @@ export default function PedidoNuevo() {
                 <p className="px-3 py-2 text-sm text-slate-400">Sin resultados</p>
               ) : productos.res.map((p) => (
                 <button key={p.id} type="button" onClick={() => agregar(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50">
-                  <FotoProducto src={p.foto} alt={p.nombre} size={40} />
+                  <FotoProducto src={p.foto} alt={p.nombre} size={56} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-800">{p.nombre}</span>
                     <span className="flex items-center gap-2 text-xs text-slate-400">
@@ -225,7 +225,7 @@ export default function PedidoNuevo() {
           <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
             {lineas.map((l) => (
               <div key={l.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                <FotoProducto src={l.foto} alt={l.nombre} size={44} />
+                <FotoProducto src={l.foto} alt={l.nombre} size={64} />
                 <div className="min-w-[180px] flex-1">
                   <p className="text-sm font-medium text-slate-800">{l.nombre}</p>
                   <p className="flex items-center gap-2 text-xs text-slate-400">

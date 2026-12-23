@@ -149,10 +149,13 @@ export default function Pedidos() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           {p.items > 0 ? (
-                            <div className="flex shrink-0 -space-x-3">
+                            <div className="flex shrink-0 items-center gap-1.5">
                               {(p.fotos?.length ? p.fotos : [null]).map((f, k) => (
-                                <span key={k} className="rounded-lg ring-2 ring-white"><FotoProducto src={f} alt="" size={36} /></span>
+                                <FotoProducto key={k} src={f} alt="" size={56} />
                               ))}
+                              {p.items > Math.max(p.fotos?.length ?? 0, 1) ? (
+                                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">+{p.items - Math.max(p.fotos?.length ?? 0, 1)}</span>
+                              ) : null}
                             </div>
                           ) : null}
                           <div className="min-w-0">

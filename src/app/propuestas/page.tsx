@@ -10,13 +10,13 @@
  */
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Download, FilePlus2, GripVertical, Pencil, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Download, FilePlus2, GripVertical, Loader2, Package, Pencil, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { supabase } from "@/lib/supabase";
 import { getClientes, clienteNombre } from "@/lib/clientes/storage";
 import type { Cliente } from "@/lib/clientes/types";
 import { MODULO_QUE_HABILITA, puedeVerPropuestas } from "@/lib/propuestas/acceso";
-import { CONDICIONES_POR_DEFECTO, type Pieza, type PiezaEnPropuesta, type Propuesta } from "@/lib/propuestas/tipos";
+import { CONDICIONES_POR_DEFECTO, type Pieza, type PiezaEnPropuesta, type ProductoEnPropuesta, type ProductoInventarioPropuesta, type Propuesta } from "@/lib/propuestas/tipos";
 import { SelectorBuscable } from "@/app/dashboard/soporte/_ui/SelectorBuscable";
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -32,6 +32,7 @@ type Borrador = {
   titulo: string;
   bajada: string;
   piezas: PiezaEnPropuesta[];
+  productos: ProductoEnPropuesta[];
   inversion_total: number | null;
   cuota_mensual: number | null;
   condiciones: string;
@@ -39,7 +40,7 @@ type Borrador = {
 };
 
 const VACIO: Borrador = {
-  id: null, cliente_id: null, cliente_nombre: "", titulo: "", bajada: "", piezas: [],
+  id: null, cliente_id: null, cliente_nombre: "", titulo: "", bajada: "", piezas: [], productos: [],
   inversion_total: null, cuota_mensual: null, condiciones: CONDICIONES_POR_DEFECTO, clientes_bandera: [],
 };
 
@@ -68,6 +69,13 @@ export default function PropuestasPage() {
   const [editor, setEditor] = useState<{ id: string | null; seccion: string; titulo: string; descripcion: string } | null>(null);
   const [hoy, setHoy] = useState<Date | null>(null);
   const [banderaTexto, setBanderaTexto] = useState("");
+  /** Catálogo de la izquierda: servicios (piezas) o productos del inventario (hardware). */
+  const [pestana, setPestana] = useState<"servicios" | "productos">("servicios");
+  const [qProd, setQProd] = useState("");
+  const [resultados, setResultados] = useState<ProductoInventarioPropuesta[]>([]);
+  const [buscandoProd, setBuscandoProd] = useState(false);
+  /** Stock actual de cada producto (por id), para avisar si se ofrece más de lo que hay. */
+  const [stockDe, setStockDe] = useState<Record<string, number>>({});
   const arrastre = useRef<{ tipo: "pieza"; id: string } | { tipo: "item"; i: number } | null>(null);
 
   useEffect(() => { setHoy(new Date()); }, []);
@@ -118,6 +126,56 @@ export default function PropuestasPage() {
   }, [aviso]);
 
   const cambiar = useCallback((p: Partial<Borrador>) => { setB((x) => ({ ...x, ...p })); setSucio(true); }, []);
+
+  // ── Productos del inventario ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (acceso !== true || pestana !== "productos") return;
+    let vivo = true;
+    setBuscandoProd(true);
+    const t = window.setTimeout(() => {
+      void api<ProductoInventarioPropuesta[]>(`/api/propuestas/productos?q=${encodeURIComponent(qProd.trim())}`)
+        .then((r) => {
+          if (!vivo) return;
+          setResultados(r);
+          setStockDe((m) => ({ ...m, ...Object.fromEntries(r.map((x) => [x.id, Number(x.stock_actual ?? 0)])) }));
+        })
+        .catch(() => { if (vivo) setResultados([]); })
+        .finally(() => { if (vivo) setBuscandoProd(false); });
+    }, 250);
+    return () => { vivo = false; window.clearTimeout(t); };
+  }, [acceso, pestana, qProd]);
+
+  // Al abrir una propuesta guardada, el stock de sus productos se pide de nuevo (puede haber cambiado).
+  const idsSinStock = useMemo(
+    () => b.productos.map((p) => p.producto_id).filter((id): id is string => !!id && stockDe[id] === undefined),
+    [b.productos, stockDe]
+  );
+  useEffect(() => {
+    if (idsSinStock.length === 0) return;
+    void api<ProductoInventarioPropuesta[]>(`/api/propuestas/productos?ids=${idsSinStock.join(",")}`)
+      .then((r) => setStockDe((m) => ({ ...m, ...Object.fromEntries(idsSinStock.map((id) => [id, Number(r.find((x) => x.id === id)?.stock_actual ?? 0)])) })))
+      .catch(() => {});
+  }, [idsSinStock]);
+
+  const enPropuesta = useMemo(() => new Set(b.productos.map((p) => p.producto_id).filter(Boolean) as string[]), [b.productos]);
+  const totalEquipos = useMemo(() => b.productos.reduce((t, p) => t + p.cantidad * p.precio_unitario, 0), [b.productos]);
+
+  const agregarProducto = useCallback((p: ProductoInventarioPropuesta) => {
+    setB((x) => {
+      const i = x.productos.findIndex((y) => y.producto_id === p.id);
+      if (i >= 0) {
+        // Ya estaba: suma una unidad más.
+        const lista = [...x.productos];
+        lista[i] = { ...lista[i], cantidad: lista[i].cantidad + 1 };
+        return { ...x, productos: lista };
+      }
+      return { ...x, productos: [...x.productos, { producto_id: p.id, nombre: p.nombre, sku: p.sku ?? "", cantidad: 1, precio_unitario: Math.round(Number(p.precio_venta ?? 0)) }] };
+    });
+    setSucio(true);
+  }, []);
+
+  const cambiarProducto = (i: number, cambio: Partial<ProductoEnPropuesta>) =>
+    cambiar({ productos: b.productos.map((p, k) => (k === i ? { ...p, ...cambio } : p)) });
 
   // ── Catálogo ──────────────────────────────────────────────────────────────────────────
   const secciones = useMemo(() => {
@@ -199,7 +257,7 @@ export default function PropuestasPage() {
     const p = guardadas.find((x) => x.id === id);
     if (!p) return;
     if (sucio && !window.confirm("Hay cambios sin guardar en esta propuesta. ¿Abrir la otra igual?")) return;
-    setB({ id: p.id, cliente_id: p.cliente_id, cliente_nombre: p.cliente_nombre, titulo: p.titulo, bajada: p.bajada, piezas: p.piezas ?? [],
+    setB({ id: p.id, cliente_id: p.cliente_id, cliente_nombre: p.cliente_nombre, titulo: p.titulo, bajada: p.bajada, piezas: p.piezas ?? [], productos: p.productos ?? [],
       inversion_total: p.inversion_total, cuota_mensual: p.cuota_mensual, condiciones: p.condiciones, clientes_bandera: p.clientes_bandera ?? [] });
     setSucio(false);
   };
@@ -386,6 +444,24 @@ export default function PropuestasPage() {
         >
           {sobre === "lista" ? <p className="bg-rose-50 px-4 py-2 text-center text-xs font-semibold text-rose-600">Soltá acá para sacarla de la propuesta</p> : null}
           <div className="sticky top-0 z-10 space-y-3 border-b border-slate-100 bg-white/95 p-4 backdrop-blur">
+            <div role="tablist" aria-label="Qué sumar a la propuesta" className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+              {([["servicios", "Servicios"], ["productos", "Productos (hardware)"]] as const).map(([k, t]) => (
+                <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}
+                  className={`rounded-lg px-3 py-1.5 transition ${pestana === k ? "bg-white text-[#3F8E91] shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                  {t}{k === "productos" && b.productos.length > 0 ? ` · ${b.productos.length}` : k === "servicios" && b.piezas.length > 0 ? ` · ${b.piezas.length}` : ""}
+                </button>
+              ))}
+            </div>
+            {pestana === "productos" ? (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input value={qProd} onChange={(e) => setQProd(e.target.value)} placeholder="Buscar en el inventario: nombre o SKU…" aria-label="Buscar producto del inventario"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-9 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#4FAEB2] focus:bg-white focus:ring-2 focus:ring-[#4FAEB2]/15" />
+                {qProd ? (
+                  <button type="button" onClick={() => setQProd("")} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>
+                ) : null}
+              </div>
+            ) : (<>
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Piezas</h2>
@@ -403,8 +479,56 @@ export default function PropuestasPage() {
                 <button type="button" onClick={() => setQ("")} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>
               ) : null}
             </div>
+            </>)}
           </div>
 
+          {pestana === "productos" ? (
+            <div className="p-2">
+              {buscandoProd && resultados.length === 0 ? (
+                <div className="space-y-2 p-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}</div>
+              ) : resultados.length === 0 ? (
+                <p className="px-3 py-8 text-center text-sm text-slate-500">{qProd ? "Ningún producto coincide." : "No hay productos activos en el inventario."}</p>
+              ) : (
+                <ul className="m-0 list-none space-y-1 p-0">
+                  {buscandoProd ? <li className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-slate-400"><Loader2 className="h-3 w-3 animate-spin" /> Buscando…</li> : null}
+                  {resultados.map((p) => {
+                    const stock = Number(p.stock_actual ?? 0);
+                    const ya = enPropuesta.has(p.id);
+                    return (
+                      <li key={p.id} className="flex items-start gap-2 rounded-xl border border-slate-100 bg-white px-3 py-2.5 transition-colors hover:border-[#4FAEB2]/40 hover:shadow-sm">
+                        {p.foto_portada_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={p.foto_portada_url} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-100 object-contain" />
+                        ) : (
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-300"><Package className="h-5 w-5" /></span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-semibold leading-snug text-slate-800">{p.nombre}</p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            {p.sku ? <span>SKU {p.sku}</span> : null}
+                            <span className="font-semibold text-slate-700">G. {miles(Math.round(Number(p.precio_venta ?? 0)))}</span>
+                            <span className={`rounded-full px-1.5 py-0.5 font-semibold ${stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}>
+                              {stock > 0 ? `${miles(stock)} en stock` : "Sin stock"}
+                            </span>
+                          </p>
+                        </div>
+                        <button type="button" onClick={() => agregarProducto(p)} aria-label={`Agregar ${p.nombre} a la propuesta`} title={ya ? "Ya está: suma una unidad más" : "Agregar a la propuesta"}
+                          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm transition ${ya ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100" : "bg-[#4FAEB2] text-white hover:bg-[#3F8E91]"}`}>
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <button type="button"
+                onClick={() => cambiar({ productos: [...b.productos, { producto_id: null, nombre: qProd.trim().toUpperCase() || "NUEVO ÍTEM", sku: "", cantidad: 1, precio_unitario: 0 }] })}
+                className="mx-2 mt-3 inline-flex w-[calc(100%-1rem)] items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#4FAEB2] hover:text-[#3F8E91]">
+                <Plus className="h-3.5 w-3.5" /> Ítem a mano (no está en el inventario)
+              </button>
+              <p className="px-2 pb-2 pt-3 text-[11px] text-slate-400">Sumar un producto a la propuesta no reserva ni descuenta stock. Para que un equipo quede en el catálogo, cargalo en Inventario.</p>
+            </div>
+          ) : (
           <div className="p-2">
             {cargando ? (
               <div className="space-y-2 p-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}</div>
@@ -460,6 +584,7 @@ export default function PropuestasPage() {
               })
             )}
           </div>
+          )}
         </aside>
 
         {/* ── La plantilla (es lo que se imprime) ── */}
@@ -501,12 +626,12 @@ export default function PropuestasPage() {
                 {b.bajada ? <p className="solo-imprimir mt-2 text-[13px] text-slate-500">{b.bajada}</p> : null}
               </div>
 
-              <div className="mt-6 flex items-center gap-3">
+              <div className={`mt-6 flex items-center gap-3 ${b.piezas.length === 0 ? "no-imprimir" : ""}`}>
                 <span aria-hidden="true" className="h-5 w-1.5 rounded-full bg-[#5ab3b0]" />
                 <h2 className="text-[14px] font-bold uppercase tracking-[0.04em] text-[#27365a]">Servicios incluidos</h2>
               </div>
 
-              <ol className="m-0 mt-4 list-none p-0" onDragOver={(e) => e.preventDefault()}>
+              <ol className={`m-0 mt-4 list-none p-0 ${b.piezas.length === 0 ? "no-imprimir" : ""}`} onDragOver={(e) => e.preventDefault()}>
                 {b.piezas.map((p, i) => (
                   <li key={`${p.pieza_id ?? "x"}-${i}`}
                     draggable
@@ -533,6 +658,86 @@ export default function PropuestasPage() {
                 </li>
               </ol>
 
+              {/* ── Equipos (hardware del inventario): sección aparte, con su propio total ── */}
+              <div className={`mt-8 flex items-center gap-3 ${b.productos.length === 0 ? "no-imprimir" : ""}`}>
+                <span aria-hidden="true" className="h-5 w-1.5 rounded-full bg-[#27365a]" />
+                <h2 className="text-[14px] font-bold uppercase tracking-[0.04em] text-[#27365a]">Equipos y productos</h2>
+              </div>
+              {b.productos.length === 0 ? (
+                <button type="button" onClick={() => setPestana("productos")}
+                  className="no-imprimir mt-4 rounded-xl border-2 border-dashed border-slate-200 px-4 py-4 text-center text-xs text-slate-400 transition-colors hover:border-[#5ab3b0] hover:text-[#3F8E91]">
+                  Sin equipos. Tocá acá o la pestaña <span className="font-semibold">Productos (hardware)</span> para elegirlos del inventario.
+                </button>
+              ) : (
+                <table className="mt-4 w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-[11px] font-bold uppercase tracking-[0.05em] text-slate-500">
+                      <th className="py-2 pr-2 font-bold">Producto</th>
+                      <th className="w-20 py-2 text-right font-bold">Cant.</th>
+                      <th className="w-32 py-2 text-right font-bold">Precio unit.</th>
+                      <th className="w-32 py-2 text-right font-bold">Subtotal</th>
+                      <th className="no-imprimir w-8" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.productos.map((p, i) => {
+                      const stock = p.producto_id ? stockDe[p.producto_id] : undefined;
+                      const falta = stock !== undefined && p.cantidad > stock;
+                      return (
+                        <tr key={`${p.producto_id ?? "x"}-${i}`} className={`break-inside-avoid border-b border-slate-100 ${i % 2 === 0 ? "bg-[#f4f5f7]" : "bg-white"}`}>
+                          <td className="py-2.5 pl-3 pr-2 align-top">
+                            {p.producto_id ? (
+                              <span className="block font-bold leading-snug text-[#27365a]">{p.nombre}</span>
+                            ) : (
+                              <>
+                                {/* Ítem a mano: el nombre se escribe en la hoja. */}
+                                <input value={p.nombre} maxLength={200} aria-label="Nombre del ítem"
+                                  onChange={(e) => cambiarProducto(i, { nombre: e.target.value })}
+                                  className="no-imprimir w-full rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold text-[#27365a] outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/15" />
+                                <span className="solo-imprimir font-bold leading-snug text-[#27365a]">{p.nombre}</span>
+                                <span className="no-imprimir mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-400">A mano · fuera del inventario</span>
+                              </>
+                            )}
+                            {p.sku ? <span className="block text-[11px] text-slate-500">SKU {p.sku}</span> : null}
+                            {falta ? (
+                              <span className="no-imprimir mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                                <AlertTriangle className="h-3 w-3" /> {stock! > 0 ? `Hay ${miles(stock!)} en stock` : "Sin stock"}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="py-2.5 text-right align-top tabular-nums">
+                            <input inputMode="numeric" value={p.cantidad} aria-label={`Cantidad de ${p.nombre}`}
+                              onChange={(e) => { const d = soloDigitos(e.target.value); cambiarProducto(i, { cantidad: d ? Math.max(1, Number(d)) : 1 }); }}
+                              className="no-imprimir w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right tabular-nums outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/15" />
+                            <span className="solo-imprimir-linea">{miles(p.cantidad)}</span>
+                          </td>
+                          <td className="py-2.5 text-right align-top tabular-nums">
+                            <input inputMode="numeric" value={miles(p.precio_unitario)} aria-label={`Precio unitario de ${p.nombre}`}
+                              onChange={(e) => { const d = soloDigitos(e.target.value); cambiarProducto(i, { precio_unitario: d ? Number(d) : 0 }); }}
+                              className="no-imprimir w-28 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right tabular-nums outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/15" />
+                            <span className="solo-imprimir-linea">G. {miles(p.precio_unitario)}</span>
+                          </td>
+                          <td className="py-2.5 pr-3 text-right align-top font-semibold tabular-nums text-[#27365a]">G. {miles(p.cantidad * p.precio_unitario)}</td>
+                          <td className="no-imprimir py-2.5 text-right align-top">
+                            <button type="button" onClick={() => cambiar({ productos: b.productos.filter((_, k) => k !== i) })} aria-label={`Quitar ${p.nombre}`} title="Quitar de la propuesta"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-rose-50 hover:text-rose-600">
+                              <X className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} className="pt-3 text-right text-[12px] font-bold uppercase tracking-[0.05em] text-slate-500">Total equipos</td>
+                      <td className="pr-3 pt-3 text-right text-[15px] font-bold tabular-nums text-[#27365a]">G. {miles(totalEquipos)}</td>
+                      <td className="no-imprimir" />
+                    </tr>
+                  </tfoot>
+                </table>
+              )}
+
               <div className="propuesta-cierre mt-auto pt-8">
                 {/* Un precio vacío no sale en el PDF; sin ninguno, tampoco el bloque. */}
                 <section className={`grid grid-cols-2 rounded-2xl bg-[#27365a] px-8 py-7 text-white ${b.inversion_total === null && b.cuota_mensual === null ? "no-imprimir" : ""}`}>
@@ -545,6 +750,16 @@ export default function PropuestasPage() {
                       <span className="solo-imprimir-linea">{miles(b.inversion_total)}</span>
                     </p>
                     <p className="mt-3 text-[12px] text-slate-200">Pago único por el proyecto</p>
+                    {/* Juntar: la inversión es libre; si hay equipos, se pueden sumar con un toque. */}
+                    {totalEquipos > 0 ? (
+                      <p className="no-imprimir mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                        Equipos: G. {miles(totalEquipos)}
+                        <button type="button" onClick={() => cambiar({ inversion_total: (b.inversion_total ?? 0) + totalEquipos })}
+                          className="rounded-md border border-white/30 px-2 py-0.5 font-semibold text-white hover:bg-white/10">Sumar a la inversión</button>
+                        <button type="button" onClick={() => cambiar({ inversion_total: totalEquipos })}
+                          className="rounded-md border border-white/30 px-2 py-0.5 font-semibold text-white hover:bg-white/10">Usar solo equipos</button>
+                      </p>
+                    ) : null}
                   </div>
                   <div className={`border-l border-white/25 pl-8 ${b.cuota_mensual === null ? "no-imprimir" : ""} ${b.inversion_total === null ? "print:border-l-0 print:pl-0" : ""}`}>
                     <p className="text-[12px] font-bold uppercase tracking-[0.06em] text-slate-300">Cuota mensual</p>

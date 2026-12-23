@@ -89,6 +89,11 @@ export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPed
   const limite = Math.min(Math.max(Number(f.limite) || 200, 1), 500);
   const { rows } = await pool.query(
     `SELECT ${COLS}, (SELECT count(*)::int FROM neura.pedido_venta_items i WHERE i.pedido_id = p.id) AS items,
+            -- Hasta 3 fotos de los productos del pedido, para la lista.
+            ARRAY(SELECT f.foto FROM (SELECT COALESCE(NULLIF(pr.foto_portada_url, ''), CASE WHEN NULLIF(pr.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || pr.imagen_path END, NULLIF(pr.imagen_url, '')) AS foto, i.orden
+                                        FROM neura.pedido_venta_items i JOIN neura.productos pr ON pr.id = i.producto_id
+                                       WHERE i.pedido_id = p.id) f
+                   WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 3) AS fotos,
             e.estado AS entrega_estado, e.repartidor_nombre
        FROM neura.pedidos_venta p
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
@@ -115,7 +120,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     pool.query(
       `SELECT i.id, i.producto_id, i.producto_nombre, i.sku, i.cantidad::float AS cantidad,
               i.precio_unitario::float AS precio_unitario, i.subtotal::float AS subtotal, i.apto_delivery_rapido,
-              COALESCE(pr.stock_actual, 0)::float AS stock_actual
+              COALESCE(pr.stock_actual, 0)::float AS stock_actual, COALESCE(NULLIF(pr.foto_portada_url, ''), CASE WHEN NULLIF(pr.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || pr.imagen_path END, NULLIF(pr.imagen_url, '')) AS foto
          FROM neura.pedido_venta_items i
          LEFT JOIN neura.productos pr ON pr.id = i.producto_id
         WHERE i.pedido_id = $1::uuid ORDER BY i.orden, i.producto_nombre`,
@@ -423,7 +428,7 @@ export async function buscarProductos(pool: Pool, empresaId: string, q: string) 
   }
   const { rows } = await pool.query(
     `SELECT p.id, p.nombre, p.sku, COALESCE(p.precio_venta, 0)::float AS precio_venta, COALESCE(p.stock_actual, 0)::float AS stock_actual,
-            p.apto_delivery_rapido
+            p.apto_delivery_rapido, COALESCE(NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END, NULLIF(p.imagen_url, '')) AS foto
        FROM neura.productos p
       WHERE p.empresa_id = $1::uuid AND COALESCE(p.activo, true) ${filtro}
       ORDER BY lower(p.nombre) LIMIT 25`,

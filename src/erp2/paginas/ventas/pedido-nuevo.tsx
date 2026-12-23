@@ -5,6 +5,7 @@
  * La fecha de entrega se sugiere con la regla de delivery y se puede cambiar.
  */
 import Link from "next/link";
+import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Minus, Plus, Search, Trash2, UserRound, X, Bike } from "lucide-react";
@@ -18,7 +19,7 @@ const TEAL = clienteConfig.color;
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400";
 const LABEL = "mb-1 block text-xs font-medium text-slate-500";
 
-type Producto = { id: string; nombre: string; sku: string | null; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean };
+type Producto = { id: string; nombre: string; sku: string | null; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; foto?: string | null };
 type Cliente = { id: string; nombre: string; telefono: string | null; email: string | null; documento: string | null; ruc: string | null; direccion: string | null; ciudad: string | null };
 type Zona = { id: string; nombre: string; costo: number };
 type Linea = Producto & { cantidad: number; precio: string };
@@ -205,7 +206,8 @@ export default function PedidoNuevo() {
                 <p className="px-3 py-2 text-sm text-slate-400">Sin resultados</p>
               ) : productos.res.map((p) => (
                 <button key={p.id} type="button" onClick={() => agregar(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50">
-                  <span className="min-w-0">
+                  <FotoProducto src={p.foto} alt={p.nombre} size={40} />
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-800">{p.nombre}</span>
                     <span className="flex items-center gap-2 text-xs text-slate-400">
                       {p.sku ?? "—"} · <span className={p.stock_actual > 0 ? "text-emerald-700" : "text-rose-600"}>stock {p.stock_actual}</span>
@@ -223,6 +225,7 @@ export default function PedidoNuevo() {
           <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
             {lineas.map((l) => (
               <div key={l.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                <FotoProducto src={l.foto} alt={l.nombre} size={44} />
                 <div className="min-w-[180px] flex-1">
                   <p className="text-sm font-medium text-slate-800">{l.nombre}</p>
                   <p className="flex items-center gap-2 text-xs text-slate-400">

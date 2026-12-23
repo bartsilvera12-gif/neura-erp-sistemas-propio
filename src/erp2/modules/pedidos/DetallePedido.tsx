@@ -2,6 +2,7 @@
 
 /** Panel de detalle de un pedido: ítems, totales, cliente, entrega, historial y acciones. */
 import { useCallback, useEffect, useState } from "react";
+import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import { useRouter } from "next/navigation";
 import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
@@ -11,7 +12,7 @@ import { ACCION_ESTADO, ESTADOS_ENTREGA, estadoPedido, fechaCorta, fechaHora, gs
 
 const TEAL = clienteConfig.color;
 
-type Item = { id: string; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number; subtotal: number; apto_delivery_rapido: boolean; stock_actual: number };
+type Item = { id: string; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number; subtotal: number; apto_delivery_rapido: boolean; stock_actual: number; foto?: string | null };
 type Evento = { id: string; estado: string; detalle: string | null; usuario_nombre: string | null; created_at: string };
 type Pedido = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
@@ -186,11 +187,16 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                 {p.items.map((i) => (
                   <tr key={i.id}>
                     <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-3">
+                      <FotoProducto src={i.foto} alt={i.producto_nombre} size={44} />
+                      <div className="min-w-0">
                       <p className="font-medium text-slate-800">{i.producto_nombre}</p>
                       <p className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                         {i.sku ?? "—"} · stock {i.stock_actual}
                         {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                       </p>
+                      </div>
+                      </div>
                     </td>
                     <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">{i.cantidad} × {gs(i.precio_unitario)}</td>
                     <td className="px-4 py-2.5 text-right font-medium tabular-nums text-slate-900">{gs(i.subtotal)}</td>

@@ -11,13 +11,14 @@ import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { ESTADOS_PEDIDO, estadoPedido, fechaCorta, fechaHora, gs } from "@/erp2/modules/pedidos/comun";
 import { DetallePedido } from "@/erp2/modules/pedidos/DetallePedido";
+import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 
 const TEAL = clienteConfig.color;
 
 type Fila = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
   cliente_telefono: string | null; modalidad: "retiro" | "delivery"; zona_nombre: string | null; fecha_entrega: string | null;
-  total: number; items: number; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
+  total: number; items: number; fotos: string[] | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
 };
 type Resp = { pedidos: Fila[]; conteo: Record<string, number> };
 
@@ -146,8 +147,19 @@ export default function Pedidos() {
                         <p className="mt-0.5 text-xs text-slate-400">{fechaHora(p.created_at)}{p.codigo_web ? ` · ${p.codigo_web}` : ""}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-slate-800">{p.cliente_nombre}</p>
-                        <p className="text-xs text-slate-400">{p.cliente_telefono ?? "—"} · {p.items} {p.items === 1 ? "producto" : "productos"}</p>
+                        <div className="flex items-center gap-3">
+                          {p.items > 0 ? (
+                            <div className="flex shrink-0 -space-x-3">
+                              {(p.fotos?.length ? p.fotos : [null]).map((f, k) => (
+                                <span key={k} className="rounded-lg ring-2 ring-white"><FotoProducto src={f} alt="" size={36} /></span>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-800">{p.cliente_nombre}</p>
+                            <p className="text-xs text-slate-400">{p.cliente_telefono ?? "—"} · {p.items} {p.items === 1 ? "producto" : "productos"}</p>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-slate-700">{p.modalidad === "delivery" ? <span className="inline-flex items-center gap-1"><Truck className="h-3.5 w-3.5 text-slate-400" /> {p.zona_nombre ?? "Delivery"}</span> : "Retiro"}</p>

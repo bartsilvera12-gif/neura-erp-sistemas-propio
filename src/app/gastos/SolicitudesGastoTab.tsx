@@ -200,7 +200,7 @@ export default function SolicitudesGastoTab() {
 
       <div className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm ${vista === "mensuales" ? "hidden" : ""}`}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[940px] text-sm">
+          <table className="w-full min-w-[1120px] text-sm">
             <thead className="border-b border-slate-200 bg-gradient-to-r from-[#4FAEB2]/10 to-transparent text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3 text-left">Tipo de gasto</th>
@@ -208,6 +208,8 @@ export default function SolicitudesGastoTab() {
                 <th className="px-4 py-3 text-left">Solicitó</th>
                 <th className="px-4 py-3 text-center">Recurrencia</th>
                 <th className="px-4 py-3 text-left">Vencimiento</th>
+                <th className="px-4 py-3 text-right">Costo</th>
+                <th className="px-4 py-3 text-right">Envío</th>
                 <th className="px-4 py-3 text-right">Total</th>
                 <th className="px-4 py-3 text-center">Estado</th>
                 <th className="px-4 py-3 text-right" />
@@ -215,9 +217,9 @@ export default function SolicitudesGastoTab() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
+                <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-400">Cargando…</td></tr>
               ) : solicitudes.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro || hayFiltros ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
+                <tr><td colSpan={10} className="px-4 py-14 text-center text-sm font-medium text-slate-500">{busqueda || filtro || hayFiltros ? "Ninguna solicitud coincide." : "Todavía no hay solicitudes de gasto."}</td></tr>
               ) : solicitudes.map((g) => (
                 <tr key={g.id} onClick={() => (g.estado === "borrador" && !g.preaprobado_at ? setModal({ mode: "revisar", id: g.id }) : setViendo(g))} className="cursor-pointer transition hover:bg-[#4FAEB2]/[0.05]">
                   <td className="px-4 py-3 font-medium text-slate-800">{g.categoria || <span className="font-normal italic text-slate-400">—</span>}</td>
@@ -236,10 +238,15 @@ export default function SolicitudesGastoTab() {
                     {g.baja_at ? <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">De baja</span> : null}
                   </td>
                   <td className="px-4 py-3 text-xs tabular-nums text-slate-500">{g.baja_at ? "—" : g.recurrente ? (g.dia_vencimiento ? `Día ${g.dia_vencimiento} · próx. ${fecha(g.fecha_vencimiento)}` : fecha(g.fecha_vencimiento)) : g.gasto_origen_id ? fecha(g.fecha_vencimiento) : "—"}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
-                    {gs(g.total ?? g.monto ?? 0)}
+                  {/* Costo (sin el envío) · Envío · Total */}
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">
+                    {gs((g.total ?? g.monto ?? 0) - (g.costo_envio ?? 0))}
                     {g.moneda === "USD" && g.monto_origen ? <span className="block text-[11px] font-normal text-slate-400">{usd(g.monto_origen)}{g.internacional ? " +10%" : ""}</span> : null}
                   </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">
+                    {g.costo_envio ? gs(g.costo_envio) : <span className="text-slate-300">—</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{gs(g.total ?? g.monto ?? 0)}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoGasto(g).cls}`}>{estadoGasto(g).label}</span>
                     {g.estado === "rechazado" && g.motivo_rechazo ? <span className="mx-auto mt-0.5 block max-w-[14rem] truncate text-[11px] text-slate-400" title={g.motivo_rechazo}>{g.motivo_rechazo}</span> : null}

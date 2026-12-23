@@ -439,6 +439,23 @@ function imageCaption(m: Msg): string | null {
   return text || null;
 }
 
+/**
+ * Qué decir cuando un video entrante llegó sin su archivo.
+ *
+ * El video del canal QR entra en dos pasos: primero el mensaje, después los bytes, que el
+ * puente baja de WhatsApp y sube aparte. Mientras tanto —y mientras reintenta— la burbuja
+ * existe y el archivo no. Antes eso decía "[video]", lo mismo que cuando la descarga ya
+ * fracasó: dos situaciones opuestas con el mismo cartel, y el asesor sin saber si esperar.
+ *
+ * Se distinguen por el reloj porque el puente no avisa cuando se rinde. Su cola de
+ * reintentos llega a unos 23 minutos; antes de 30 todavía puede aparecer.
+ */
+function avisoDeVideoFaltante(createdAt: string | null): string {
+  const t = createdAt ? Date.parse(createdAt) : NaN;
+  if (Number.isFinite(t) && Date.now() - t < 30 * 60_000) return "El video se está descargando…";
+  return "El video no se pudo descargar. Pedile al cliente que lo mande de nuevo.";
+}
+
 function MessageBody({
   m,
   onZoom,
@@ -545,7 +562,7 @@ function MessageBody({
     return url ? (
       <video src={url} controls preload="metadata" className="max-w-[220px] rounded-lg" />
     ) : (
-      <span className="italic opacity-80">[video]</span>
+      <span className="italic opacity-80">{avisoDeVideoFaltante(m.created_at)}</span>
     );
   }
   if (m.message_type === "contacts") {

@@ -495,6 +495,29 @@ function downloadFilenameFor(message: ChatMessage): string {
   return ext ? `${base}.${ext}` : base;
 }
 
+/**
+ * Qué decirle al asesor cuando un archivo entrante llegó sin su archivo.
+ *
+ * Un video del canal QR entra en dos pasos: primero el mensaje, después los bytes, que el
+ * puente baja de WhatsApp y sube aparte. Entre un paso y el otro —y mientras el puente
+ * reintenta— la burbuja existe pero el archivo todavía no. Hasta acá eso se veía como
+ * "[video]" y nada más, igual que cuando la descarga fracasa para siempre: dos situaciones
+ * opuestas con el mismo cartel mudo, y el asesor sin saber si esperar o reclamar.
+ *
+ * Se distinguen por el reloj porque es lo único que tenemos: el puente no avisa cuando se
+ * rinde. La cola de reintentos de un video llega a unos 23 minutos, así que antes de 30 el
+ * archivo todavía puede aparecer y decir que se perdió sería mentira; pasados los 30 no
+ * viene más, y el único que puede arreglarlo es el cliente mandándolo de nuevo.
+ */
+function avisoDeArchivoFaltante(m: ChatMessage): string | null {
+  if (m.from_me) return null;
+  if (m.message_type !== "video" && m.message_type !== "document") return null;
+  const cosa = m.message_type === "video" ? "El video" : "El archivo";
+  const t = Date.parse(m.created_at);
+  if (Number.isFinite(t) && Date.now() - t < 30 * 60_000) return `${cosa} se está descargando…`;
+  return `${cosa} no se pudo descargar de WhatsApp. Pedile al cliente que lo mande de nuevo.`;
+}
+
 /** Helpers estables para el panel "Archivos del chat" (mismos que usa la burbuja). */
 const archivoUrl = (m: MensajeArchivo) => resolveAttachmentUrl(m as ChatMessage);
 const archivoNombre = (m: MensajeArchivo) => downloadFilenameFor(m as ChatMessage);
@@ -5267,6 +5290,19 @@ export function ConversacionesClient({
                                       return cap;
                                     })()}
                                   </p>
+                                  {(() => {
+                                    const aviso = avisoDeArchivoFaltante(m);
+                                    if (!aviso) return null;
+                                    return (
+                                      <p
+                                        className={`mt-1 text-xs italic ${
+                                          m.from_me ? "text-white/75" : "text-slate-500"
+                                        }`}
+                                      >
+                                        {aviso}
+                                      </p>
+                                    );
+                                  })()}
                                 </div>
                               )}
                             </div>

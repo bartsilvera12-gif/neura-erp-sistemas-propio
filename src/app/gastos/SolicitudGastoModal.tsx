@@ -3,7 +3,8 @@
 /**
  * Gastos 2.0 — formulario simple de Solicitud de gasto (reemplaza el formulario fiscal).
  * Campos: tipo de gasto, único/mensual, descripción, método de pago, moneda
- * (con conversión a Gs tipo Google), checkbox "compra internacional" (+10%) y,
+ * (con conversión a Gs tipo Google), checkbox "compra internacional" (+10%),
+ * checkbox "Delivery" con su costo de envío en Gs y,
  * si es mensual, fecha de vencimiento. Crea una solicitud (borrador) que avisa a
  * Guillermo; al Revisar se abre en modo edición con Aprobar / Rechazar.
  */
@@ -34,7 +35,7 @@ const usd = (n: number) => `US$ ${Number(n).toLocaleString("es-PY", { minimumFra
 function emptyForm(): SolicitudGastoForm {
   return {
     tipo_gasto: null, descripcion: null, recurrencia: "unico", metodo_pago: "Efectivo",
-    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, fecha_vencimiento: null, dia_vencimiento: null, hora_aviso: "08:00",
+    moneda: "PYG", tipo_cambio: null, internacional: false, monto_origen: 0, delivery: false, costo_envio: 0, fecha_vencimiento: null, dia_vencimiento: null, hora_aviso: "08:00",
     cliente_id: null, cliente_nombre: null,
     proveedor_id: null, proveedor_nombre: null,
     transf_banco: null, transf_cuenta: null, transf_titular: null, transf_documento: null, transf_alias: null,
@@ -95,6 +96,8 @@ export default function SolicitudGastoModal({
         tipo_cambio: h.tipo_cambio != null ? Number(h.tipo_cambio) : null,
         internacional: Boolean(h.internacional),
         monto_origen: h.monto_origen != null ? Number(h.monto_origen) : Number(h.total) || 0,
+        delivery: h.costo_envio != null,
+        costo_envio: h.costo_envio != null ? Number(h.costo_envio) : 0,
         fecha_vencimiento: h.fecha_vencimiento ? String(h.fecha_vencimiento).slice(0, 10) : null,
         // Día del mes: el guardado, o (solicitudes viejas) el día de su fecha de vencimiento.
         dia_vencimiento: h.dia_vencimiento != null ? Number(h.dia_vencimiento)
@@ -128,12 +131,14 @@ export default function SolicitudGastoModal({
   const otroDetalle = esOtros ? (form.tipo_gasto ?? "").slice(OTROS.length).replace(/^:\s?/, "") : "";
   const esComPy = esDominio && form.moneda === "PYG";
   const capDominio = esDominio ? (esComPy ? MAX_DOM_PYG : MAX_DOM_USD) : null;
-  const { baseGs, totalGs, interes } = useMemo(() => {
+  const { baseGs, totalGs, interes, envio } = useMemo(() => {
     const monto = Number(form.monto_origen) || 0;
     const base = esUSD ? Math.round(monto * (Number(form.tipo_cambio) || 0)) : Math.round(monto);
-    const total = form.internacional ? Math.round(base * (1 + INTERES)) : base;
-    return { baseGs: base, totalGs: total, interes: total - base };
-  }, [form.monto_origen, form.tipo_cambio, form.internacional, esUSD]);
+    const conInteres = form.internacional ? Math.round(base * (1 + INTERES)) : base;
+    // El delivery va siempre en guaraníes y se suma al final (no lleva el +10%).
+    const env = form.delivery ? Math.round(Number(form.costo_envio) || 0) : 0;
+    return { baseGs: base, totalGs: conInteres + env, interes: conInteres - base, envio: env };
+  }, [form.monto_origen, form.tipo_cambio, form.internacional, form.delivery, form.costo_envio, esUSD]);
 
   const canSubmit = useMemo(() => {
     if (!form.tipo_gasto) return false;
@@ -142,6 +147,7 @@ export default function SolicitudGastoModal({
     if (!(Number(form.monto_origen) > 0)) return false;
     if (capDominio != null && Number(form.monto_origen) > capDominio) return false;
     if (esUSD && !(Number(form.tipo_cambio) > 0)) return false;
+    if (form.delivery && !(Number(form.costo_envio) > 0)) return false;
     if (form.recurrencia === "mensual" && !(Number(form.dia_vencimiento) >= 1 && Number(form.dia_vencimiento) <= 31)) return false;
     return true;
   }, [form, esUSD, capDominio, esOtros, otroDetalle]);
@@ -357,6 +363,29 @@ export default function SolicitudGastoModal({
                   </span>
                 </label>
 
+                {/* Delivery */}
+                <div className={`rounded-xl border p-3 transition ${form.delivery ? "border-[#4FAEB2]/40 bg-[#4FAEB2]/[0.05]" : "border-slate-200 bg-slate-50/60 hover:border-[#4FAEB2]/40"}`}>
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input type="checkbox" checked={form.delivery}
+                      onChange={(e) => setForm((f) => ({ ...f, delivery: e.target.checked, costo_envio: e.target.checked ? f.costo_envio : 0 }))}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#3F8E91] focus:ring-[#4FAEB2]" />
+                    <span className="text-sm">
+                      <span className="font-semibold text-slate-700">Delivery</span>
+                      <span className="block text-xs text-slate-500">Marcalo si el gasto tiene envío: el costo se suma al total.</span>
+                    </span>
+                  </label>
+                  {form.delivery && (
+                    <div className="mt-3 sm:max-w-[16rem]">
+                      <Field label="Costo del envío (₲) *">
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#3F8E91]">₲</span>
+                          <MontoInput value={form.costo_envio} onChange={(n) => set("costo_envio", n)} decimals={false} placeholder="0" className={`${INPUT} pl-7 text-right font-semibold tabular-nums`} />
+                        </div>
+                      </Field>
+                    </div>
+                  )}
+                </div>
+
                 {/* Método de pago */}
                 <Field label="Método de pago">
                   <Select value={form.metodo_pago ?? ""} onChange={(e) => set("metodo_pago", e.target.value || null)}>
@@ -433,8 +462,9 @@ export default function SolicitudGastoModal({
               {/* Total */}
               <div className="overflow-hidden rounded-2xl border border-[#4FAEB2]/30 bg-gradient-to-r from-[#4FAEB2]/10 to-[#4FAEB2]/[0.04]">
                 <div className="flex flex-wrap items-center justify-end gap-x-8 gap-y-1 px-4 py-3 text-sm">
-                  {form.internacional && <span className="text-slate-500">Base: <b className="text-slate-800 tabular-nums">{gs(baseGs)}</b></span>}
+                  {(form.internacional || envio > 0) && <span className="text-slate-500">Base: <b className="text-slate-800 tabular-nums">{gs(baseGs)}</b></span>}
                   {form.internacional && <span className="text-slate-500">Interés 10%: <b className="text-slate-800 tabular-nums">{gs(interes)}</b></span>}
+                  {envio > 0 && <span className="text-slate-500">Delivery: <b className="text-slate-800 tabular-nums">{gs(envio)}</b></span>}
                   <span className="text-slate-600">Total: <b className="text-lg text-[#2f6f72] tabular-nums">{gs(totalGs)}</b></span>
                 </div>
               </div>

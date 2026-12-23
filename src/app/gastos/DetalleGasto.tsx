@@ -254,7 +254,8 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, puedeAprobar = 
   const total = g.total ?? g.monto ?? 0;
   const esUSD = g.moneda === "USD";
   const baseGs = esUSD ? Math.round((g.monto_origen ?? 0) * (g.tipo_cambio ?? 0)) : Math.round(g.monto_origen ?? total);
-  const interes = g.internacional ? total - baseGs : 0;
+  const envio = g.costo_envio ?? 0;
+  const interes = g.internacional ? total - envio - baseGs : 0;
   return (
     <CapaModal onClose={onClose} z="z-[120]">
       <div className={`flex w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 ${ALTO_MAX_MODAL}`}>
@@ -275,6 +276,7 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, puedeAprobar = 
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">{g.gasto_origen_id ? `Mensual · ${nombrePeriodo(g.periodo)}` : g.recurrente ? "Mensual" : "Único"}</span>
             {g.baja_at ? <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Dado de baja</span> : null}
             {g.internacional ? <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">Compra internacional</span> : null}
+            {g.costo_envio != null ? <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700">Con delivery</span> : null}
           </div>
 
           {g.estado === "rechazado" && (
@@ -341,12 +343,9 @@ export function DetalleGasto({ g, onClose, esDirectorio = false, puedeAprobar = 
                 <div className="flex justify-between text-slate-600"><span>Cotización usada</span><span className="tabular-nums">{gs(g.tipo_cambio ?? 0)} por US$ 1</span></div>
               </>
             ) : null}
-            {g.internacional ? (
-              <>
-                <div className="flex justify-between text-slate-600"><span>Base</span><span className="tabular-nums">{gs(baseGs)}</span></div>
-                <div className="flex justify-between text-slate-600"><span>Interés internacional 10 %</span><span className="tabular-nums">{gs(interes)}</span></div>
-              </>
-            ) : null}
+            {g.internacional || envio > 0 ? <div className="flex justify-between text-slate-600"><span>Base</span><span className="tabular-nums">{gs(baseGs)}</span></div> : null}
+            {g.internacional ? <div className="flex justify-between text-slate-600"><span>Interés internacional 10 %</span><span className="tabular-nums">{gs(interes)}</span></div> : null}
+            {envio > 0 ? <div className="flex justify-between text-slate-600"><span>Delivery</span><span className="tabular-nums">{gs(envio)}</span></div> : null}
             <div className="mt-0.5 flex items-center justify-between border-t border-[#4FAEB2]/20 pt-2.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total</span>
               <span className="text-lg font-bold tabular-nums text-[#2f6f72]">{gs(total)}</span>

@@ -101,6 +101,9 @@ export interface SolicitudGastoForm {
   tipo_cambio: number | null;
   internacional: boolean;
   monto_origen: number;
+  /** Delivery: si el gasto tiene envío, y su costo en Gs (se suma al total). */
+  delivery: boolean;
+  costo_envio: number;
   fecha_vencimiento: string | null;
   /** Día del mes (1-31) en que vence un gasto mensual. */
   dia_vencimiento: number | null;

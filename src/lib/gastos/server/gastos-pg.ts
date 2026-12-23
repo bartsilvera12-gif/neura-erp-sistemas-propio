@@ -134,6 +134,8 @@ export interface GastoRow {
   metodo_pago: string | null;
   internacional: boolean | null;
   monto_origen: string | number | null;
+  /** Costo del delivery en Gs (null = sin delivery). Ya está sumado en el total. */
+  costo_envio: string | number | null;
   aprobado_at: string | null;
   hora_aviso: string | null;
   dia_vencimiento: number | null;
@@ -183,7 +185,7 @@ const HEADER_COLS = `
   g.categoria, g.descripcion, g.tipo_comprobante, g.numero_comprobante, g.timbrado,
   g.fecha_comprobante, g.fecha_contable, g.tipo_pago, g.plazo_dias, g.fecha_vencimiento,
   g.moneda, g.tipo_cambio, g.subtotal, g.monto_iva, g.total, g.monto, g.fecha,
-  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.aprobado_at, g.hora_aviso, g.dia_vencimiento,
+  g.recurrente, g.frecuencia, g.metodo_pago, g.internacional, g.monto_origen, g.costo_envio, g.aprobado_at, g.hora_aviso, g.dia_vencimiento,
   g.solicitado_by, g.solicitado_por, g.aprobado_por, g.rechazado_por, g.rechazado_at, g.motivo_rechazo,
   g.confirmado_at, g.anulado_at, g.motivo_anulacion,
   g.estado_contable, g.asiento_contable_id, g.cuenta_contrapartida_id,
@@ -628,6 +630,8 @@ export interface SolicitudGastoInput {
   tipo_cambio: number | null; // cotización USD→Gs (solo si moneda USD)
   internacional: boolean;
   monto_origen: number; // monto en la moneda elegida, ANTES del +10%
+  delivery: boolean; // el gasto tiene delivery
+  costo_envio: number; // costo del delivery, siempre en Gs (se suma al total, sin el +10%)
   fecha_vencimiento: string | null; // (solo solicitudes viejas) fecha puntual
   dia_vencimiento: number | null; // día del mes (1-31): obligatorio si recurrencia = mensual
   hora_aviso: string | null; // HH:MM — hora (PY) del aviso 2 días antes (solo mensual)
@@ -664,6 +668,8 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
     tipo_cambio: b.tipo_cambio != null && String(b.tipo_cambio).trim() !== "" ? Number(b.tipo_cambio) || null : null,
     internacional: b.internacional === true || String(b.internacional) === "true",
     monto_origen: Number(b.monto_origen) || 0,
+    delivery: b.delivery === true || String(b.delivery) === "true",
+    costo_envio: Math.max(0, Math.round(Number(b.costo_envio) || 0)),
     fecha_vencimiento: txt(b.fecha_vencimiento),
     dia_vencimiento: (() => { const d = Math.trunc(Number(b.dia_vencimiento)); return d >= 1 && d <= 31 ? d : null; })(),
     hora_aviso: (() => { const h = txt(b.hora_aviso); return h && /^\d{2}:\d{2}$/.test(h) ? h : null; })(),
@@ -677,11 +683,14 @@ export function parseSolicitudGastoInput(body: unknown): SolicitudGastoInput {
   };
 }
 
-/** Totales en Gs: base (×cotización si USD) y total (×1.10 si internacional). Autoritativo (server). */
+/** Costo del delivery a guardar: en Gs si el gasto tiene delivery, si no null. */
+function envioGs(h: SolicitudGastoInput): number | null { return h.delivery ? Math.round(Number(h.costo_envio) || 0) : null; }
+
+/** Totales en Gs: base (×cotización si USD) y total (×1.10 si internacional, + delivery). Autoritativo (server). */
 function calcSolicitudGs(h: SolicitudGastoInput): { baseGs: number; totalGs: number } {
   const monto = Number(h.monto_origen) || 0;
   const baseGs = h.moneda === "USD" ? Math.round(monto * (Number(h.tipo_cambio) || 0)) : Math.round(monto);
-  const totalGs = h.internacional ? Math.round(baseGs * (1 + INTERES_INTERNACIONAL)) : baseGs;
+  const totalGs = (h.internacional ? Math.round(baseGs * (1 + INTERES_INTERNACIONAL)) : baseGs) + (envioGs(h) ?? 0);
   return { baseGs, totalGs };
 }
 
@@ -691,6 +700,7 @@ function validarSolicitud(h: SolicitudGastoInput): void {
   if (!(Number(h.monto_origen) > 0)) throw new GastoError("El monto debe ser mayor que cero.");
   if (h.moneda === "USD" && !(Number(h.tipo_cambio) > 0)) throw new GastoError("Falta la cotización del dólar.");
   if (h.recurrencia === "mensual" && !h.dia_vencimiento) throw new GastoError("Un gasto mensual necesita el día del mes en que vence.");
+  if (h.delivery && !(Number(h.costo_envio) > 0)) throw new GastoError("Indicá el costo del delivery.");
   // Dominio: tope US$ 15 (internacional) o ₲ 150.000 si es .com.py (moneda PYG).
   if (h.tipo_gasto === "Dominio") {
     if (h.moneda === "USD" && Number(h.monto_origen) > 15) throw new GastoError("Un dominio no puede superar US$ 15.");
@@ -734,20 +744,20 @@ export async function crearSolicitudGasto(
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
         fecha_vencimiento, hora_aviso, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por, dia_vencimiento, cliente_id,
-        transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias, proveedor_id)
+        transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias, proveedor_id, costo_envio)
      VALUES ($1::uuid, 'borrador', $2, $3, $4, $5, $6,
              $7, $8, $9::numeric, $10, $11::numeric,
              CASE WHEN $18::int IS NULL THEN $12::date ELSE ${sqlProximoVencimiento("$18")} END,
              $13::time, $14::numeric, 0, $14::numeric, $14::numeric, $15::date, $16::uuid, $17, $18::int,
              (SELECT c.id FROM ${tC} c WHERE c.id = $19::uuid AND c.empresa_id = $1::uuid),
              $20, $21, $22, $23, $24,
-             (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $25::uuid AND p.empresa_id = $1::uuid))
+             (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $25::uuid AND p.empresa_id = $1::uuid), $26::numeric)
      RETURNING id`,
     [
       empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
       h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
       h.internacional, h.monto_origen, venc, horaAviso, totalGs, hoyYmd(), quien.id, quien.nombre, mensual ? h.dia_vencimiento : null, h.cliente_id,
-      ...datosTransf(h), h.proveedor_id,
+      ...datosTransf(h), h.proveedor_id, envioGs(h),
     ]
   );
   return (await getGasto(schema, empresaId, rows[0].id))!.header;
@@ -782,13 +792,14 @@ export async function updateSolicitudGasto(schemaRaw: string, empresaId: string,
          hora_aviso=$15::time, dia_vencimiento=$16::int, vencimiento_aviso_at=NULL,
          cliente_id = (SELECT c.id FROM ${tC} c WHERE c.id = $17::uuid AND c.empresa_id = $2::uuid),
          transf_banco=$18, transf_cuenta=$19, transf_titular=$20, transf_documento=$21, transf_alias=$22,
-         proveedor_id = (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $23::uuid AND p.empresa_id = $2::uuid)
+         proveedor_id = (SELECT p.id FROM ${quoteSchemaTable(schema, "proveedores")} p WHERE p.id = $23::uuid AND p.empresa_id = $2::uuid),
+         costo_envio=$24::numeric
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [
         id, empresaId, mensual ? "fijo" : "variable", mensual, mensual ? "mensual" : null,
         h.tipo_gasto, h.descripcion, h.metodo_pago, h.moneda, h.moneda === "USD" ? h.tipo_cambio : null,
         h.internacional, h.monto_origen, venc, totalGs, horaAviso, mensual ? h.dia_vencimiento : null, h.cliente_id,
-        ...datosTransf(h), h.proveedor_id,
+        ...datosTransf(h), h.proveedor_id, envioGs(h),
       ]
     );
     await client.query("COMMIT");
@@ -1114,15 +1125,15 @@ export async function generarGastosDelMes(schemaRaw: string, empresaId: string, 
         metodo_pago, moneda, tipo_cambio, internacional, monto_origen,
         fecha_vencimiento, subtotal, monto_iva, total, monto, fecha, solicitado_by, solicitado_por,
         cliente_id, proveedor_id, transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias,
-        gasto_origen_id, periodo)
+        gasto_origen_id, periodo, costo_envio)
      SELECT p.empresa_id, 'borrador', p.tipo, false, NULL, p.categoria, p.descripcion,
             p.metodo_pago, ${de("moneda")}, ${de("tipo_cambio")}, ${de("internacional")}, ${de("monto_origen")},
             p.fecha_vencimiento, ${de("total")}, 0, ${de("total")}, ${de("total")}, ${HOY_PY}, p.solicitado_by, p.solicitado_por,
             p.cliente_id, p.proveedor_id, p.transf_banco, p.transf_cuenta, p.transf_titular, p.transf_documento, p.transf_alias,
-            p.id, p.per
+            p.id, p.per, ${de("costo_envio")}
        FROM (${plantillas}) p
        LEFT JOIN LATERAL (
-         SELECT c.id, c.moneda, c.tipo_cambio, c.internacional, c.monto_origen, c.total
+         SELECT c.id, c.moneda, c.tipo_cambio, c.internacional, c.monto_origen, c.total, c.costo_envio
            FROM ${tG} c WHERE c.gasto_origen_id = p.id AND c.estado = 'aprobado'
           ORDER BY c.periodo DESC LIMIT 1
        ) u ON true

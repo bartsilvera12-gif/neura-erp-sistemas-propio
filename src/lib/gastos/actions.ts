@@ -38,6 +38,8 @@ export type Gasto = {
   metodo_pago?: string | null;
   internacional?: boolean | null;
   monto_origen?: number | null;
+  /** Costo del delivery en Gs (null = sin delivery). Ya está sumado en el total. */
+  costo_envio?: number | null;
   fecha_vencimiento?: string | null;
   aprobado_at?: string | null;
   hora_aviso?: string | null;
@@ -123,6 +125,7 @@ export function mapRow(r: Record<string, unknown>): Gasto {
     metodo_pago: (r.metodo_pago as string | null) ?? null,
     internacional: r.internacional != null ? Boolean(r.internacional) : null,
     monto_origen: r.monto_origen != null ? n(r.monto_origen) : null,
+    costo_envio: r.costo_envio != null ? n(r.costo_envio) : null,
     fecha_vencimiento: (r.fecha_vencimiento as string | null) ?? null,
     aprobado_at: (r.aprobado_at as string | null) ?? null,
     hora_aviso: (r.hora_aviso as string | null) ?? null,

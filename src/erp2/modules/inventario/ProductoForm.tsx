@@ -17,7 +17,7 @@ import type { TipoIva } from "@/erp2/modules/caja/lib";
 import { TIPOS_PRODUCTO, UNIDADES_MP, type ProductoInventario, type TipoProducto } from "@/erp2/modules/inventario/tipos";
 import { partesCategoria, type Categoria } from "@/erp2/modules/inventario/categorias";
 import { HistorialCostos } from "@/erp2/modules/inventario/HistorialCostos";
-import { StockDepositosProducto } from "@/erp2/modules/inventario/LotesProducto";
+import { guardarAjustesStock, StockDepositosProducto, type CambioStock } from "@/erp2/modules/inventario/LotesProducto";
 import { CostoPorCompra } from "@/erp2/modules/inventario/CostoPorCompra";
 import { useFuncion, usePermiso, useUsuario } from "@/erp2/lib/sesion/ContextoUsuario";
 import { SelectorProveedor } from "@/erp2/modules/proveedores/SelectorProveedor";
@@ -91,6 +91,8 @@ export function ProductoForm({
   const permisoCostos = usePermiso("ver_costos");
   const permisoEditar = usePermiso("editar_productos");
   const permisoAjustar = usePermiso("ajustes_inventario");
+  /** Stock escrito en "Stock por depósito": se guarda junto con la ficha. */
+  const [cambiosStock, setCambiosStock] = useState<CambioStock[]>([]);
   const verCostos = permisoCostos || permisoEditar;
   const soloLectura = producto?.activo === false;
   const [unidadLibre, setUnidadLibre] = useState(false);
@@ -277,6 +279,8 @@ export function ProductoForm({
       mayorista_desde: f.mayorista_desde ? Number(f.mayorista_desde) : null, distribuidor_desde: f.distribuidor_desde ? Number(f.distribuidor_desde) : null,
     });
     if (malPrecio) { setError(malPrecio); return; }
+    const stockMalo = cambiosStock.find((c) => !Number.isFinite(c.cantidad) || c.cantidad < 0);
+    if (stockMalo) { setError(`Revisá el stock de ${stockMalo.deposito}: tiene que ser un número.`); return; }
     if (!esMP && f.precio_venta > 0 && f.costo_promedio > 0 && f.precio_venta < f.costo_promedio
         && !window.confirm(`El precio de venta (Gs. ${f.precio_venta.toLocaleString("es-PY")}) es menor que el costo (Gs. ${f.costo_promedio.toLocaleString("es-PY")}): vas a perder plata en cada venta. ¿Guardar igual?`)) return;
     setBusy(true);
@@ -314,6 +318,15 @@ export function ProductoForm({
     try {
       if (editando) {
         await apiFetch(`/api/productos/${producto!.id}`, { method: "PATCH", body: JSON.stringify(body) });
+        if (cambiosStock.length > 0) {
+          try {
+            await guardarAjustesStock(producto!.id, cambiosStock);
+          } catch (err) {
+            setError(`Los datos se guardaron, pero el stock no: ${(err as Error).message}`);
+            setBusy(false);
+            return;
+          }
+        }
       } else {
         const creado = await apiFetch<{ id: string }>("/api/productos", { method: "POST", body: JSON.stringify(body) });
         onSaved(creado);
@@ -702,10 +715,10 @@ export function ProductoForm({
             )
           ) : null}
 
-          {/* ── Stock por depósito (al editar): "Editar stock" arma un ajuste por depósito ── */}
+          {/* ── Stock por depósito (al editar): "Editar stock" se guarda con la ficha, como ajuste por depósito ── */}
           {editando && producto && producto.controla_stock && conStock ? (
             <Bloque titulo="Stock por depósito" extra={producto.controla_lotes ? <Link href="/inventario/vencimientos" className="text-xs font-semibold text-[var(--brand)] hover:underline">Ver vencimientos</Link> : null}>
-              <StockDepositosProducto productoId={producto.id} unidad={producto.unidad_medida ?? "Unidad"} puedeEditar={esAdmin && !soloLectura} puedeAjustar={permisoAjustar && !soloLectura} />
+              <StockDepositosProducto productoId={producto.id} unidad={producto.unidad_medida ?? "Unidad"} puedeEditar={esAdmin && !soloLectura} puedeAjustar={permisoAjustar && !soloLectura} onCambios={setCambiosStock} />
             </Bloque>
           ) : null}
 

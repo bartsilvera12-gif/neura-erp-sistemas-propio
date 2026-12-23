@@ -5,7 +5,8 @@
  * tránsito), y para productos con lotes, los lotes de CADA depósito (Lote · Vence ·
  * Unidades · Estado) con "Dar de baja" (queda como pérdida PE-). Desde cada depósito:
  * ajustar, trasladar o ver su kardex. "Editar stock" deja escribir la cantidad de cada
- * depósito: al guardar se arma un ajuste de inventario (AJ-) por depósito, así queda quién y cuándo.
+ * depósito; se guarda con el "Guardar cambios" de la ficha (guardarAjustesStock): un ajuste de
+ * inventario (AJ-) por depósito que cambió, así queda quién y cuándo.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -24,6 +25,29 @@ import {
 
 /** Cantidad escrita a mano ("1.000" = mil); vacío o basura = NaN. */
 const aNum = (v: string) => parseNumero(v) ?? NaN;
+/** Cantidad nueva escrita para un depósito, pendiente hasta el "Guardar cambios" de la ficha. */
+export type CambioStock = { deposito_id: string; deposito: string; cantidad: number };
+
+/** Guarda los cambios de stock: un ajuste por depósito (el documento de ajuste es de un solo depósito). */
+export async function guardarAjustesStock(productoId: string, cambios: CambioStock[]) {
+  for (const c of cambios) {
+    await apiFetch("/api/inventario/ajustes", {
+      method: "POST",
+      body: JSON.stringify({
+        tipo: "ajuste",
+        deposito_id: c.deposito_id,
+        motivo: "conteo_fisico",
+        detalle: "Corrección desde la ficha del producto",
+        idempotency_key: crypto.randomUUID(),
+        items: [{ producto_id: productoId, modo: "conteo", cantidad: c.cantidad }],
+      }),
+    });
+  }
+  invalidarLista(urlStock(productoId));
+  invalidarLista("/api/inventario/ajustes");
+  invalidarDepositos();
+}
+
 const fmt = (n: number) => Number(n).toLocaleString("es-PY", { maximumFractionDigits: 3 });
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition hover:border-slate-300 focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-100)]";
 const ET = "mb-1 block text-xs font-medium text-slate-600";
@@ -33,7 +57,7 @@ export function StockDepositosProducto({
   unidad,
   puedeEditar,
   puedeAjustar = false,
-  onStockCambiado,
+  onCambios,
 }: {
   productoId: string;
   unidad: string;
@@ -41,12 +65,11 @@ export function StockDepositosProducto({
   puedeEditar: boolean;
   /** Módulo Inventario y producto activo: escribir la cantidad de cada depósito */
   puedeAjustar?: boolean;
-  onStockCambiado?: (total: number) => void;
+  /** Avisa a la ficha qué depósitos cambiaron (se guardan con su "Guardar cambios"); NaN = cantidad inválida. */
+  onCambios?: (cambios: CambioStock[]) => void;
 }) {
   const [editando, setEditando] = useState(false);
   const [valores, setValores] = useState<Record<string, string>>({});
-  const [guardando, setGuardando] = useState(false);
-  const [errorEd, setErrorEd] = useState<string | null>(null);
   const [baja, setBaja] = useState<{ id: string; numero: string; vencimiento: string; cantidad: number; deposito: string } | null>(null);
   const [alerta, setAlerta] = useState(30);
   const [recarga, setRecarga] = useState(0);
@@ -62,56 +85,24 @@ export function StockDepositosProducto({
   // Con lotes, la cantidad sale de los lotes: se corrige con "Ajustar" eligiendo el lote.
   const editable = puedeAjustar && !datos.controla_lotes;
   const activos = datos.depositos.filter((d) => d.activo);
-  const cambios = activos.filter((d) => {
-    const v = valores[d.deposito_id];
-    return v !== undefined && v.trim() !== "" && aNum(v) !== Number(d.cantidad);
-  });
+
+  function avisar(v: Record<string, string>) {
+    onCambios?.(
+      activos
+        .filter((d) => v[d.deposito_id] !== undefined && v[d.deposito_id].trim() !== "" && aNum(v[d.deposito_id]) !== Number(d.cantidad))
+        .map((d) => ({ deposito_id: d.deposito_id, deposito: d.deposito, cantidad: aNum(v[d.deposito_id]) }))
+    );
+  }
 
   function empezarEdicion() {
     setValores(Object.fromEntries(activos.map((d) => [d.deposito_id, String(Number(d.cantidad))])));
-    setErrorEd(null);
     setEditando(true);
   }
 
-  async function guardarStock() {
-    if (cambios.length === 0) { setEditando(false); return; }
-    for (const d of cambios) {
-      const n = aNum(valores[d.deposito_id]);
-      if (!Number.isFinite(n) || n < 0) { setErrorEd(`Cantidad inválida en ${d.deposito}.`); return; }
-    }
-    setGuardando(true);
-    setErrorEd(null);
-    try {
-      // Un ajuste por depósito: el documento de ajuste es de un solo depósito.
-      for (const d of cambios) {
-        await apiFetch("/api/inventario/ajustes", {
-          method: "POST",
-          body: JSON.stringify({
-            tipo: "ajuste",
-            deposito_id: d.deposito_id,
-            motivo: "conteo_fisico",
-            detalle: "Corrección desde la ficha del producto",
-            idempotency_key: crypto.randomUUID(),
-            items: [{ producto_id: productoId, modo: "conteo", cantidad: aNum(valores[d.deposito_id]) }],
-          }),
-        });
-      }
-      const total = datos!.depositos.reduce(
-        (acc, d) => acc + (cambios.some((c) => c.deposito_id === d.deposito_id) ? aNum(valores[d.deposito_id]) : Number(d.cantidad)),
-        0
-      );
-      invalidarLista(urlStock(productoId));
-      invalidarLista("/api/inventario/ajustes");
-      invalidarDepositos();
-      setEditando(false);
-      setRecarga((x) => x + 1);
-      onStockCambiado?.(total);
-    } catch (e) {
-      setErrorEd((e as Error).message || "No se pudo guardar el stock.");
-      setRecarga((x) => x + 1);
-    } finally {
-      setGuardando(false);
-    }
+  function cancelarEdicion() {
+    setValores({});
+    setEditando(false);
+    onCambios?.([]);
   }
 
   const varias = new Set(datos.depositos.map((d) => d.sucursal_id)).size > 1;
@@ -136,33 +127,31 @@ export function StockDepositosProducto({
 
       {editando ? (
         <div className="space-y-2 rounded-xl border border-[var(--brand-100)] bg-[var(--brand-50)]/40 p-3">
-          <p className="text-xs text-slate-600">Escribí cuánto hay en cada depósito. Al guardar queda un ajuste de inventario por cada depósito que cambie.</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs text-slate-600">Escribí cuánto hay en cada depósito. Se guarda con <strong>Guardar cambios</strong> y queda un ajuste de inventario por cada depósito que cambie.</p>
+            <button type="button" onClick={cancelarEdicion} className="shrink-0 text-xs font-semibold text-slate-500 hover:text-slate-800">Descartar</button>
+          </div>
           {activos.map((d) => {
             const v = valores[d.deposito_id] ?? "";
             const dif = v.trim() === "" ? 0 : aNum(v) - Number(d.cantidad);
             return (
               <label key={d.deposito_id} className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{d.deposito}</span>
+                <span className="min-w-[6rem] flex-1 truncate text-sm font-semibold text-slate-800">{d.deposito}</span>
                 {dif !== 0 && Number.isFinite(dif) ? (
                   <span className={`shrink-0 text-xs font-semibold tabular-nums ${dif > 0 ? "text-emerald-600" : "text-rose-600"}`}>{dif > 0 ? "+" : ""}{fmt(dif)}</span>
                 ) : null}
-                <input inputMode="decimal" value={v} disabled={guardando}
-                  onChange={(e) => setValores((p) => ({ ...p, [d.deposito_id]: e.target.value.replace(/[^\d.,]/g, "") }))}
-                  className={`${INPUT} w-32 text-right tabular-nums`} aria-label={`Stock en ${d.deposito}`} />
+                <input inputMode="decimal" value={v}
+                  onChange={(e) => {
+                    const nv = { ...valores, [d.deposito_id]: e.target.value.replace(/[^\d.,]/g, "") };
+                    setValores(nv);
+                    avisar(nv);
+                  }}
+                  className="w-32 shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-right text-sm tabular-nums outline-none transition hover:border-slate-300 focus:border-[var(--brand)] focus:ring-4 focus:ring-[var(--brand-100)]"
+                  aria-label={`Stock en ${d.deposito}`} />
                 <span className="w-8 shrink-0 text-xs text-slate-400">{u}</span>
               </label>
             );
           })}
-          {errorEd ? <p className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{errorEd}</p> : null}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" disabled={guardando} onClick={() => setEditando(false)}
-              className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
-            <button type="button" disabled={guardando || cambios.length === 0} onClick={() => void guardarStock()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-semibold text-white transition hover:brightness-95 disabled:opacity-50">
-              {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              {cambios.length > 1 ? `Guardar stock (${cambios.length} depósitos)` : "Guardar stock"}
-            </button>
-          </div>
         </div>
       ) : null}
 
@@ -273,7 +262,7 @@ export function StockDepositosProducto({
         })}
       </div>
       <p className="text-[11px] text-slate-500">
-        El stock no se edita a mano: entra con compras y ajustes, sale con ventas y pérdidas, y se mueve entre depósitos con traslados.
+        El stock entra con compras y ajustes, sale con ventas y pérdidas, y se mueve entre depósitos con traslados.{editable ? " Para corregirlo, tocá Editar stock." : ""}
         {datos.controla_lotes ? " La caja vende primero el lote que vence antes (del depósito de la caja) y no vende los vencidos." : ""}
       </p>
 

@@ -90,6 +90,7 @@ export function ProductoForm({
   // Receta 79: "Costo por compra" (capas PEPS) muestra costos → "ver costos" (o "editar productos").
   const permisoCostos = usePermiso("ver_costos");
   const permisoEditar = usePermiso("editar_productos");
+  const permisoAjustar = usePermiso("ajustes_inventario");
   const verCostos = permisoCostos || permisoEditar;
   const soloLectura = producto?.activo === false;
   const [unidadLibre, setUnidadLibre] = useState(false);
@@ -701,10 +702,10 @@ export function ProductoForm({
             )
           ) : null}
 
-          {/* ── Stock por depósito (al editar): solo lectura; se mueve con documentos ── */}
+          {/* ── Stock por depósito (al editar): "Editar stock" arma un ajuste por depósito ── */}
           {editando && producto && producto.controla_stock && conStock ? (
             <Bloque titulo="Stock por depósito" extra={producto.controla_lotes ? <Link href="/inventario/vencimientos" className="text-xs font-semibold text-[var(--brand)] hover:underline">Ver vencimientos</Link> : null}>
-              <StockDepositosProducto productoId={producto.id} unidad={producto.unidad_medida ?? "Unidad"} puedeEditar={esAdmin && !soloLectura} />
+              <StockDepositosProducto productoId={producto.id} unidad={producto.unidad_medida ?? "Unidad"} puedeEditar={esAdmin && !soloLectura} puedeAjustar={permisoAjustar && !soloLectura} />
             </Bloque>
           ) : null}
 

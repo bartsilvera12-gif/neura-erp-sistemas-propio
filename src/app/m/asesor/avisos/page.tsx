@@ -23,6 +23,7 @@ import {
   type NotificacionTipo,
 } from "@/shared/hooks/useNotificaciones";
 import { useMisModulos } from "@/shared/hooks/useMisModulos";
+import { useAppCompleta } from "@/shared/hooks/useAppCompleta";
 import AsesorTabBar from "../AsesorTabBar";
 
 /** Ícono y etiqueta por tipo, en la misma línea que la campanita del escritorio. */
@@ -48,7 +49,8 @@ const FALLBACK = { Icono: BellRing, label: "Aviso", wrap: "bg-slate-100 text-sla
 
 export default function MAsesorAvisosPage() {
   const { tieneModulo } = useMisModulos();
-  const habilitado = tieneModulo("proyectos_movil");
+  const { appCompleta } = useAppCompleta();
+  const habilitado = appCompleta === true || tieneModulo("proyectos_movil");
   const { notificaciones, noLeidas, isLoading, error, marcarLeidas } = useNotificaciones();
 
   return (
@@ -95,7 +97,12 @@ export default function MAsesorAvisosPage() {
         ) : (
           <ul className="divide-y divide-slate-100 bg-white">
             {notificaciones.map((n) => (
-              <AvisoItem key={n.id} n={n} onMarcar={() => void marcarLeidas({ ids: [n.id] })} />
+              <AvisoItem
+                key={n.id}
+                n={n}
+                appCompleta={appCompleta === true}
+                onMarcar={() => void marcarLeidas({ ids: [n.id] })}
+              />
             ))}
           </ul>
         )}
@@ -106,12 +113,23 @@ export default function MAsesorAvisosPage() {
   );
 }
 
-function AvisoItem({ n, onMarcar }: { n: Notificacion; onMarcar: () => void }) {
+function AvisoItem({
+  n,
+  appCompleta,
+  onMarcar,
+}: {
+  n: Notificacion;
+  appCompleta: boolean;
+  onMarcar: () => void;
+}) {
   const { Icono, label, wrap } = ESTILO[n.tipo] ?? FALLBACK;
   const noLeida = !n.leida_at;
   /* Las derivadas no tienen fila en la base: se apagan solas cuando el proyecto avanza. */
   const marcable = !n.derivada && noLeida;
-  const destino = destinoEnApp(n);
+  const destino =
+    appCompleta && n.tipo === "chat_interno_mensaje"
+      ? `/m/asesor/chat-interno${n.metadata?.sala_id ? `?sala=${n.metadata.sala_id}` : ""}`
+      : destinoEnApp(n);
 
   const contenido = (
     <div className="flex items-start gap-3 px-4 py-3">

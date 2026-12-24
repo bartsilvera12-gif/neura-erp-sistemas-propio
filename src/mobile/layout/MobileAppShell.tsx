@@ -7,6 +7,7 @@ import MobileHeader from "./MobileHeader";
 import MobileMenu from "./MobileMenu";
 import CapacitorPushRegister from "@/components/CapacitorPushRegister";
 import AsesorTabBar, { MARCA_APP_ASESOR } from "@/app/m/asesor/AsesorTabBar";
+import { useAppCompleta } from "@/shared/hooks/useAppCompleta";
 
 const STANDALONE_ROUTES = ["/login"];
 
@@ -31,6 +32,7 @@ export default function MobileAppShell({ children }: { children: React.ReactNode
   const isStandalone =
     !!pathname && (STANDALONE_ROUTES.includes(pathname) || pathname.startsWith("/m/"));
   const [menuOpen, setMenuOpen] = useState(false);
+  const { appCompleta } = useAppCompleta();
 
   // ¿Se llegó a esta pantalla desde la app del asesor? La marca la deja su barra de pestañas.
   // Se lee en un efecto y no durante el render: sessionStorage no existe en el servidor, y
@@ -56,7 +58,9 @@ export default function MobileAppShell({ children }: { children: React.ReactNode
   // Soporte abierto desde la app del asesor: sin el encabezado ni la barra del ERP, con la
   // barra de la app. Solo para /dashboard/soporte — si desde ahí se navega a otra sección del
   // ERP, vuelve el shell normal, que es lo que corresponde a esa pantalla.
-  if (desdeAppAsesor && pathname?.startsWith("/dashboard/soporte")) {
+  // Con la app completa vale para todos los módulos: se abren desde "Más" y sin la barra de la
+  // app no habría cómo volver.
+  if (desdeAppAsesor && (appCompleta || pathname?.startsWith("/dashboard/soporte"))) {
     return (
       <div className="flex h-svh min-h-0 flex-col overflow-hidden bg-[#F8FAFC]">
         <CapacitorPushRegister />

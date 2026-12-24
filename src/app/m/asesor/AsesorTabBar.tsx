@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, FolderKanban, Headphones, MessageCircle } from "lucide-react";
+import { Bell, FolderKanban, Headphones, Menu, MessageCircle, MessagesSquare } from "lucide-react";
 import { useMisModulos } from "@/shared/hooks/useMisModulos";
 import useSWR from "swr";
 import { useNotificaciones } from "@/shared/hooks/useNotificaciones";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { tieneAccesoMovilEspecial } from "@/lib/auth/acceso-movil-especial";
 import { supabase } from "@/lib/supabase";
+import ChatPestanaBadge from "@/components/layout/ChatPestanaBadge";
+import { useChatNoLeidos } from "@/lib/chat-interno/no-leidos-store";
+import { useAppCompleta } from "@/shared/hooks/useAppCompleta";
 
 /**
  * Barra de pestañas de la app del asesor.
@@ -43,6 +46,10 @@ const TABS = [
   { href: "/m/asesor/soporte", label: "Soporte", Icon: Headphones, exact: false, modulo: "soporte" },
 ] as const;
 
+/** Pestañas que se suman solo con la app completa (ver `lib/auth/app-completa`). */
+const TAB_CHAT_INTERNO = { href: "/m/asesor/chat-interno", label: "Interno", Icon: MessagesSquare, exact: false, modulo: null } as const;
+const TAB_MAS = { href: "/m/asesor/mas", label: "Más", Icon: Menu, exact: false, modulo: null } as const;
+
 /** Clave de sesión que marca "entré por la app del asesor". Ver MobileAppShell. */
 export const MARCA_APP_ASESOR = "neura:app-asesor";
 
@@ -68,7 +75,11 @@ function useAccesoSoporte(habilitado: boolean): boolean {
 
 export default function AsesorTabBar() {
   const { tieneModulo } = useMisModulos();
-  const habilitado = tieneModulo("proyectos_movil") === true;
+  const conProyectos = tieneModulo("proyectos_movil") === true;
+  const appCompleta = useAppCompleta().appCompleta === true;
+  const habilitado = conProyectos || appCompleta;
+  const conChatInterno = appCompleta && tieneModulo("chat_interno") === true;
+  const chatNoLeidos = useChatNoLeidos();
   const pathname = usePathname() ?? "";
   /* SWR deduplica: comparte la misma petición con la pantalla de Avisos, no la repite. */
   const { noLeidas } = useNotificaciones({ enabled: habilitado });
@@ -100,23 +111,40 @@ export default function AsesorTabBar() {
 
   if (!habilitado) return null;
 
+  const visibles = (
+    accesoEspecial
+      ? // Acceso móvil especial: Chats | Soporte | Proyectos (Avisos va como campana arriba).
+        // Chats se agregó porque este usuario ahora atiende conversaciones asignadas.
+        [TABS[0], TABS[3], TABS[1]]
+      : [...TABS]
+  ).filter((t) => t.modulo !== "soporte" || accesoSoporte);
+
+  const tabs = appCompleta
+    ? [
+        TABS[0],
+        ...(conChatInterno ? [TAB_CHAT_INTERNO] : []),
+        // La pantalla de Proyectos de la app exige `proyectos_movil`; sin él se entra desde "Más".
+        ...visibles.slice(1).filter((t) => t.href !== "/m/asesor/proyectos" || conProyectos),
+        TAB_MAS,
+      ]
+    : visibles;
+
   return (
     <nav
       aria-label="Secciones"
       className="shrink-0 border-t border-slate-200 bg-white"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
+      {/* Cuenta los mensajes sin leer del chat interno; no dibuja nada. */}
+      {conChatInterno ? <ChatPestanaBadge /> : null}
       <ul className="flex items-stretch">
-        {(accesoEspecial
-          ? // Acceso móvil especial: Chats | Soporte | Proyectos (Avisos va como campana arriba).
-            // Chats se agregó porque este usuario ahora atiende conversaciones asignadas.
-            [TABS[0], TABS[3], TABS[1]].filter((t) => t.modulo !== "soporte" || accesoSoporte)
-          : TABS.filter((t) => t.modulo !== "soporte" || accesoSoporte)
-        ).map(({ href, label, Icon, exact }) => {
+        {tabs.map(({ href, label, Icon, exact }) => {
           // Soporte abarca todo el módulo (/mis-tickets, un ticket, etc.), no solo /tickets.
           const active = exact
             ? pathname === href
             : pathname.startsWith(href) || (href === "/m/asesor/soporte" && pathname.startsWith("/dashboard/soporte"));
+          const sinLeer =
+            href === "/m/asesor/avisos" ? noLeidas : href === "/m/asesor/chat-interno" ? chatNoLeidos : 0;
           return (
             <li key={href} className="flex-1">
               <Link
@@ -128,12 +156,12 @@ export default function AsesorTabBar() {
               >
                 <span className="relative">
                   <Icon className="h-5 w-5" aria-hidden />
-                  {href === "/m/asesor/avisos" && noLeidas > 0 ? (
+                  {sinLeer > 0 ? (
                     <span
                       className="absolute -right-2 -top-1 grid h-[16px] min-w-[16px] place-items-center rounded-full bg-[#0EA5E9] px-1 text-[9px] font-bold text-white"
-                      aria-label={`${noLeidas} sin leer`}
+                      aria-label={`${sinLeer} sin leer`}
                     >
-                      {noLeidas > 99 ? "99+" : noLeidas}
+                      {sinLeer > 99 ? "99+" : sinLeer}
                     </span>
                   ) : null}
                 </span>

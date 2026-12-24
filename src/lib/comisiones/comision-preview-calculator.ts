@@ -70,6 +70,27 @@ export function repartoProporcional(total: number, montos: number[]): number[] {
   return rounded;
 }
 
+/**
+ * Usuarios dados de baja (estado "inactivo"): ex vendedores. Comisiones no los muestra.
+ * Si la consulta falla, no oculta a nadie.
+ */
+export async function cargarUsuariosInactivos(
+  catalog: AppSupabaseClient,
+  ids: string[]
+): Promise<Set<string>> {
+  const uniq = [...new Set(ids)].filter(Boolean);
+  const out = new Set<string>();
+  for (let i = 0; i < uniq.length; i += 50) {
+    const { data, error } = await catalog.from("usuarios").select("id, estado").in("id", uniq.slice(i, i + 50));
+    if (error) continue;
+    for (const row of data ?? []) {
+      const r = row as { id?: string; estado?: string | null };
+      if (String(r.estado ?? "").trim().toLowerCase() === "inactivo" && r.id) out.add(String(r.id));
+    }
+  }
+  return out;
+}
+
 export async function cargarNombresUsuarios(
   catalog: AppSupabaseClient,
   ids: string[]

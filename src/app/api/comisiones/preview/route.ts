@@ -11,6 +11,7 @@ import {
 } from "@/lib/comisiones/factura-neto-preview";
 import {
   cargarNombresUsuarios,
+  cargarUsuariosInactivos,
   comisionPorTramo,
   repartoProporcional,
   resolverTramo,
@@ -789,6 +790,9 @@ export async function GET(request: Request) {
       agg.lines.push({ ...ln });
     }
 
+    // Ex vendedores (usuario inactivo): no se muestran ni suman en los totales.
+    const inactivos = await cargarUsuariosInactivos(catalog, [...porVendor.keys()]);
+    for (const vid of inactivos) porVendor.delete(vid);
     const idsVendedores = [...porVendor.keys()];
     const nombres = await cargarNombresUsuarios(catalog, idsVendedores);
 
@@ -1013,6 +1017,7 @@ export async function GET(request: Request) {
       }
     }
     // Nombres de vendedores que tienen deuda pero quizá no tuvieron actividad en el período.
+    for (const vid of await cargarUsuariosInactivos(catalog, [...aCobrarPorVendor.keys()])) aCobrarPorVendor.delete(vid);
     const nombresACobrar = await cargarNombresUsuarios(catalog, [...aCobrarPorVendor.keys()]);
     const aCobrarPorVendedor = [...aCobrarPorVendor.entries()]
       .map(([vid, agg]) => {

@@ -47,6 +47,7 @@ import {
   Headphones,
   Pencil,
   Plus,
+  Eye,
   Reply,
   Search,
   Send,
@@ -853,6 +854,20 @@ async function pedir(url: string, init?: RequestInit): Promise<Response> {
 
 export default function ChatInternoClient({ mobile = false }: { mobile?: boolean } = {}) {
   const [salas, setSalas] = useState<Sala[]>([]);
+  // Los administradores tienen además la vista "Todos los chats" (solo lectura).
+  const [esAdminChat, setEsAdminChat] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    fetchWithSupabaseSession("/api/chat-interno/supervision?check=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (vivo && j?.data?.admin) setEsAdminChat(true);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
   const [salaId, setSalaId] = useState<string | null>(null);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [cargandoSalas, setCargandoSalas] = useState(true);
@@ -2510,6 +2525,15 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
             </span>
             <span className="block text-[11px] text-slate-400 group-hover/perfil:text-[#6A5CC9]">Ver mi perfil</span>
           </button>
+          {esAdminChat ? (
+            <a
+              href="/dashboard/chat-interno/todos"
+              title="Todos los chats (administradores)"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#4FAEB2]/40 text-[#2F6E71] transition-colors hover:bg-[#4FAEB2]/10"
+            >
+              <Eye className="h-4 w-4" />
+            </a>
+          ) : null}
           <button
             type="button"
             onClick={abrirModal}

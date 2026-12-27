@@ -15,6 +15,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-admin";
 import { getAuthUserForApiRoute } from "@/lib/auth/get-auth-user-for-api-route";
 import { resolveUsuarioErpFromAuthUser } from "@/lib/auth/resolve-usuario-erp";
 import { resolveEffectiveModules } from "@/lib/modulos/resolve-effective-modules";
+import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import { errorResponse } from "@/lib/api/response";
 import { cacheFirmas, cacheSesion } from "@/lib/chat-interno/cache";
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
@@ -32,6 +33,8 @@ export type ChatAuthOk = {
   empresaId: string;
   usuarioId: string;
   sb: AppSupabaseClient;
+  /** Administrador de la empresa (o super admin): puede leer todas las conversaciones. */
+  esAdmin: boolean;
 };
 export type ChatAuth = ChatAuthOk | { ok: false; status: number; message: string };
 
@@ -73,6 +76,7 @@ export async function requireChatInterno(request: Request): Promise<ChatAuth> {
     empresaId: usuario.empresa_id,
     usuarioId: usuario.id,
     sb: await getChatServiceClientForEmpresa(usuario.empresa_id),
+    esAdmin: esRolAdminEmpresaOGlobal(usuario.rol),
   };
   // Sólo se recuerda lo que salió BIEN. Un rechazo no se cachea: si a alguien
   // le acaban de dar acceso, tiene que entrar en el próximo intento y no en el

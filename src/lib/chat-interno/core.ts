@@ -15,13 +15,18 @@ import { createServiceRoleClient } from "@/lib/supabase/service-admin";
 import { getAuthUserForApiRoute } from "@/lib/auth/get-auth-user-for-api-route";
 import { resolveUsuarioErpFromAuthUser } from "@/lib/auth/resolve-usuario-erp";
 import { resolveEffectiveModules } from "@/lib/modulos/resolve-effective-modules";
-import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import { errorResponse } from "@/lib/api/response";
 import { cacheFirmas, cacheSesion } from "@/lib/chat-interno/cache";
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
 
 /** Slug del módulo. Es RESTRINGIDO: ver `lib/modulos/modulos-restringidos.ts`. */
 export const MODULO_CHAT_INTERNO = "chat_interno";
+/**
+ * Permiso para ver TODAS las conversaciones (solo lectura). También es
+ * restringido: se concede por persona en `usuario_modulos`, no por rol, así un
+ * administrador puede quedar sin esta vista y seguir usando el chat.
+ */
+export const MODULO_CHAT_SUPERVISION = "chat_supervision";
 
 export const CHAT_BUCKET = "chat-interno";
 /** 100 MB por archivo: alcanza para videos, audios largos o PDFs pesados. */
@@ -33,8 +38,8 @@ export type ChatAuthOk = {
   empresaId: string;
   usuarioId: string;
   sb: AppSupabaseClient;
-  /** Administrador de la empresa (o super admin): puede leer todas las conversaciones. */
-  esAdmin: boolean;
+  /** Tiene el permiso `chat_supervision`: puede leer todas las conversaciones. */
+  puedeSupervisar: boolean;
 };
 export type ChatAuth = ChatAuthOk | { ok: false; status: number; message: string };
 
@@ -76,7 +81,9 @@ export async function requireChatInterno(request: Request): Promise<ChatAuth> {
     empresaId: usuario.empresa_id,
     usuarioId: usuario.id,
     sb: await getChatServiceClientForEmpresa(usuario.empresa_id),
-    esAdmin: esRolAdminEmpresaOGlobal(usuario.rol),
+    puedeSupervisar: modulos.some(
+      (m) => (m.slug ?? "").trim().toLowerCase() === MODULO_CHAT_SUPERVISION
+    ),
   };
   // Sólo se recuerda lo que salió BIEN. Un rechazo no se cachea: si a alguien
   // le acaban de dar acceso, tiene que entrar en el próximo intento y no en el

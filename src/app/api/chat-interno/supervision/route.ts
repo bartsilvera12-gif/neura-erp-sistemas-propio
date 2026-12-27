@@ -11,7 +11,7 @@ import {
 export const runtime = "nodejs";
 
 /**
- * GET — TODAS las conversaciones de la empresa, para los administradores.
+ * GET — TODAS las conversaciones de la empresa, para quien tenga el permiso `chat_supervision`.
  *
  * Es una vista de supervisión y es de solo lectura: no hay POST, no se marca
  * nada como leído y el administrador no pasa a ser miembro de ninguna sala.
@@ -20,11 +20,11 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const auth = await requireChatInterno(request);
   if (!auth.ok) return respuestaAuth(auth);
-  if (!auth.esAdmin) {
-    return NextResponse.json(errorResponse("Solo los administradores ven todas las conversaciones"), { status: 403 });
+  if (!auth.puedeSupervisar) {
+    return NextResponse.json(errorResponse("No tenés permiso para ver todas las conversaciones"), { status: 403 });
   }
   const { sb, empresaId } = auth;
-  // El chat pregunta si mostrar el botón: alcanza con saber que es administrador.
+  // El chat pregunta si mostrar el botón: alcanza con saber que tiene el permiso.
   if (new URL(request.url).searchParams.get("check") === "1") {
     return NextResponse.json(successResponse({ admin: true }));
   }

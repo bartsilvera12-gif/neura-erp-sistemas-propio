@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 const PAGINA = 80;
 
 /**
- * GET — mensajes de cualquier conversación de la empresa, para un administrador.
+ * GET — mensajes de cualquier conversación de la empresa, con el permiso `chat_supervision`.
  *
  * Solo lectura: no actualiza `ultima_lectura_at` (nadie ve un "leído" de más) ni
  * suma al administrador como miembro. Paginado hacia atrás con `antes_de`.
@@ -23,8 +23,8 @@ const PAGINA = 80;
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireChatInterno(request);
   if (!auth.ok) return respuestaAuth(auth);
-  if (!auth.esAdmin) {
-    return NextResponse.json(errorResponse("Solo los administradores ven todas las conversaciones"), { status: 403 });
+  if (!auth.puedeSupervisar) {
+    return NextResponse.json(errorResponse("No tenés permiso para ver todas las conversaciones"), { status: 403 });
   }
   const { sb, empresaId } = auth;
   const { id: salaId } = await params;

@@ -854,7 +854,7 @@ async function pedir(url: string, init?: RequestInit): Promise<Response> {
 
 export default function ChatInternoClient({ mobile = false }: { mobile?: boolean } = {}) {
   const [salas, setSalas] = useState<Sala[]>([]);
-  // Los administradores tienen además la vista "Todos los chats" (solo lectura).
+  // Con el permiso de supervisión aparece además la vista "Todos los chats" (solo lectura).
   const [esAdminChat, setEsAdminChat] = useState(false);
   useEffect(() => {
     let vivo = true;
@@ -2528,7 +2528,7 @@ export default function ChatInternoClient({ mobile = false }: { mobile?: boolean
           {esAdminChat ? (
             <a
               href="/dashboard/chat-interno/todos"
-              title="Todos los chats (administradores)"
+              title="Todos los chats (solo lectura)"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#4FAEB2]/40 text-[#2F6E71] transition-colors hover:bg-[#4FAEB2]/10"
             >
               <Eye className="h-4 w-4" />

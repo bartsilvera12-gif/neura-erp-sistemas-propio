@@ -7,11 +7,12 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, MessageSquareText, RefreshCw, Save, Users } from "lucide-react";
+import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, Users } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 type TipoAviso = "emision" | "recordatorio" | "vencimiento" | "mora";
 type Estado = "listo" | "sin_telefono" | "promesa" | "no_enviar";
+type CampoTexto = "texto_emision" | "texto_recordatorio" | "texto_vencimiento" | "texto_mora";
 
 type Config = {
   envio_activo: boolean;
@@ -60,11 +61,12 @@ const fmtFecha = (s: string | null | undefined) => {
 const fmtGs = (n: number) => `Gs. ${Math.round(n || 0).toLocaleString("es-PY")}`;
 const fmtTel = (t: string | null) => (!t ? "" : t.length === 12 && t.startsWith("595") ? `+${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6, 9)} ${t.slice(9)}` : `+${t}`);
 
-const AVISOS: { id: TipoAviso; titulo: string; campo: "texto_emision" | "texto_recordatorio" | "texto_vencimiento" | "texto_mora"; vacio: string }[] = [
-  { id: "emision", titulo: "Factura emitida", campo: "texto_emision", vacio: "Hoy no hay cuotas por vencer. Las del mes próximo aparecen cuando se generan las facturas, el día 1." },
-  { id: "recordatorio", titulo: "Recordatorio", campo: "texto_recordatorio", vacio: "Hoy no hay cuotas por vencer. Las del mes próximo aparecen cuando se generan las facturas, el día 1." },
-  { id: "vencimiento", titulo: "Día del vencimiento", campo: "texto_vencimiento", vacio: "Hoy no hay cuotas por vencer. Las del mes próximo aparecen cuando se generan las facturas, el día 1." },
-  { id: "mora", titulo: "Aviso de corte", campo: "texto_mora", vacio: "No hay clientes SaaS o Web con cuotas vencidas." },
+const SIN_CUOTAS = "Hoy no hay cuotas por vencer. Las del mes próximo aparecen cuando se generan las facturas, el día 1.";
+const AVISOS: { id: TipoAviso; titulo: string; para: string; campo: CampoTexto; vacio: string }[] = [
+  { id: "emision", titulo: "Factura emitida", para: "Avisa que ya está la factura del mes.", campo: "texto_emision", vacio: SIN_CUOTAS },
+  { id: "recordatorio", titulo: "Recordatorio", para: "Recuerda que se acerca el vencimiento.", campo: "texto_recordatorio", vacio: SIN_CUOTAS },
+  { id: "vencimiento", titulo: "Día del vencimiento", para: "Avisa que la factura vence hoy.", campo: "texto_vencimiento", vacio: SIN_CUOTAS },
+  { id: "mora", titulo: "Aviso de corte", para: "Avisa que el servicio se va a suspender.", campo: "texto_mora", vacio: "No hay clientes SaaS o Web con cuotas vencidas." },
 ];
 
 const ESTADO: Record<Estado, { texto: string; clase: string }> = {
@@ -75,8 +77,31 @@ const ESTADO: Record<Estado, { texto: string; clase: string }> = {
 };
 
 const CAMPO = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20 disabled:bg-slate-50 disabled:text-slate-500";
-const ETIQUETA = "mb-1 block text-xs font-semibold text-slate-600";
-const TARJETA = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+const ETIQUETA = "mb-1.5 block text-xs font-semibold text-slate-600";
+const TARJETA = "rounded-2xl border border-slate-200 bg-white shadow-sm";
+const BURBUJA = "rounded-2xl rounded-tl-sm border border-emerald-100 bg-[#E7F8EC] px-4 py-3 text-[13px] leading-relaxed text-slate-800 shadow-sm";
+
+/** Ejemplo de cómo queda el texto que se está editando, con un cliente de muestra. */
+function ejemplo(plantilla: string, form: Config, diaCorte: number, hoy: string): string {
+  const [y, m] = hoy.split("-").map((x) => parseInt(x, 10));
+  const sig = new Date(Date.UTC(y, m, 1));
+  const mes = sig.toLocaleDateString("es-PY", { month: "long", timeZone: "UTC" });
+  const anio = sig.getUTCFullYear();
+  const venc = `10/${String(sig.getUTCMonth() + 1).padStart(2, "0")}/${anio}`;
+  const valores: Record<string, string> = {
+    "{saludo}": "Estimado/a Fernando Usher:",
+    "{cliente}": "CHARME",
+    "{detalle}": `la factura FAC-001246, a nombre de CHARME, correspondiente a ${mes} de ${anio}, por Gs. 500.000`,
+    "{total}": "Gs. 500.000",
+    "{vencimiento}": venc,
+    "{dia_corte}": String(diaCorte),
+    "{datos_pago}": form.datos_pago.trim() ? `Datos para el pago:\n${form.datos_pago.trim()}` : "",
+    "{firma}": form.firma.trim(),
+  };
+  let out = plantilla;
+  for (const [k, v] of Object.entries(valores)) out = out.split(k).join(v);
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 
 export default function RecordatoriosClient() {
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -85,7 +110,8 @@ export default function RecordatoriosClient() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [textoTab, setTextoTab] = useState<TipoAviso>("emision");
+  const [sel, setSel] = useState<TipoAviso>("emision");
+  const [verLista, setVerLista] = useState(false);
   const [tab, setTab] = useState<TipoAviso>("mora");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [cambiando, setCambiando] = useState<string | null>(null);
@@ -159,26 +185,26 @@ export default function RecordatoriosClient() {
   const lista = datos?.avisos[tab] ?? [];
   const seAvisaria = lista.filter((a) => a.estado === "listo");
   const actual = AVISOS.find((a) => a.id === tab) ?? AVISOS[0];
-  const textoActual = AVISOS.find((a) => a.id === textoTab) ?? AVISOS[0];
+  const elegido = AVISOS.find((a) => a.id === sel) ?? AVISOS[0];
+
+  // Resumen de la vista previa (lo que se ve con la lista cerrada).
+  const resumen = useMemo(() => {
+    if (!datos) return "";
+    const partes = AVISOS.map((a) => ({ a, n: datos.avisos[a.id].filter((x) => x.estado === "listo").length })).filter((p) => p.n > 0);
+    if (partes.length === 0) return "Hoy no le correspondería ningún aviso a nadie.";
+    return partes.map((p) => `${p.a.titulo}: ${p.n} ${p.n === 1 ? "cliente" : "clientes"}`).join(" · ");
+  }, [datos]);
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="mx-auto max-w-6xl space-y-6 pb-28">
       {/* Encabezado */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link href="/cobranzas" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 no-underline hover:text-slate-800">
             <ArrowLeft className="h-3.5 w-3.5" /> Volver a Cobranzas
           </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Recordatorios de cobranza por WhatsApp</h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
-              <BellOff className="h-3.5 w-3.5" /> Envío desactivado
-            </span>
-          </div>
-          <p className="mt-1.5 max-w-3xl text-sm text-slate-500">
-            Acá se define cuándo y qué se le avisa a cada cliente SaaS o Web con cuotas pendientes. Por ahora es solo configuración y vista previa:
-            <b className="font-semibold text-slate-700"> no se le envía ningún mensaje a nadie</b>.
-          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Recordatorios de cobranza por WhatsApp</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Cuándo se le avisa a cada cliente SaaS o Web con cuotas pendientes, y qué se le dice.</p>
         </div>
         <button
           type="button"
@@ -189,175 +215,253 @@ export default function RecordatoriosClient() {
         </button>
       </div>
 
+      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <BellOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <p className="text-sm text-amber-800">
+          <b className="font-semibold">Envío desactivado.</b> Por ahora esto es solo configuración y vista previa: no se le envía ningún mensaje a nadie.
+        </p>
+      </div>
+
       {error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
       {aviso ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{aviso}</p> : null}
       {cargando && !datos ? <p className="text-sm text-slate-400">Cargando…</p> : null}
 
       {datos && form ? (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* Cuándo se avisa */}
-            <section className={TARJETA}>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <CalendarClock className="h-4 w-4 text-[#4FAEB2]" /> Cuándo se avisa
-              </h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <label className="block">
-                  <span className={ETIQUETA}>Factura emitida: día del mes</span>
-                  <input type="number" min={1} max={28} disabled={!editable} value={form.dia_emision} onChange={(e) => set("dia_emision", Number(e.target.value))} className={CAMPO} />
-                  <span className="mt-1 block text-xs text-slate-500">Próximo: {fmtFecha(datos.proximos.emision)}</span>
-                </label>
-                <label className="block">
-                  <span className={ETIQUETA}>Recordatorio: día del mes</span>
-                  <input type="number" min={1} max={28} disabled={!editable} value={form.dia_recordatorio} onChange={(e) => set("dia_recordatorio", Number(e.target.value))} className={CAMPO} />
-                  <span className="mt-1 block text-xs text-slate-500">Próximo: {fmtFecha(datos.proximos.recordatorio)}</span>
-                </label>
-                <label className="block">
-                  <span className={ETIQUETA}>Aviso de corte: día del mes</span>
-                  <input type="number" min={1} max={datos.dia_corte - 1} disabled={!editable} value={form.dia_aviso_corte} onChange={(e) => set("dia_aviso_corte", Number(e.target.value))} className={CAMPO} />
-                  <span className="mt-1 block text-xs text-slate-500">Próximo: {fmtFecha(datos.proximos.mora)} · el servicio se suspende el día {datos.dia_corte}</span>
-                </label>
-                <label className="block">
-                  <span className={ETIQUETA}>Hora de envío</span>
-                  <span className="relative block">
-                    <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input type="time" disabled={!editable} value={form.hora_envio} onChange={(e) => set("hora_envio", e.target.value)} className={`${CAMPO} pl-9`} />
-                  </span>
-                </label>
-                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5">
-                  <input type="checkbox" disabled={!editable} checked={form.avisar_vencimiento} onChange={(e) => set("avisar_vencimiento", e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#4FAEB2] focus:ring-[#4FAEB2]/30" />
-                  <span>
-                    <span className="block text-sm font-medium text-slate-800">Avisar el día del vencimiento</span>
-                    <span className="block text-xs text-slate-500">A quien llegue al vencimiento sin haber pagado.</span>
-                  </span>
-                </label>
-              </div>
-              <p className="mt-4 text-xs text-slate-500">Quien ya pagó no recibe nada. El aviso de corte no se le manda a quien tiene una promesa de pago vigente.</p>
-            </section>
-
-            {/* Datos de pago y firma */}
-            <section className={TARJETA}>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Users className="h-4 w-4 text-[#4FAEB2]" /> Datos de pago y firma
-              </h2>
-              <div className="mt-4 space-y-4">
-                <label className="block">
-                  <span className={ETIQUETA}>Datos para el pago</span>
-                  <textarea rows={5} disabled={!editable} value={form.datos_pago} onChange={(e) => set("datos_pago", e.target.value)} placeholder={"Banco: …\nTitular: …\nRUC: …\nCuenta N.º: …\nAlias: …"} className={`${CAMPO} resize-y leading-relaxed`} />
-                  <span className="mt-1 block text-xs text-slate-500">Se agrega al mensaje donde está {"{datos_pago}"}. Si queda vacío, esa parte no aparece.</span>
-                </label>
-                <label className="block">
-                  <span className={ETIQUETA}>Firma</span>
-                  <textarea rows={2} disabled={!editable} value={form.firma} onChange={(e) => set("firma", e.target.value)} className={`${CAMPO} resize-y leading-relaxed`} />
-                </label>
-              </div>
-            </section>
-          </div>
-
-          {/* Textos */}
+          {/* 1 · Calendario */}
           <section className={TARJETA}>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <MessageSquareText className="h-4 w-4 text-[#4FAEB2]" /> Texto de cada aviso
-            </h2>
-            <div role="tablist" className="mt-4 inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-              {AVISOS.map((a) => (
-                <button key={a.id} type="button" role="tab" aria-selected={textoTab === a.id} onClick={() => setTextoTab(a.id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${textoTab === a.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
-                  {a.titulo}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <CalendarClock className="h-4 w-4 text-[#4FAEB2]" /> Calendario de avisos
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">Los cuatro avisos del mes, en orden. Quien ya pagó no recibe los siguientes.</p>
+              </div>
+              <label className="flex items-center gap-2.5">
+                <span className="text-xs font-semibold text-slate-600">Hora de envío</span>
+                <span className="relative block w-32">
+                  <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input type="time" disabled={!editable} value={form.hora_envio} onChange={(e) => set("hora_envio", e.target.value)} className={`${CAMPO} pl-9`} />
+                </span>
+              </label>
             </div>
-            <textarea rows={11} disabled={!editable} value={form[textoActual.campo]} onChange={(e) => set(textoActual.campo, e.target.value)} className={`${CAMPO} mt-3 resize-y font-mono text-[13px] leading-relaxed`} />
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-slate-500">Se reemplazan solos:</span>
-              {datos.variables.map((v) => (
-                <span key={v.clave} title={v.ayuda} className="cursor-help rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">{v.clave}</span>
-              ))}
-              {editable && form[textoActual.campo] !== datos.textos_por_defecto[textoActual.id] ? (
-                <button type="button" onClick={() => set(textoActual.campo, datos.textos_por_defecto[textoActual.id])} className="ml-auto text-xs font-semibold text-[#3F8E91] hover:underline">
-                  Volver al texto original
-                </button>
-              ) : null}
+
+            <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
+              <Paso n={1} titulo="Factura emitida" para={AVISOS[0].para} pie={`Próximo: ${fmtFecha(datos.proximos.emision)}`}>
+                <DiaInput valor={form.dia_emision} max={28} disabled={!editable} onChange={(v) => set("dia_emision", v)} />
+              </Paso>
+              <Paso n={2} titulo="Recordatorio" para={AVISOS[1].para} pie={`Próximo: ${fmtFecha(datos.proximos.recordatorio)}`}>
+                <DiaInput valor={form.dia_recordatorio} max={28} disabled={!editable} onChange={(v) => set("dia_recordatorio", v)} />
+              </Paso>
+              <Paso n={3} titulo="Día del vencimiento" para={AVISOS[2].para} pie="Sale el día que vence cada factura.">
+                <label className="flex h-[42px] cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3">
+                  <input type="checkbox" disabled={!editable} checked={form.avisar_vencimiento} onChange={(e) => set("avisar_vencimiento", e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#4FAEB2] focus:ring-[#4FAEB2]/30" />
+                  <span className="text-sm font-medium text-slate-800">{form.avisar_vencimiento ? "Se avisa" : "No se avisa"}</span>
+                </label>
+              </Paso>
+              <Paso n={4} titulo="Aviso de corte" para={AVISOS[3].para} pie={`Próximo: ${fmtFecha(datos.proximos.mora)}`}>
+                <DiaInput valor={form.dia_aviso_corte} max={datos.dia_corte - 1} disabled={!editable} onChange={(v) => set("dia_aviso_corte", v)} />
+              </Paso>
+            </div>
+
+            <p className="flex items-center gap-2 border-t border-slate-100 px-6 py-3 text-xs text-slate-500">
+              <Lock className="h-3.5 w-3.5 text-slate-400" />
+              El día {datos.dia_corte} se suspende el servicio a quien no pagó. El aviso de corte no se le manda a quien tiene una promesa de pago vigente.
+            </p>
+          </section>
+
+          {/* 2 · Mensajes */}
+          <section className={TARJETA}>
+            <div className="border-b border-slate-100 px-6 py-4">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <MessageSquareText className="h-4 w-4 text-[#4FAEB2]" /> Texto de cada aviso
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">Elegí un aviso, editá el texto a la izquierda y mirá a la derecha cómo le llegaría al cliente.</p>
+            </div>
+            <div className="p-6">
+              <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+                {AVISOS.map((a, i) => (
+                  <button key={a.id} type="button" role="tab" aria-selected={sel === a.id} onClick={() => setSel(a.id)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${sel === a.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+                    {i + 1}. {a.titulo}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-4 grid gap-6 lg:grid-cols-2">
+                <div>
+                  <span className={ETIQUETA}>Texto</span>
+                  <textarea rows={14} disabled={!editable} value={form[elegido.campo]} onChange={(e) => set(elegido.campo, e.target.value)} className={`${CAMPO} resize-y text-[13px] leading-relaxed`} />
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-slate-500">Se completan solos:</span>
+                    {datos.variables.map((v) => (
+                      <span key={v.clave} title={v.ayuda} className="cursor-help rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">{v.clave}</span>
+                    ))}
+                  </div>
+                  {editable && form[elegido.campo] !== datos.textos_por_defecto[elegido.id] ? (
+                    <button type="button" onClick={() => set(elegido.campo, datos.textos_por_defecto[elegido.id])} className="mt-2 text-xs font-semibold text-[#3F8E91] hover:underline">
+                      Volver al texto original
+                    </button>
+                  ) : null}
+                </div>
+                <div>
+                  <span className={ETIQUETA}>Así le llegaría (ejemplo)</span>
+                  <div className="rounded-xl bg-[#EFEAE2] p-4">
+                    <div className={BURBUJA}>
+                      <p className="whitespace-pre-wrap">{ejemplo(form[elegido.campo], form, datos.dia_corte, datos.hoy)}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">Cliente y factura de muestra. El saludo y los datos cambian solos según cada cliente.</p>
+                </div>
+              </div>
             </div>
           </section>
 
-          {/* Guardar */}
-          {editable ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => void guardar()} disabled={!hayCambios || guardando}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#4FAEB2] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#3F8E91] disabled:cursor-not-allowed disabled:bg-slate-300">
-                <Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Guardar configuración"}
-              </button>
-              <span className="text-xs text-slate-500">
-                {hayCambios ? "Hay cambios sin guardar. Guardar no envía nada." : datos.config.updated_at ? "Sin cambios pendientes." : "Todavía con los valores iniciales: revisalos y guardá."}
+          {/* 3 · Datos de pago y firma */}
+          <section className={TARJETA}>
+            <div className="border-b border-slate-100 px-6 py-4">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <Landmark className="h-4 w-4 text-[#4FAEB2]" /> Datos de pago y firma
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">Se agregan solos a los cuatro avisos.</p>
+            </div>
+            <div className="grid gap-6 p-6 lg:grid-cols-2">
+              <label className="block">
+                <span className={ETIQUETA}>Datos para el pago</span>
+                <textarea rows={5} disabled={!editable} value={form.datos_pago} onChange={(e) => set("datos_pago", e.target.value)} placeholder={"Banco: …\nTitular: …\nRUC: …\nCuenta N.º: …\nAlias: …"} className={`${CAMPO} resize-y leading-relaxed`} />
+                <span className="mt-1.5 block text-xs text-slate-500">
+                  {form.datos_pago.trim() ? "Van debajo del texto, con el título «Datos para el pago»." : "Todavía sin cargar: mientras esté vacío, los avisos salen sin datos de pago."}
+                </span>
+              </label>
+              <label className="block">
+                <span className={ETIQUETA}>Firma</span>
+                <textarea rows={5} disabled={!editable} value={form.firma} onChange={(e) => set("firma", e.target.value)} className={`${CAMPO} resize-y leading-relaxed`} />
+                <span className="mt-1.5 block text-xs text-slate-500">Cierra cada mensaje, después de «Atentamente».</span>
+              </label>
+            </div>
+          </section>
+
+          {/* 4 · Vista previa (desplegable, empieza cerrada) */}
+          <section className={`${TARJETA} overflow-hidden`}>
+            <button type="button" onClick={() => setVerLista((v) => !v)} aria-expanded={verLista}
+              className="flex w-full items-center gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50/70">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <Users className="h-4 w-4 text-[#4FAEB2]" /> A quién se le escribiría hoy
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-500">{resumen} Es una simulación con los datos de Cobranzas al {fmtFecha(datos.hoy)}.</span>
               </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm">
+                {verLista ? "Ocultar lista" : "Ver lista"} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${verLista ? "rotate-180" : ""}`} />
+              </span>
+            </button>
+
+            {verLista ? (
+              <div className="border-t border-slate-200">
+                <div role="tablist" className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50/70 p-1.5 lg:grid-cols-4">
+                  {AVISOS.map((a) => {
+                    const l = datos.avisos[a.id];
+                    const activa = tab === a.id;
+                    return (
+                      <button key={a.id} type="button" role="tab" aria-selected={activa} onClick={() => { setTab(a.id); setAbierto(null); }}
+                        className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors ${activa ? "bg-white shadow-sm ring-1 ring-slate-200" : "hover:bg-white/60"}`}>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-sm font-semibold ${activa ? "text-slate-900" : "text-slate-600"}`}>{a.titulo}</span>
+                          <span className="block truncate text-xs tabular-nums text-slate-500">{fmtGs(l.reduce((s, x) => s + x.total, 0))}</span>
+                        </span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${activa ? "bg-[#4FAEB2] text-white" : "bg-slate-200/70 text-slate-600"}`}>{l.length}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {lista.length === 0 ? (
+                  <p className="px-6 py-12 text-center text-sm text-slate-500">{actual.vacio}</p>
+                ) : (
+                  <>
+                    <p className="border-b border-slate-100 px-6 py-3 text-xs text-slate-500">
+                      <span className="font-semibold text-slate-800">{seAvisaria.length}</span> de {lista.length} recibirían el aviso ·{" "}
+                      <span className="font-semibold tabular-nums text-slate-800">{fmtGs(seAvisaria.reduce((s, x) => s + x.total, 0))}</span>
+                    </p>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[820px] text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          <tr>
+                            <th className="px-6 py-3">Cliente</th>
+                            <th className="px-4 py-3">Se le escribe a</th>
+                            <th className="px-4 py-3 text-right">Monto</th>
+                            <th className="px-4 py-3">Qué pasa</th>
+                            <th className="px-6 py-3" />
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {lista.map((a) => {
+                            const ver = abierto === a.cliente_id;
+                            return (
+                              <FilaAviso key={a.cliente_id} a={a} ver={ver} editable={editable} ocupado={cambiando === a.cliente_id}
+                                onVer={() => setAbierto(ver ? null : a.cliente_id)} onDestino={(v) => void cambiarDestino(a, v)} />
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : null}
+          </section>
+
+          {/* Guardar: barra fija abajo */}
+          {editable ? (
+            <div className="sticky bottom-4 z-10">
+              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3 shadow-lg backdrop-blur ${hayCambios ? "border-[#4FAEB2]/50 bg-white" : "border-slate-200 bg-white/95"}`}>
+                <span className="text-sm text-slate-600">
+                  {hayCambios ? "Hay cambios sin guardar. Guardar no envía ningún mensaje." : datos.config.updated_at ? "Todo guardado." : "Todavía con los valores iniciales: revisalos y guardá."}
+                </span>
+                <span className="flex items-center gap-2">
+                  {hayCambios ? (
+                    <button type="button" onClick={() => setForm(datos.config)} disabled={guardando} className="rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                      Descartar
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => void guardar()} disabled={(!hayCambios && !!datos.config.updated_at) || guardando}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#4FAEB2] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#3F8E91] disabled:cursor-not-allowed disabled:bg-slate-300">
+                    <Save className="h-4 w-4" /> {guardando ? "Guardando…" : "Guardar configuración"}
+                  </button>
+                </span>
+              </div>
             </div>
           ) : (
             <p className="text-xs text-slate-500">Solo un administrador puede cambiar la configuración.</p>
           )}
-
-          {/* Vista previa */}
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h2 className="text-sm font-semibold text-slate-900">Vista previa: a quién se le escribiría hoy</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Con los datos de Cobranzas al {fmtFecha(datos.hoy)} y la configuración guardada. Es solo una simulación: no sale ningún mensaje.
-              </p>
-            </div>
-            <div role="tablist" className="grid grid-cols-1 gap-1 border-b border-slate-200 bg-slate-50/70 p-1.5 sm:grid-cols-2 lg:grid-cols-4">
-              {AVISOS.map((a) => {
-                const l = datos.avisos[a.id];
-                const activa = tab === a.id;
-                return (
-                  <button key={a.id} type="button" role="tab" aria-selected={activa} onClick={() => { setTab(a.id); setAbierto(null); }}
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors ${activa ? "bg-white shadow-sm ring-1 ring-slate-200" : "hover:bg-white/60"}`}>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-sm font-semibold ${activa ? "text-slate-900" : "text-slate-600"}`}>{a.titulo}</span>
-                      <span className="block truncate text-xs tabular-nums text-slate-500">{fmtGs(l.reduce((s, x) => s + x.total, 0))}</span>
-                    </span>
-                    <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${activa ? "bg-[#4FAEB2] text-white" : "bg-slate-200/70 text-slate-600"}`}>{l.length}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {lista.length === 0 ? (
-              <p className="px-5 py-12 text-center text-sm text-slate-500">{actual.vacio}</p>
-            ) : (
-              <>
-                <p className="border-b border-slate-100 px-5 py-3 text-xs text-slate-500">
-                  <span className="font-semibold text-slate-800">{seAvisaria.length}</span> de {lista.length} recibirían el aviso ·{" "}
-                  <span className="font-semibold tabular-nums text-slate-800">{fmtGs(seAvisaria.reduce((s, x) => s + x.total, 0))}</span>
-                </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[860px] text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      <tr>
-                        <th className="px-4 py-3">Cliente</th>
-                        <th className="px-4 py-3">Se le escribe a</th>
-                        <th className="px-4 py-3 text-right">Cuotas</th>
-                        <th className="px-4 py-3 text-right">Monto</th>
-                        <th className="px-4 py-3">Qué pasa</th>
-                        <th className="px-4 py-3" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {lista.map((a) => {
-                        const ver = abierto === a.cliente_id;
-                        return (
-                          <FilaAviso key={a.cliente_id} a={a} ver={ver} editable={editable} ocupado={cambiando === a.cliente_id}
-                            onVer={() => setAbierto(ver ? null : a.cliente_id)} onDestino={(v) => void cambiarDestino(a, v)} />
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </section>
         </>
       ) : null}
     </div>
+  );
+}
+
+function Paso({ n, titulo, para, pie, children }: { n: number; titulo: string; para: string; pie: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#4FAEB2] text-xs font-semibold text-white">{n}</span>
+        <span className="text-sm font-semibold text-slate-900">{titulo}</span>
+      </div>
+      <p className="mb-3 mt-1.5 min-h-[32px] text-xs leading-4 text-slate-500">{para}</p>
+      <div className="mt-auto">{children}</div>
+      <p className="mt-2 text-xs text-slate-500">{pie}</p>
+    </div>
+  );
+}
+
+function DiaInput({ valor, max, disabled, onChange }: { valor: number; max: number; disabled: boolean; onChange: (v: number) => void }) {
+  return (
+    <label className="flex h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#4FAEB2] focus-within:ring-2 focus-within:ring-[#4FAEB2]/20">
+      <span className="text-sm text-slate-500">Día</span>
+      <input type="number" min={1} max={max} disabled={disabled} value={valor} onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full border-0 bg-transparent p-0 text-sm font-semibold tabular-nums text-slate-900 focus:outline-none focus:ring-0 disabled:text-slate-500" />
+      <span className="whitespace-nowrap text-xs text-slate-400">de cada mes</span>
+    </label>
   );
 }
 
@@ -369,11 +473,11 @@ function FilaAviso({ a, ver, editable, ocupado, onVer, onDestino }: {
   return (
     <>
       <tr className="align-top transition-colors hover:bg-slate-50/70">
-        <td className="px-4 py-3">
+        <td className="px-6 py-3.5">
           <span className="block font-medium text-slate-800">{a.cliente}</span>
-          <span className="mt-0.5 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{a.servicio}</span>
+          <span className="mt-0.5 block text-xs text-slate-500">{a.servicio} · {a.facturas.length} {a.facturas.length === 1 ? "cuota" : "cuotas"}</span>
         </td>
-        <td className="px-4 py-3">
+        <td className="px-4 py-3.5">
           {editable ? (
             <select value={a.destino.valor} disabled={ocupado} onChange={(ev) => onDestino(ev.target.value)}
               className="w-full max-w-[280px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20 disabled:opacity-60">
@@ -385,13 +489,12 @@ function FilaAviso({ a, ver, editable, ocupado, onVer, onDestino }: {
           {detalleDestino ? <span className="mt-1 block text-xs tabular-nums text-slate-500">{detalleDestino}</span> : null}
           {a.destino.problema ? <span className="mt-0.5 block text-xs text-amber-600">{a.destino.problema}</span> : null}
         </td>
-        <td className="px-4 py-3 text-right tabular-nums text-slate-700">{a.facturas.length}</td>
-        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{fmtGs(a.total)}</td>
-        <td className="px-4 py-3">
-          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${e.clase}`}>{e.texto}</span>
+        <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums text-slate-800">{fmtGs(a.total)}</td>
+        <td className="px-4 py-3.5">
+          <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${e.clase}`}>{e.texto}</span>
           {a.estado === "promesa" ? <span className="mt-1 block text-xs text-slate-500">Prometió pagar el {fmtFecha(a.promesa_fecha)}</span> : null}
         </td>
-        <td className="whitespace-nowrap px-4 py-3 text-right">
+        <td className="whitespace-nowrap px-6 py-3.5 text-right">
           <button type="button" onClick={onVer} aria-expanded={ver}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#4FAEB2]/60 hover:text-[#3F8E91]">
             {ver ? "Ocultar mensaje" : "Ver mensaje"} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${ver ? "rotate-180" : ""}`} />
@@ -400,8 +503,8 @@ function FilaAviso({ a, ver, editable, ocupado, onVer, onDestino }: {
       </tr>
       {ver ? (
         <tr className="bg-slate-50/60">
-          <td colSpan={6} className="px-4 pb-4 pt-1">
-            <div className="max-w-2xl rounded-2xl rounded-tl-sm border border-emerald-100 bg-[#E7F8EC] px-4 py-3 text-[13px] leading-relaxed text-slate-800 shadow-sm">
+          <td colSpan={5} className="px-6 pb-4 pt-1">
+            <div className={`max-w-2xl ${BURBUJA}`}>
               <p className="whitespace-pre-wrap">{a.mensaje}</p>
             </div>
             <p className="mt-2 text-xs text-slate-500">

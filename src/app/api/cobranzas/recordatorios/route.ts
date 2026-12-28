@@ -5,7 +5,7 @@ import { DIA_CORTE } from "@/lib/cobranzas/bloqueo-mora";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import {
-  RecordatorioError, TEXTOS_POR_DEFECTO, VARIABLES, armarVistaPrevia, guardarConfig, leerConfig, parseConfig, proximoDia,
+  RecordatorioError, TEXTOS_POR_DEFECTO, VARIABLES, armarVistaPrevia, guardarConfig, leerConfig, leerHistorial, parseConfig, proximoDia,
 } from "@/lib/cobranzas/recordatorios";
 import { errorResponse, successResponse } from "@/lib/api/response";
 
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const schema = await fetchDataSchemaForEmpresaId(auth.empresaId);
     const hoy = hoyAsuncionYmd(new Date());
     const config = await leerConfig(schema, auth.empresaId);
-    const avisos = await armarVistaPrevia(schema, auth.empresaId, hoy, config);
+    const [avisos, historial] = await Promise.all([armarVistaPrevia(schema, auth.empresaId, hoy, config), leerHistorial(schema, auth.empresaId)]);
     return NextResponse.json(
       successResponse({
         hoy,
@@ -39,6 +39,7 @@ export async function GET(request: Request) {
           mora: proximoDia(hoy, config.dia_aviso_corte),
         },
         avisos,
+        historial,
       })
     );
   } catch (e) {

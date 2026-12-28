@@ -4,6 +4,7 @@ import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { nombreClienteDisplay } from "@/lib/clientes/display-name";
 import { telefonoSignificativo } from "@/lib/telefono";
 import { DIA_CORTE } from "@/lib/cobranzas/bloqueo-mora";
+import { hoyAsuncionYmd } from "@/lib/cobranzas/cobranzas-data";
 
 /**
  * Recordatorios de cobranza por WhatsApp — FASE 1: configuración y vista previa.
@@ -340,7 +341,7 @@ export type VistaPrevia = Record<TipoAviso, AvisoPrevio[]>;
  *  · mora (aviso de corte)      → cuotas vencidas; con promesa de pago vigente no se avisa.
  * Solo lee.
  */
-export async function armarVistaPrevia(schemaRaw: string, empresaId: string, hoy: string, cfg: ConfigRecordatorios): Promise<VistaPrevia> {
+export async function armarVistaPrevia(schemaRaw: string, empresaId: string, hoy: string, cfg: ConfigRecordatorios, corrida = false): Promise<VistaPrevia> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const T = (n: string) => quoteSchemaTable(schema, n);
 
@@ -469,11 +470,14 @@ export async function armarVistaPrevia(schemaRaw: string, empresaId: string, hoy
 
     const porVencer = facturas.filter((f) => !f.vencida);
     const vencidas = facturas.filter((f) => f.vencida);
-    if (porVencer.length > 0) {
-      out.emision.push(armar("emision", porVencer, false));
-      out.recordatorio.push(armar("recordatorio", porVencer, false));
-      out.vencimiento.push(armar("vencimiento", porVencer, false));
-    }
+    // Vista previa: "si saliera hoy" (todas las cuotas por vencer). Corrida real de un día:
+    // emisión = cuotas del mes; recordatorio = las que vencen después de hoy; vencimiento = las que vencen hoy.
+    const paraEmision = corrida ? porVencer.filter((f) => f.vencimiento.slice(0, 7) === hoy.slice(0, 7)) : porVencer;
+    const paraRecordatorio = corrida ? porVencer.filter((f) => f.vencimiento > hoy) : porVencer;
+    const paraVencimiento = corrida ? porVencer.filter((f) => f.vencimiento === hoy) : porVencer;
+    if (paraEmision.length > 0) out.emision.push(armar("emision", paraEmision, false));
+    if (paraRecordatorio.length > 0) out.recordatorio.push(armar("recordatorio", paraRecordatorio, false));
+    if (paraVencimiento.length > 0) out.vencimiento.push(armar("vencimiento", paraVencimiento, false));
     if (vencidas.length > 0) out.mora.push(armar("mora", vencidas, true));
   }
 
@@ -558,4 +562,122 @@ export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: stri
   const url = String((rows[0] as { url?: string } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
   if (!url) throw new RecordatorioError("No hay un canal de WhatsApp por QR activo para enviar la prueba.");
   return url;
+}
+
+/* ───────────────────────── Corrida diaria (MODO DE PRUEBA) ───────────────────────── */
+
+/**
+ * Corrida diaria de recordatorios. EN ESTA FASE SOLO REGISTRA: calcula a quién le tocaría
+ * cada aviso hoy y lo guarda en `cobranza_recordatorio_envios` con estado "simulado".
+ * Acá no hay ninguna llamada a WhatsApp: a los clientes no les llega nada.
+ */
+
+export type FilaCorrida = {
+  fecha: string;
+  tipo: TipoAviso;
+  cliente_id: string;
+  cliente: string;
+  destino: string;
+  telefono: string | null;
+  total: number;
+  cuotas: number;
+  /** simulado = se le habría enviado · omitido = no se le habría enviado (ver motivo). */
+  estado: "simulado" | "omitido";
+  motivo: string | null;
+  mensaje: string;
+};
+
+const MOTIVO: Record<EstadoAviso, string | null> = {
+  listo: null,
+  sin_telefono: "Falta un teléfono válido",
+  promesa: "Tiene promesa de pago vigente",
+  no_enviar: "Está excluido de los recordatorios",
+};
+
+function horaPy(now: Date): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hour12: false }).format(now).replace(/^24/, "00");
+}
+
+/** Qué avisos tocan en `fecha` según los días configurados. */
+export function tiposDeFecha(cfg: ConfigRecordatorios, fecha: string): TipoAviso[] {
+  const dd = Number(fecha.slice(8, 10));
+  const tipos: TipoAviso[] = [];
+  if (dd === cfg.dia_emision) tipos.push("emision");
+  if (dd === cfg.dia_recordatorio) tipos.push("recordatorio");
+  if (cfg.avisar_vencimiento) tipos.push("vencimiento");
+  if (dd === cfg.dia_aviso_corte) tipos.push("mora");
+  return tipos;
+}
+
+/** Lo que correspondería avisar en `fecha`. Solo lee. */
+export async function calcularCorrida(schemaRaw: string, empresaId: string, cfg: ConfigRecordatorios, fecha: string): Promise<FilaCorrida[]> {
+  const tipos = tiposDeFecha(cfg, fecha);
+  if (tipos.length === 0) return [];
+  const vista = await armarVistaPrevia(schemaRaw, empresaId, fecha, cfg, true);
+  return tipos.flatMap((tipo) =>
+    vista[tipo].map((a): FilaCorrida => ({
+      fecha,
+      tipo,
+      cliente_id: a.cliente_id,
+      cliente: a.cliente,
+      destino: a.destino.tipo === "grupo" ? `Grupo · ${a.destino.nombre}` : a.destino.nombre,
+      telefono: a.destino.telefono,
+      total: a.total,
+      cuotas: a.facturas.length,
+      estado: a.estado === "listo" ? "simulado" : "omitido",
+      motivo: MOTIVO[a.estado],
+      mensaje: a.mensaje,
+    }))
+  );
+}
+
+/**
+ * La llama el cron cada 15 minutos. A partir de la hora configurada registra lo del día;
+ * la clave única (día, aviso, cliente) hace que cada aviso se anote una sola vez.
+ */
+export async function registrarCorridaDelDia(schemaRaw: string, empresaId: string, ahora: Date): Promise<{ fecha: string; estado: string; nuevos: number }> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const fecha = hoyAsuncionYmd(ahora);
+  const cfg = await leerConfig(schema, empresaId);
+  if (horaPy(ahora) < cfg.hora_envio) return { fecha, estado: "antes_de_hora", nuevos: 0 };
+  const filas = await calcularCorrida(schema, empresaId, cfg, fecha);
+  if (filas.length === 0) return { fecha, estado: "sin_avisos", nuevos: 0 };
+  const t = quoteSchemaTable(schema, "cobranza_recordatorio_envios");
+  let nuevos = 0;
+  for (const f of filas) {
+    const r = await pool().query(
+      `INSERT INTO ${t} (empresa_id, fecha, tipo, cliente_id, cliente, destino, telefono, total, cuotas, estado, motivo, mensaje)
+       VALUES ($1::uuid, $2::date, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12)
+       ON CONFLICT (empresa_id, fecha, tipo, cliente_id) DO NOTHING`,
+      [empresaId, f.fecha, f.tipo, f.cliente_id, f.cliente, f.destino, f.telefono, f.total, f.cuotas, f.estado, f.motivo, f.mensaje]
+    );
+    nuevos += r.rowCount ?? 0;
+  }
+  return { fecha, estado: "simulacion", nuevos };
+}
+
+/** Lo registrado en los últimos `dias` días, lo más nuevo primero. */
+export async function leerHistorial(schemaRaw: string, empresaId: string, dias = 45): Promise<FilaCorrida[]> {
+  const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "cobranza_recordatorio_envios");
+  const { rows } = await pool().query(
+    `SELECT fecha::text AS fecha, tipo, cliente_id::text AS cliente_id, cliente, destino, telefono, total, cuotas, estado, motivo, mensaje
+       FROM ${t}
+      WHERE empresa_id = $1::uuid AND fecha >= (now() AT TIME ZONE 'America/Asuncion')::date - $2::int
+      ORDER BY fecha DESC, tipo, total DESC
+      LIMIT 600`,
+    [empresaId, dias]
+  );
+  return (rows as Record<string, unknown>[]).map((r) => ({
+    fecha: String(r.fecha).slice(0, 10),
+    tipo: r.tipo as TipoAviso,
+    cliente_id: String(r.cliente_id),
+    cliente: String(r.cliente ?? ""),
+    destino: String(r.destino ?? ""),
+    telefono: (r.telefono as string | null) ?? null,
+    total: Number(r.total) || 0,
+    cuotas: Number(r.cuotas) || 0,
+    estado: r.estado === "omitido" ? "omitido" : "simulado",
+    motivo: (r.motivo as string | null) ?? null,
+    mensaje: String(r.mensaje ?? ""),
+  }));
 }

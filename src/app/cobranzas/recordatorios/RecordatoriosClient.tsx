@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Send, ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
+import { ClipboardList, FlaskConical, Send, ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
 import { CapaModal } from "@/erp2/components/CapaModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -54,6 +54,21 @@ type Datos = {
   textos_por_defecto: Record<TipoAviso, string>;
   proximos: { emision: string; recordatorio: string; mora: string };
   avisos: Record<TipoAviso, Aviso[]>;
+  historial: FilaCorrida[];
+};
+
+type FilaCorrida = {
+  fecha: string;
+  tipo: TipoAviso;
+  cliente_id: string;
+  cliente: string;
+  destino: string;
+  telefono: string | null;
+  total: number;
+  cuotas: number;
+  estado: "simulado" | "omitido";
+  motivo: string | null;
+  mensaje: string;
 };
 
 const fmtFecha = (s: string | null | undefined) => {
@@ -220,7 +235,7 @@ export default function RecordatoriosClient() {
       <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
         <BellOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-sm text-amber-800">
-          <b className="font-semibold">Envío desactivado.</b> Por ahora esto es solo configuración y vista previa: no se le envía ningún mensaje a nadie.
+          <b className="font-semibold">Modo de prueba: no se le envía ningún mensaje a ningún cliente.</b> Cada día, a la hora configurada, el sistema solo anota a quién le habría escrito y qué. Lo ves abajo, en «Registro del modo de prueba».
         </p>
       </div>
 
@@ -413,6 +428,9 @@ export default function RecordatoriosClient() {
               </div>
             ) : null}
           </section>
+
+          {/* Registro del modo de prueba */}
+          <RegistroPrueba historial={datos.historial} hoy={datos.hoy} hora={datos.config.hora_envio} />
 
           {/* 5 · Bloqueo por falta de pago */}
           <BloqueoPorMora editable={editable} />
@@ -860,5 +878,135 @@ function EnviarPrueba({ tipo, titulo, hayCambios }: { tipo: TipoAviso; titulo: s
       {ok ? <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{ok}</p> : null}
       {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
     </div>
+  );
+}
+
+/* ───────────────────────── Registro del modo de prueba ───────────────────────── */
+
+const TITULO_AVISO: Record<TipoAviso, string> = { emision: "Factura emitida", recordatorio: "Recordatorio", vencimiento: "Día del vencimiento", mora: "Aviso de corte" };
+
+function GruposCorrida({ filas, vacio }: { filas: FilaCorrida[]; vacio: string }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const grupos = useMemo(() => {
+    const m = new Map<string, FilaCorrida[]>();
+    for (const f of filas) m.set(`${f.fecha}|${f.tipo}`, [...(m.get(`${f.fecha}|${f.tipo}`) ?? []), f]);
+    return [...m.entries()];
+  }, [filas]);
+  if (grupos.length === 0) return <p className="px-6 py-8 text-center text-sm text-slate-500">{vacio}</p>;
+  return (
+    <ul className="divide-y divide-slate-100">
+      {grupos.map(([clave, fs]) => {
+        const [fecha, tipo] = clave.split("|") as [string, TipoAviso];
+        const si = fs.filter((f) => f.estado === "simulado");
+        const ver = abierto === clave;
+        return (
+          <li key={clave}>
+            <button type="button" onClick={() => { setAbierto(ver ? null : clave); setMensaje(null); }} aria-expanded={ver}
+              className="flex w-full items-center gap-4 px-6 py-3 text-left transition-colors hover:bg-slate-50/70">
+              <span className="w-24 shrink-0 text-sm font-semibold tabular-nums text-slate-800">{fmtFecha(fecha)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-slate-800">{TITULO_AVISO[tipo]}</span>
+                <span className="block text-xs text-slate-500">
+                  Se le habría enviado a {si.length} {si.length === 1 ? "cliente" : "clientes"} · {fmtGs(si.reduce((s, x) => s + x.total, 0))}
+                  {fs.length > si.length ? ` · ${fs.length - si.length} sin enviar` : ""}
+                </span>
+              </span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${ver ? "rotate-180" : ""}`} />
+            </button>
+            {ver ? (
+              <div className="bg-slate-50/60 px-6 pb-4">
+                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                  {fs.map((f) => {
+                    const k = `${clave}|${f.cliente_id}`;
+                    return (
+                      <li key={k} className="px-4 py-2.5">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-slate-800">{f.cliente}</span>
+                            <span className="block truncate text-xs text-slate-500">A {f.destino || "—"}{f.telefono ? ` · ${fmtTel(f.telefono)}` : ""}</span>
+                          </span>
+                          <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-slate-800">{fmtGs(f.total)}</span>
+                          <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${f.estado === "simulado" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-slate-100 text-slate-600 ring-slate-200"}`}>
+                            {f.estado === "simulado" ? "Se le habría enviado" : f.motivo ?? "No se le habría enviado"}
+                          </span>
+                          <button type="button" onClick={() => setMensaje(mensaje === k ? null : k)} className="text-xs font-semibold text-[#3F8E91] hover:underline">
+                            {mensaje === k ? "Ocultar mensaje" : "Ver mensaje"}
+                          </button>
+                        </div>
+                        {mensaje === k ? <div className={`mt-2 max-w-2xl ${BURBUJA}`}><p className="whitespace-pre-wrap">{f.mensaje}</p></div> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Lo que el sistema anotó cada día (sin enviar) y un ensayo de cualquier fecha. */
+function RegistroPrueba({ historial, hoy, hora }: { historial: FilaCorrida[]; hoy: string; hora: string }) {
+  const [fecha, setFecha] = useState(hoy);
+  const [ensayo, setEnsayo] = useState<{ fecha: string; tipos: TipoAviso[]; filas: FilaCorrida[] } | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const probar = async () => {
+    setCargando(true);
+    setError(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/recordatorios/corrida", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ fecha }),
+      });
+      const j = (await res.json().catch(() => null)) as { success?: boolean; data?: { fecha: string; tipos: TipoAviso[]; filas: FilaCorrida[] }; error?: string } | null;
+      if (!res.ok || !j?.success || !j.data) throw new Error(j?.error ?? "No se pudo calcular");
+      setEnsayo(j.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo calcular");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  return (
+    <section className={`${TARJETA} overflow-hidden`}>
+      <div className="border-b border-slate-100 px-6 py-4">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <ClipboardList className="h-4 w-4 text-[#4FAEB2]" /> Registro del modo de prueba
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-500">Lo que el sistema anotó cada día a partir de las {hora}: a quién le habría escrito y qué. No se envió nada.</p>
+      </div>
+      <GruposCorrida filas={historial} vacio="Todavía no hay nada anotado. Se anota los días que toca algún aviso; el próximo es el de factura emitida." />
+
+      <div className="border-t border-slate-200 bg-slate-50/60 px-6 py-4">
+        <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <FlaskConical className="h-4 w-4 text-[#4FAEB2]" /> Ensayar un día
+        </p>
+        <p className="mt-0.5 text-xs text-slate-500">Elegí una fecha y mirá qué avisos saldrían ese día con la deuda de hoy. No guarda ni envía nada.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={`${CAMPO} w-44`} />
+          <button type="button" onClick={() => void probar()} disabled={cargando || !fecha}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#4FAEB2] bg-white px-4 py-2 text-sm font-semibold text-[#3F8E91] shadow-sm transition hover:bg-[#4FAEB2]/10 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">
+            {cargando ? "Calculando…" : "Ver qué saldría ese día"}
+          </button>
+        </div>
+        {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
+        {ensayo ? (
+          <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <p className="border-b border-slate-100 px-6 py-2.5 text-xs text-slate-500">
+              {fmtFecha(ensayo.fecha)}:{" "}
+              {ensayo.tipos.length ? `tocan ${ensayo.tipos.map((t) => TITULO_AVISO[t]).join(", ")}.` : "ese día no toca ningún aviso."}
+            </p>
+            <GruposCorrida filas={ensayo.filas} vacio="Ese día no le correspondería ningún aviso a nadie." />
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }

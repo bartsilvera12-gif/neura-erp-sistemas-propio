@@ -152,10 +152,13 @@ async function avisarAsesores(
   if (!usuarios.length) return;
   const esCapacitacion = /capacitaci/i.test(d.motivo);
   const esCampana = /campa/i.test(d.motivo);
+  const esComprobante = /comprobante|pago/i.test(d.motivo);
   const titulo = esCapacitacion
     ? "Cliente pide una capacitación"
     : esCampana
     ? "Campaña: el cliente necesita un asesor"
+    : esComprobante
+    ? "Cliente mandó comprobante de pago"
     : `${d.urgente ? "🚨 " : ""}Cliente necesita un asesor`;
   const cuerpo = `${quien}: ${d.resumen}`.slice(0, 300);
   const { error } = await sb.from("usuario_notificaciones").insert(

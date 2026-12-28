@@ -96,11 +96,14 @@ async function copiarTexto(texto: string) {
 /** Ficha técnica del producto en un modal: se puede seleccionar con el mouse o copiar entera. */
 function ModalCaracteristicas({ producto, onClose, onAgregar }: { producto: Producto; onClose: () => void; onAgregar?: () => void }) {
   const [copiado, setCopiado] = useState(false);
+  /** El navegador no dejó copiar (permiso del portapapeles): se avisa cómo hacerlo a mano. */
+  const [fallo, setFallo] = useState(false);
   async function copiar() {
     if (await copiarTexto(textoFicha(producto))) {
+      setFallo(false);
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2200);
-    }
+    } else setFallo(true);
   }
   return (
     <CapaModal onClose={onClose}>
@@ -120,7 +123,11 @@ function ModalCaracteristicas({ producto, onClose, onAgregar }: { producto: Prod
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <Especificaciones texto={producto.especificaciones} className="select-text !text-sm" />
-          <p className="mt-3 text-xs text-slate-400">Podés seleccionar el texto con el mouse, o copiar toda la ficha con el botón de abajo.</p>
+          {fallo ? (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">El navegador no permitió copiar automáticamente. Seleccioná el texto con el mouse y copialo con Ctrl + C.</p>
+          ) : (
+            <p className="mt-3 text-xs text-slate-400">Podés seleccionar el texto con el mouse, o copiar toda la ficha con el botón de abajo.</p>
+          )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
           <button type="button" onClick={() => void copiar()}

@@ -1098,7 +1098,9 @@ export interface GastoMesGenerado {
  * Nace con el monto del último mes aprobado (o el de la plantilla). `dryRun` solo lista.
  * Llamar ANTES de marcarYListarVencimientos (que corre el vencimiento al mes siguiente).
  */
-export async function generarGastosDelMes(schemaRaw: string, empresaId: string, dryRun = false): Promise<GastoMesGenerado[]> {
+export async function generarGastosDelMes(schemaRaw: string, empresaId: string, dryRun = false, cotizacionHoy: number | null = null): Promise<GastoMesGenerado[]> {
+  // Cotización del día (Gs por US$ 1). Sin ella, los gastos en dólares nacen con la del mes anterior.
+  const cot = cotizacionHoy != null && Number.isFinite(cotizacionHoy) && cotizacionHoy > 0 ? cotizacionHoy : null;
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tG = quoteSchemaTable(schema, "gastos");
   const plantillas = `
@@ -1119,6 +1121,12 @@ export async function generarGastosDelMes(schemaRaw: string, empresaId: string, 
   }
   // u = último mes aprobado de ese mensual: de ahí sale el monto con el que nace el mes nuevo.
   const de = (col: string) => `CASE WHEN u.id IS NOT NULL THEN u.${col} ELSE p.${col} END`;
+  // Gastos en dólares: el mes nace valuado con la cotización de HOY (misma cuenta que calcSolicitudGs).
+  const enUsd = `(${de("moneda")} = 'USD' AND $2::numeric > 0 AND ${de("monto_origen")} > 0)`;
+  const baseHoy = `round(${de("monto_origen")} * $2::numeric)`;
+  const totalHoy = `(CASE WHEN ${de("internacional")} THEN round(${baseHoy} * ${1 + INTERES_INTERNACIONAL}) ELSE ${baseHoy} END + COALESCE(${de("costo_envio")}, 0))`;
+  const cambio = `CASE WHEN ${enUsd} THEN $2::numeric ELSE ${de("tipo_cambio")} END`;
+  const total = `CASE WHEN ${enUsd} THEN ${totalHoy} ELSE ${de("total")} END`;
   const { rows } = await pool().query<GastoMesGenerado>(
     `INSERT INTO ${tG}
        (empresa_id, estado, tipo, recurrente, frecuencia, categoria, descripcion,
@@ -1127,8 +1135,8 @@ export async function generarGastosDelMes(schemaRaw: string, empresaId: string, 
         cliente_id, proveedor_id, transf_banco, transf_cuenta, transf_titular, transf_documento, transf_alias,
         gasto_origen_id, periodo, costo_envio)
      SELECT p.empresa_id, 'borrador', p.tipo, false, NULL, p.categoria, p.descripcion,
-            p.metodo_pago, ${de("moneda")}, ${de("tipo_cambio")}, ${de("internacional")}, ${de("monto_origen")},
-            p.fecha_vencimiento, ${de("total")}, 0, ${de("total")}, ${de("total")}, ${HOY_PY}, p.solicitado_by, p.solicitado_por,
+            p.metodo_pago, ${de("moneda")}, ${cambio}, ${de("internacional")}, ${de("monto_origen")},
+            p.fecha_vencimiento, ${total}, 0, ${total}, ${total}, ${HOY_PY}, p.solicitado_by, p.solicitado_por,
             p.cliente_id, p.proveedor_id, p.transf_banco, p.transf_cuenta, p.transf_titular, p.transf_documento, p.transf_alias,
             p.id, p.per, ${de("costo_envio")}
        FROM (${plantillas}) p
@@ -1139,9 +1147,30 @@ export async function generarGastosDelMes(schemaRaw: string, empresaId: string, 
        ) u ON true
      ON CONFLICT (gasto_origen_id, periodo) WHERE gasto_origen_id IS NOT NULL DO NOTHING
      RETURNING id, categoria, descripcion, total, fecha_vencimiento, to_char(periodo, 'YYYY-MM') AS periodo`,
-    [empresaId]
+    [empresaId, cot]
   );
   return rows;
+}
+
+/**
+ * Revalúa con la cotización de HOY los gastos del mes en dólares que todavía nadie revisó
+ * (pendientes, sin visto bueno): así el monto en Gs acompaña al dólar día a día hasta que se
+ * aprueban. Lo ya revisado, aprobado o rechazado no se toca. Devuelve cuántos cambió.
+ */
+export async function revaluarGastosUsdPendientes(schemaRaw: string, empresaId: string, cotizacionHoy: number): Promise<number> {
+  if (!(Number.isFinite(cotizacionHoy) && cotizacionHoy > 0)) return 0;
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const tG = quoteSchemaTable(schema, "gastos");
+  const base = `round(monto_origen * $2::numeric)`;
+  const total = `(CASE WHEN internacional THEN round(${base} * ${1 + INTERES_INTERNACIONAL}) ELSE ${base} END + COALESCE(costo_envio, 0))`;
+  const r = await pool().query(
+    `UPDATE ${tG} SET tipo_cambio = $2::numeric, subtotal = ${total}, total = ${total}, monto = ${total}
+      WHERE empresa_id = $1::uuid AND estado = 'borrador' AND gasto_origen_id IS NOT NULL
+        AND preaprobado_at IS NULL AND moneda = 'USD' AND monto_origen > 0
+        AND tipo_cambio IS DISTINCT FROM $2::numeric`,
+    [empresaId, cotizacionHoy]
+  );
+  return r.rowCount ?? 0;
 }
 
 /**

@@ -5,11 +5,24 @@
  * cómo va el mes actual, los últimos meses y lo pagado hasta ahora. Tocar el renglón abre
  * el detalle (y de ahí el historial completo).
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { esAltaMensual, nombrePeriodo, type Gasto } from "@/lib/gastos/actions";
+import { getCotizacionMercado } from "@/lib/gastos/servicios-client";
 import { estadoGasto } from "./DetalleGasto";
 
 const gs = (n: number) => `₲ ${Math.round(n).toLocaleString("es-PY")}`;
+const usd = (n: number) => `US$ ${n.toLocaleString("es-PY", { maximumFractionDigits: 2 })}`;
+const esUsd = (g: Gasto) => g.moneda === "USD" && (g.monto_origen ?? 0) > 0;
+/**
+ * Lo que cuesta HOY un gasto mensual: los que están en dólares se valúan con la cotización
+ * del día (misma cuenta que el servidor: ×cotización, +10 % si es internacional, + delivery).
+ * Sin cotización, o si está en guaraníes, vale el monto guardado.
+ */
+function valorHoy(g: Gasto, cot: number | null): number {
+  if (!cot || !esUsd(g)) return g.total ?? g.monto ?? 0;
+  const base = Math.round((g.monto_origen ?? 0) * cot);
+  return (g.internacional ? Math.round(base * 1.1) : base) + (g.costo_envio ?? 0);
+}
 const fecha = (s?: string | null) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s ?? "");
   return m ? `${m[3]}/${m[2]}` : "—";
@@ -41,6 +54,13 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
   onRevisar: (id: string) => void;
 }) {
   const mes = mesActualPy();
+  // Cotización del día, para mostrar cuánto cuestan hoy los gastos en dólares.
+  const [cot, setCot] = useState<number | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    getCotizacionMercado().then((r) => { if (vivo && r.ok && !r.data.stale && r.data.venta > 0) setCot(r.data.venta); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
   const filas = useMemo<Fila[]>(() => {
     const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
     const palabras = norm(busqueda.trim()).split(/\s+/).filter(Boolean);
@@ -70,7 +90,8 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
   }, [gastos, busqueda, mes]);
 
   const activos = filas.filter((t) => !t.alta.baja_at);
-  const totalMensual = activos.reduce((s, t) => s + (t.alta.total ?? t.alta.monto ?? 0), 0);
+  const totalMensual = activos.reduce((s, t) => s + valorHoy(t.alta, cot), 0);
+  const hayUsd = filas.some((t) => esUsd(t.alta));
   const pagadosMes = filas.filter((t) => t.actual?.estado === "aprobado");
   const pagadoMes = pagadosMes.reduce((s, t) => s + (t.actual?.total ?? t.actual?.monto ?? 0), 0);
   const porDecidir = filas.filter((t) => t.actual?.estado === "borrador").length;
@@ -81,6 +102,7 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-500">
         <span><b className="tabular-nums text-slate-800">{activos.length}</b> activos · <b className="tabular-nums text-slate-800">{gs(totalMensual)}</b> por mes</span>
         <span>Pagado en {nombrePeriodo(mes)}: <b className="tabular-nums text-slate-800">{gs(pagadoMes)}</b> <span className="text-slate-400">({pagadosMes.length} de {activos.length})</span></span>
+        {hayUsd && cot ? <span title="Los gastos en dólares se muestran con la cotización de mercado de hoy. Lo ya pagado queda con la cotización del día en que se aprobó.">Dólar hoy: <b className="tabular-nums text-slate-800">{gs(cot)}</b></span> : null}
         {porDecidir > 0 ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 ring-1 ring-amber-200">{porDecidir} {porDecidir === 1 ? "espera" : "esperan"} una decisión</span> : null}
       </div>
 
@@ -114,7 +136,14 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
                       <p className="mt-0.5 max-w-[22rem] truncate text-xs text-slate-500">{alta.categoria || "Sin tipo"}{alta.proveedor_nombre ? ` · ${alta.proveedor_nombre}` : ""}</p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-center text-xs text-slate-600">Día {alta.dia_vencimiento ?? "—"}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{gs(alta.total ?? alta.monto ?? 0)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
+                      {gs(valorHoy(alta, cot))}
+                      {esUsd(alta) ? (
+                        <span className="block text-[11px] font-normal text-slate-400">
+                          {usd(alta.monto_origen ?? 0)}{alta.internacional ? " + 10 %" : ""}{cot ? " · al dólar de hoy" : ""}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       {alta.baja_at ? (
                         <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">Dado de baja</span>
@@ -124,7 +153,7 @@ export default function GastosMensualesVista({ gastos, loading, busqueda, puedeA
                             {k === "aprobado" ? <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg> : null}
                             {TEXTO_MES[k]}
                           </span>
-                          {(actual.total ?? 0) !== (alta.total ?? 0) ? <span className="text-xs tabular-nums text-slate-500">{gs(actual.total ?? actual.monto ?? 0)}</span> : null}
+                          {(actual.total ?? 0) !== valorHoy(alta, cot) ?<span className="text-xs tabular-nums text-slate-500">{gs(actual.total ?? actual.monto ?? 0)}</span> : null}
                         </span>
                       ) : (
                         <span className="text-xs text-slate-500">Vence el {fecha(alta.fecha_vencimiento)}</span>

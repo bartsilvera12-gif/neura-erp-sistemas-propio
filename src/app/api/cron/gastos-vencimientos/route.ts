@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getChatPostgresPool } from "@/lib/supabase/chat-pg-pool";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
-import { generarGastosDelMes, marcarYListarVencimientos } from "@/lib/gastos/server/gastos-pg";
+import { generarGastosDelMes, marcarYListarVencimientos, revaluarGastosUsdPendientes } from "@/lib/gastos/server/gastos-pg";
+import { getCotizacionMercadoUSD } from "@/lib/cotizacion/mercado";
 import { notificarRevisionMensualGasto, notificarVencimientoGasto } from "@/lib/gastos/solicitud-gasto-notificar";
 
 export const runtime = "nodejs";
@@ -48,8 +49,17 @@ async function handle(req: NextRequest) {
   const appSchemaRaw = (process.env.APP_DB_SCHEMA ?? "neura").trim();
   const appSchema = /^[a-z0-9_]+$/.test(appSchemaRaw) ? appSchemaRaw : "neura";
 
+  // Cotización del día para valuar los gastos en dólares. Si la fuente falla (valor de
+  // respaldo), no se revalúa nada: se sigue con la última cotización guardada.
+  let cotHoy: number | null = null;
+  try {
+    const c = await getCotizacionMercadoUSD();
+    if (!c.stale && c.venta > 0) cotHoy = c.venta;
+  } catch { /* sin cotización: no se revalúa */ }
+
   let avisados = 0;
   let generados = 0;
+  let revaluados = 0;
   const detalle: Array<{ empresa_id: string; avisos: number; error?: string }> = [];
   for (const empresaId of empresaIds) {
     try {
@@ -57,7 +67,9 @@ async function handle(req: NextRequest) {
       if (schema !== appSchema) continue; // solo el schema de la app
       // Primero el gasto del mes de cada mensual que venció hoy (nace pendiente de revisión);
       // después los avisos, que además corren el vencimiento al mes siguiente.
-      const delMes = await generarGastosDelMes(schema, empresaId, dryRun);
+      // Los gastos en dólares que nadie revisó todavía siguen la cotización del día.
+      if (!dryRun && cotHoy) revaluados += await revaluarGastosUsdPendientes(schema, empresaId, cotHoy);
+      const delMes = await generarGastosDelMes(schema, empresaId, dryRun, cotHoy);
       if (!dryRun) {
         for (const g of delMes) {
           await notificarRevisionMensualGasto(empresaId, {
@@ -87,7 +99,7 @@ async function handle(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, dry_run: dryRun, empresas: empresaIds.length, avisados, gastos_del_mes: generados, detalle });
+  return NextResponse.json({ ok: true, dry_run: dryRun, empresas: empresaIds.length, avisados, gastos_del_mes: generados, cotizacion_usd: cotHoy, revaluados_usd: revaluados, detalle });
 }
 
 export async function GET(req: NextRequest) { return handle(req); }

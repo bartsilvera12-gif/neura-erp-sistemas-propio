@@ -53,7 +53,7 @@ export async function leerConfigAtcBot(sb: AppSupabaseClient, empresaId: string)
   }
 }
 
-/** Horario de atención de los asesores: lunes a viernes de 8 a 17 (hora de Paraguay). */
+/** Horario de atención de los asesores (hora de Paraguay): lunes a viernes de 8 a 17 y sábados de 8 a 12. */
 export function enHorarioAtencion(ahora = new Date()): boolean {
   const partes = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Asuncion",
@@ -63,7 +63,8 @@ export function enHorarioAtencion(ahora = new Date()): boolean {
   }).formatToParts(ahora);
   const dia = partes.find((p) => p.type === "weekday")?.value ?? "";
   const hora = Number(partes.find((p) => p.type === "hour")?.value ?? "0") % 24;
-  if (dia === "Sat" || dia === "Sun") return false;
+  if (dia === "Sun") return false;
+  if (dia === "Sat") return hora >= 8 && hora < 12;
   return hora >= 8 && hora < 17;
 }
 

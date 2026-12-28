@@ -168,7 +168,7 @@ export default function BotAtcClient() {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">Cuándo atiende</p>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { v: true, t: "Fuera de horario", d: "Noches y fines de semana" },
+                  { v: true, t: "Fuera de horario", d: "Noches, sábado tarde y domingo" },
                   { v: false, t: "Todo el día", d: "También en horario" },
                 ].map((o) => (
                   <button
@@ -186,7 +186,7 @@ export default function BotAtcClient() {
                 ))}
               </div>
               <p className="mt-1.5 text-xs text-slate-500">
-                Horario de asesores: lunes a viernes de 8 a 17 h.{" "}
+                Horario de asesores: lunes a viernes de 8 a 17 h y sábados de 8 a 12 h.{" "}
                 {enHorario != null && (enHorario ? "Ahora estamos en horario." : "Ahora estamos fuera de horario.")}
               </p>
             </div>

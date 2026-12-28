@@ -192,7 +192,7 @@ export default function RecordatoriosClient() {
     if (!datos) return "";
     const partes = AVISOS.map((a) => ({ a, n: datos.avisos[a.id].filter((x) => x.estado === "listo").length })).filter((p) => p.n > 0);
     if (partes.length === 0) return "Hoy no le correspondería ningún aviso a nadie.";
-    return partes.map((p) => `${p.a.titulo}: ${p.n} ${p.n === 1 ? "cliente" : "clientes"}`).join(" · ");
+    return `${partes.map((p) => `${p.a.titulo}: ${p.n} ${p.n === 1 ? "cliente" : "clientes"}`).join(" · ")}.`;
   }, [datos]);
 
   return (

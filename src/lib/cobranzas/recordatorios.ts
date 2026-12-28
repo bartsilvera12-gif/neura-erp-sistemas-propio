@@ -493,3 +493,69 @@ export function proximoDia(hoy: string, dia: number): string {
   const sig = new Date(Date.UTC(y, m, 1));
   return `${sig.getUTCFullYear()}-${pad(sig.getUTCMonth() + 1)}-${pad(dia)}`;
 }
+
+/* ───────────────────────── Mensaje de prueba ───────────────────────── */
+
+/**
+ * Arma el aviso `tipo` tal como le llegaría a un cliente, para ENVIARLO DE PRUEBA a un número
+ * elegido a mano (nunca al cliente). Usa la configuración guardada y la última cuota de
+ * suscripción del cliente, esté paga o no. `buscar` es parte del nombre; vacío = el cliente
+ * SaaS/Web con la cuota más reciente.
+ */
+export async function armarMensajePrueba(
+  schemaRaw: string,
+  empresaId: string,
+  cfg: ConfigRecordatorios,
+  tipo: TipoAviso,
+  buscar: string
+): Promise<{ cliente: string; mensaje: string }> {
+  const schema = assertAllowedChatDataSchema(schemaRaw);
+  const T = (n: string) => quoteSchemaTable(schema, n);
+  const q = buscar.trim();
+  const { rows } = await pool().query(
+    `SELECT c.id::text AS id, c.tipo_cliente, c.empresa, c.nombre_contacto, c.nombre, c.razon_social,
+            f.numero_factura, f.fecha_vencimiento::text AS fecha_vencimiento, f.monto
+       FROM ${T("facturas")} f
+       JOIN ${T("clientes")} c ON c.id = f.cliente_id
+       JOIN ${T("suscripciones")} s ON s.id = f.suscripcion_id
+       LEFT JOIN ${T("planes")} pl ON pl.id = s.plan_id
+      WHERE f.empresa_id = $1::uuid AND c.deleted_at IS NULL AND f.fecha_vencimiento IS NOT NULL
+        AND lower(trim(coalesce(f.estado, ''))) NOT IN ('anulado', 'corregida nc')
+        AND lower(coalesce(nullif(trim(pl.tipo_servicio), ''), c.tipo_servicio_cliente, '')) = ANY($2::text[])
+        AND ($3 = '' OR c.empresa ILIKE '%' || $3 || '%' OR c.nombre ILIKE '%' || $3 || '%' OR c.razon_social ILIKE '%' || $3 || '%')
+      ORDER BY f.fecha_vencimiento DESC, f.numero_factura DESC
+      LIMIT 1`,
+    [empresaId, TIPOS_CON_AVISO, q]
+  );
+  const r = rows[0] as Record<string, unknown> | undefined;
+  if (!r) throw new RecordatorioError(q ? `No encontré un cliente SaaS o Web con cuotas que se llame "${q}".` : "No hay cuotas de suscripción para armar la prueba.");
+  const nombre = nombreClienteDisplay(r, String(r.id).slice(0, 8));
+  const destino: DestinoAviso = {
+    tipo: "principal",
+    valor: "principal",
+    nombre: nombrePropio(String(r.nombre_contacto ?? "") || String(r.nombre ?? "")),
+    telefono: null,
+    telefono_cargado: "",
+    problema: null,
+  };
+  const venc = String(r.fecha_vencimiento).slice(0, 10);
+  const facturas: FacturaAviso[] = [{ numero: String(r.numero_factura ?? "s/n"), vencimiento: venc, saldo: Number(r.monto) || 0, vencida: tipo === "mora" }];
+  const plantilla = { emision: cfg.texto_emision, recordatorio: cfg.texto_recordatorio, vencimiento: cfg.texto_vencimiento, mora: cfg.texto_mora }[tipo];
+  return { cliente: nombre, mensaje: armarMensaje(plantilla, { destino, cliente: nombre, facturas, cfg }) };
+}
+
+/** URL del puente del canal de WhatsApp por QR de la empresa (prefiere "Gestion comercial"). */
+export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: string): Promise<string> {
+  const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "chat_channels");
+  const { rows } = await pool().query(
+    `SELECT config->>'baileys_bridge_url' AS url FROM ${t}
+      WHERE empresa_id = $1::uuid AND lower(coalesce(provider, '')) = 'baileys' AND activo IS NOT FALSE
+        AND coalesce(config->>'baileys_bridge_url', '') <> ''
+      ORDER BY (lower(coalesce(nombre, '')) = 'gestion comercial') DESC, created_at
+      LIMIT 1`,
+    [empresaId]
+  );
+  const url = String((rows[0] as { url?: string } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
+  if (!url) throw new RecordatorioError("No hay un canal de WhatsApp por QR activo para enviar la prueba.");
+  return url;
+}

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
+import { Send, ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
 import { CapaModal } from "@/erp2/components/CapaModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -314,6 +314,7 @@ export default function RecordatoriosClient() {
                     </div>
                   </div>
                   <p className="mt-2 text-xs text-slate-500">Cliente y factura de muestra. El saludo y los datos cambian solos según cada cliente.</p>
+                  {editable ? <EnviarPrueba tipo={elegido.id} titulo={elegido.titulo} hayCambios={hayCambios} /> : null}
                 </div>
               </div>
             </div>
@@ -802,5 +803,62 @@ function SelectorDestino({ valor, opciones, ocupado, onChange }: {
           )
         : null}
     </>
+  );
+}
+
+/* ───────────────────────── Enviar una prueba ───────────────────────── */
+
+/** Manda el aviso elegido a UN número escrito a mano, con un cliente real como muestra. */
+function EnviarPrueba({ tipo, titulo, hayCambios }: { tipo: TipoAviso; titulo: string; hayCambios: boolean }) {
+  const [telefono, setTelefono] = useState("");
+  const [cliente, setCliente] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [ok, setOk] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const enviar = async () => {
+    setEnviando(true);
+    setOk(null);
+    setError(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/recordatorios/prueba", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ telefono, tipo, cliente }),
+      });
+      const j = (await res.json().catch(() => null)) as { success?: boolean; data?: { cliente: string; telefono: string }; error?: string } | null;
+      if (!res.ok || !j?.success || !j.data) throw new Error(j?.error ?? "No se pudo enviar");
+      setOk(`Enviado a ${fmtTel(j.data.telefono)}, con los datos de ${j.data.cliente}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo enviar");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+      <p className="text-sm font-semibold text-slate-900">Enviar una prueba</p>
+      <p className="mt-0.5 text-xs text-slate-500">Manda «{titulo}» solo al número que escribas acá, con los datos de un cliente como muestra. Al cliente no le llega nada.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className={ETIQUETA}>Número que lo recibe</span>
+          <input type="tel" inputMode="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="0981 123 456" className={CAMPO} />
+        </label>
+        <label className="block">
+          <span className={ETIQUETA}>Cliente de muestra (opcional)</span>
+          <input type="text" value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="Parte del nombre" className={CAMPO} />
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void enviar()} disabled={enviando || telefono.trim().length < 6}
+          className="inline-flex items-center gap-2 rounded-xl border border-[#4FAEB2] bg-white px-4 py-2 text-sm font-semibold text-[#3F8E91] shadow-sm transition hover:bg-[#4FAEB2]/10 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">
+          <Send className="h-4 w-4" /> {enviando ? "Enviando…" : "Enviar prueba"}
+        </button>
+        {hayCambios ? <span className="text-xs text-amber-700">Tenés cambios sin guardar: la prueba sale con lo último guardado.</span> : null}
+      </div>
+      {ok ? <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{ok}</p> : null}
+      {error ? <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
+    </div>
   );
 }

@@ -428,7 +428,7 @@ export async function buscarProductos(pool: Pool, empresaId: string, q: string) 
   }
   const { rows } = await pool.query(
     `SELECT p.id, p.nombre, p.sku, COALESCE(p.precio_venta, 0)::float AS precio_venta, COALESCE(p.stock_actual, 0)::float AS stock_actual,
-            p.apto_delivery_rapido, COALESCE(NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END, NULLIF(p.imagen_url, '')) AS foto
+            p.apto_delivery_rapido, p.especificaciones, COALESCE(NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END, NULLIF(p.imagen_url, '')) AS foto
        FROM neura.productos p
       WHERE p.empresa_id = $1::uuid AND COALESCE(p.activo, true) ${filtro}
       ORDER BY lower(p.nombre) LIMIT 25`,

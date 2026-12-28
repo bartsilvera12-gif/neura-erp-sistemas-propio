@@ -19,13 +19,13 @@ export const COLS = `p.id, p.nombre, p.sku, p.codigo_barras, p.categoria_princip
   COALESCE(p.stock_minimo, 0)::float AS stock_minimo, COALESCE(NULLIF(p.unidad_medida, ''), 'Unidad') AS unidad_medida,
   '10%'::text AS tipo_iva, 'reventa'::text AS tipo_producto, (COALESCE(p.sku, '') <> 'ENVIO') AS controla_stock, false AS controla_lotes, true AS es_vendible,
   COALESCE(p.activo, true) AS activo, p.imagen_url, p.imagen_path, p.palabras_clave,
-  COALESCE(p.apto_delivery_rapido, false) AS apto_delivery_rapido`;
+  COALESCE(p.apto_delivery_rapido, false) AS apto_delivery_rapido, p.especificaciones`;
 
 /** Lo único que se escribe en `neura.productos` (sus columnas de siempre). */
 const COLUMNAS_NEURA = new Set([
   "nombre", "sku", "codigo_barras", "unidad_medida", "imagen_url", "categoria_principal_id",
   "proveedor_principal_id", "costo_promedio", "precio_venta", "stock_minimo", "activo",
-  "palabras_clave", "apto_delivery_rapido",
+  "palabras_clave", "apto_delivery_rapido", "especificaciones",
 ]);
 
 export interface FiltrosLista {
@@ -124,6 +124,7 @@ export function camposProducto(b: Record<string, unknown>, alta: boolean) {
   str("unidad_medida", 30);
   str("imagen_url", 1000);
   str("palabras_clave", 500);
+  str("especificaciones", 6000);
   for (const k of ["categoria_principal_id", "proveedor_principal_id"]) {
     if (b[k] === undefined) continue;
     out[k] = esUuid(b[k]) ? b[k] : null;

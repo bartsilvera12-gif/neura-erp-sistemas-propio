@@ -11,6 +11,7 @@ import { apiFetchCache, invalidar } from "@/erp2/lib/api/cache-cliente";
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO, ModalDocumento } from "@/erp2/modules/inventario/ui";
 import { problemaPrecios } from "@/erp2/modules/inventario/precios";
 import { Select } from "@/erp2/components/Select";
+import { Especificaciones, filasEspecificaciones } from "@/erp2/components/Especificaciones";
 import MontoInput from "@/erp2/components/ui/MontoInput";
 import { subirImagenProducto } from "@/erp2/modules/caja/upload-imagen";
 import type { TipoIva } from "@/erp2/modules/caja/lib";
@@ -117,6 +118,7 @@ export function ProductoForm({
     controla_lotes: producto?.controla_lotes ?? false,
     es_vendible: producto?.es_vendible ?? true,
     apto_delivery_rapido: producto?.apto_delivery_rapido ?? false,
+    especificaciones: producto?.especificaciones ?? "",
   });
   // Receta 72: tipo de producto. Menú = sin stock (descuenta su receta); Materia prima = no se vende.
   const [tipo, setTipo] = useState<TipoProducto>(producto?.tipo_producto ?? "reventa");
@@ -289,6 +291,7 @@ export function ProductoForm({
       sku: f.sku.trim(),
       codigo_barras: f.codigo_barras.trim() || null,
       palabras_clave: f.palabras_clave.trim() || null,
+      especificaciones: f.especificaciones.trim() || null,
       categoria_principal_id: f.categoria_principal_id || null,
       proveedor_principal_id: f.proveedor_principal_id || null,
       unidad_medida: esMP ? unidadMP(f.unidad_medida) : f.unidad_medida.trim() || "Unidad",
@@ -501,8 +504,24 @@ export function ProductoForm({
             </div>
           </Bloque>
 
-          {/* ── Precios ──────────────────────────────────────────────────── */}
-          <Bloque titulo="Precios" extra={<span className="text-[11px] text-slate-400">IVA incluido</span>}>
+          {/* ── Características (especificaciones técnicas) ───────────────── */}
+          {!esMP ? (
+            <Bloque titulo="Características" extra={<span className="text-[11px] text-slate-400">Las ve el vendedor</span>}>
+              <span className={ET}>Especificaciones técnicas <span className="font-normal text-slate-400">(opcional)</span></span>
+              <textarea value={f.especificaciones} onChange={(e) => set("especificaciones", e.target.value.slice(0, 6000))} rows={7}
+                className={`${INPUT} min-h-[140px] resize-y leading-relaxed`} aria-label="Especificaciones técnicas"
+                placeholder={"Modelo: FA506NCG-HN857W\nProcesador: AMD Ryzen 7 8845HS 3.8 GHz\nMemoria: 8 GB DDR5 5600 MHz + 1 slot disponible\nAlmacenamiento: 512 GB M.2 NVMe\nPantalla: 15.6\" FHD 144 Hz IPS"} />
+              <p className="mt-1 text-[11px] text-slate-400">Una característica por línea, con el formato <strong className="font-semibold">Nombre: valor</strong>. Se puede pegar tal cual la ficha del proveedor.</p>
+              {filasEspecificaciones(f.especificaciones).length > 0 ? (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Así las ve el vendedor</p>
+                  <Especificaciones texto={f.especificaciones} />
+                </div>
+              ) : null}
+            </Bloque>
+          ) : null}
+
+          {/* ── Precios ──────────────────────────────────────────────────── */}          <Bloque titulo="Precios" extra={<span className="text-[11px] text-slate-400">IVA incluido</span>}>
             <div className={`grid grid-cols-1 gap-3 ${esMP ? "sm:grid-cols-[1fr_1fr_140px]" : "sm:grid-cols-[1fr_1fr_100px_128px]"}`}>
               <label className="block">
                 <span className={ET}>{esMP ? `Costo promedio (por ${f.unidad_medida === "Unidad" ? "unidad" : f.unidad_medida})` : "Costo promedio"}</span>

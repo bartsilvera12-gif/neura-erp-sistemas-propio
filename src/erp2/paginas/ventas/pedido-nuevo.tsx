@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Minus, Plus, Search, Trash2, UserRound, X, Bike } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
+import { Especificaciones } from "@/erp2/components/Especificaciones";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 import { gs, METODOS_PAGO } from "@/erp2/modules/pedidos/comun";
@@ -19,7 +20,7 @@ const TEAL = clienteConfig.color;
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400";
 const LABEL = "mb-1 block text-xs font-medium text-slate-500";
 
-type Producto = { id: string; nombre: string; sku: string | null; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; foto?: string | null };
+type Producto = { id: string; nombre: string; sku: string | null; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; foto?: string | null; especificaciones?: string | null };
 type Cliente = { id: string; nombre: string; telefono: string | null; email: string | null; documento: string | null; ruc: string | null; direccion: string | null; ciudad: string | null };
 type Zona = { id: string; nombre: string; costo: number };
 type Linea = Producto & { cantidad: number; precio: string };
@@ -55,6 +56,8 @@ export default function PedidoNuevo() {
   const [telefono, setTelefono] = useState("");
   const [qProd, setQProd] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
+  /** Producto del pedido con las características desplegadas. */
+  const [verEspec, setVerEspec] = useState<string | null>(null);
   const [modalidad, setModalidad] = useState<"retiro" | "delivery">("retiro");
   const [zonaId, setZonaId] = useState("");
   const [costoEnvio, setCostoEnvio] = useState("");
@@ -232,6 +235,12 @@ export default function PedidoNuevo() {
                     {l.sku ?? "—"} · <span className={l.stock_actual >= l.cantidad ? "" : "text-rose-600"}>stock {l.stock_actual}</span>
                     {l.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                   </p>
+                  {l.especificaciones?.trim() ? (
+                    <button type="button" onClick={() => setVerEspec(verEspec === l.id ? null : l.id)} aria-expanded={verEspec === l.id}
+                      className="mt-0.5 text-xs font-semibold text-[var(--brand)] hover:underline">
+                      {verEspec === l.id ? "Ocultar características" : "Ver características"}
+                    </button>
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={() => setLinea(l.id, { cantidad: Math.max(1, l.cantidad - 1) })} className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"><Minus className="h-3.5 w-3.5" /></button>
@@ -243,6 +252,7 @@ export default function PedidoNuevo() {
                 </div>
                 <p className="w-28 text-right text-sm font-semibold tabular-nums text-slate-900">{gs(l.cantidad * (Number(l.precio) || 0))}</p>
                 <button type="button" onClick={() => setLineas((ls) => ls.filter((x) => x.id !== l.id))} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Quitar"><Trash2 className="h-4 w-4" /></button>
+                {verEspec === l.id ? <Especificaciones texto={l.especificaciones} className="w-full basis-full" /> : null}
               </div>
             ))}
           </div>

@@ -626,12 +626,13 @@ function ClienteNuevoFormInner({ variant = "page", onCreated, onCancel, fromPros
                 <input
                   type="tel"
                   name="telefono"
-                  inputMode="numeric"
+                  inputMode="tel"
                   value={form.telefono}
                   onChange={(e) => setForm((prev) => ({ ...prev, telefono: formatTelefonoPy(e.target.value) }))}
                   placeholder="+595 9xx-xxx-xxx"
                   className={inputClass}
                 />
+                <p className="mt-1 text-xs text-slate-500">Si es un número del exterior, escribilo con + y el código del país (por ejemplo +54 para Argentina).</p>
               </div>
             </div>
           </div>

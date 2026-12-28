@@ -27,6 +27,24 @@ export const PARTES_SISTEMA = [
 const TIPO = "error";
 const CLASIFICACION = "error_medio";
 
+/** Repo del propio ERP de Neura: su proyecto es el que el agente IA usa para saber qué tocar. */
+export const REPO_SISTEMA = "bartsilvera12-gif/neura-erp-sistemas-propio";
+
+/** Proyecto "Neura ERP (sistema propio)": el que tiene una credencial con el repo del ERP. */
+async function proyectoDelSistema(sb: SoporteContexto["sb"], empresaId: string): Promise<{ id: string; titulo: string | null } | null> {
+  const { data } = await sb
+    .from("proyecto_credenciales")
+    .select("proyecto_id")
+    .eq("empresa_id", empresaId)
+    .eq("repositorio", REPO_SISTEMA)
+    .limit(1)
+    .maybeSingle();
+  const id = (data as { proyecto_id?: string } | null)?.proyecto_id;
+  if (!id) return null;
+  const { data: p } = await sb.from("proyectos").select("id, titulo").eq("id", id).maybeSingle();
+  return p ? { id, titulo: (p as { titulo?: string | null }).titulo ?? null } : { id, titulo: null };
+}
+
 export async function crearTicketSistema(
   soporte: SoporteContexto,
   args: { parte: string; descripcion: string; navegador?: string | null; pantalla?: string | null }
@@ -44,6 +62,8 @@ export async function crearTicketSistema(
   const clasif = cat.clasificaciones.find((c) => c.activo && c.codigo === CLASIFICACION) ?? null;
   const slaHoras = slaDe(cat, TIPO, clasif?.codigo ?? null);
   const asignacion = await responsableAutomatico(soporte.sb, soporte.empresaId, TIPO);
+  // Sin proyecto el agente IA no sabe qué repo tocar ("el ticket no tiene proyecto").
+  const proyecto = await proyectoDelSistema(soporte.sb, soporte.empresaId).catch(() => null);
 
   const fila = {
     empresa_id: soporte.empresaId,
@@ -55,7 +75,7 @@ export async function crearTicketSistema(
     pasos_reproducir: null,
     criterios_aceptacion: null,
     cliente_id: null,
-    proyecto_id: null,
+    proyecto_id: proyecto?.id ?? null,
     modulo: parte,
     version: null,
     entorno: (args.pantalla ?? "").trim().slice(0, 60) || null,
@@ -89,7 +109,7 @@ export async function crearTicketSistema(
       prioridad_nombre: prioridad.nombre,
       clasificacion: clasif?.codigo ?? null,
       clasificacion_nombre: clasif?.nombre ?? null,
-      proyecto_titulo: null,
+      proyecto_titulo: proyecto?.titulo ?? null,
     },
   } as unknown as TicketPreparado;
 

@@ -19,7 +19,7 @@ export const COLS = `p.id, p.nombre, p.sku, p.codigo_barras, p.categoria_princip
   COALESCE(p.stock_minimo, 0)::float AS stock_minimo, COALESCE(NULLIF(p.unidad_medida, ''), 'Unidad') AS unidad_medida,
   '10%'::text AS tipo_iva, 'reventa'::text AS tipo_producto, (COALESCE(p.sku, '') <> 'ENVIO') AS controla_stock, false AS controla_lotes, true AS es_vendible,
   COALESCE(p.activo, true) AS activo, p.imagen_url, p.imagen_path, p.palabras_clave,
-  COALESCE(p.apto_delivery_rapido, false) AS apto_delivery_rapido, p.especificaciones`;
+  COALESCE(p.apto_delivery_rapido, false) AS apto_delivery_rapido`;
 
 /** Lo único que se escribe en `neura.productos` (sus columnas de siempre). */
 const COLUMNAS_NEURA = new Set([
@@ -103,7 +103,8 @@ export async function listarPaginado(pool: Pool, empresaId: string, f: FiltrosLi
 }
 
 export async function unProducto(pool: Pool | PoolClient, empresaId: string, id: string) {
-  const { rows } = await pool.query(`SELECT ${COLS} FROM neura.productos p WHERE p.id = $1::uuid AND p.empresa_id = $2::uuid`, [id, empresaId]);
+  // Las características van solo en el detalle: son texto largo y la lista trae miles de productos.
+  const { rows } = await pool.query(`SELECT ${COLS}, p.especificaciones FROM neura.productos p WHERE p.id = $1::uuid AND p.empresa_id = $2::uuid`, [id, empresaId]);
   if (!rows[0]) throw new ErrorV2("Producto no encontrado", 404);
   return { ...rows[0], en_menu_qr: false, estacion_id: null };
 }

@@ -118,7 +118,7 @@ export function ProductoForm({
     controla_lotes: producto?.controla_lotes ?? false,
     es_vendible: producto?.es_vendible ?? true,
     apto_delivery_rapido: producto?.apto_delivery_rapido ?? false,
-    especificaciones: producto?.especificaciones ?? "",
+    especificaciones: "",
   });
   // Receta 72: tipo de producto. Menú = sin stock (descuenta su receta); Materia prima = no se vende.
   const [tipo, setTipo] = useState<TipoProducto>(producto?.tipo_producto ?? "reventa");
@@ -146,7 +146,17 @@ export function ProductoForm({
       .then((d) => { if (vivo) { setEnMenu(!!d.en_menu_qr); setEstacion(d.estacion_id ?? ""); } })
       .catch(() => {});
     return () => { vivo = false; };
-  }, [producto?.id, producto?.en_menu_qr, producto?.estacion_id]);
+  }, [producto?.id, producto?.en_menu_qr, producto?.estacion_id]);  // Características: la lista no las trae (texto largo). Al editar se leen del detalle; hasta que
+  // llegan no se mandan, así un guardado rápido no las borra.
+  const [especCargadas, setEspecCargadas] = useState(!producto);
+  useEffect(() => {
+    if (!producto?.id) return;
+    let vivo = true;
+    apiFetch<{ especificaciones?: string | null }>(`/api/productos/${producto.id}`)
+      .then((d) => { if (vivo) { setF((p) => ({ ...p, especificaciones: d.especificaciones ?? "" })); setEspecCargadas(true); } })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [producto?.id]);
   // La lista no trae los campos de Neura Market: al editar se leen del detalle. Mientras sea null
   // no se mandan, así un guardado antes de que lleguen no despublica ni borra la galería.
   const [pubWeb, setPubWeb] = useState<PublicacionWebEstado | null>(producto ? null : PUBLICACION_WEB_INICIAL);
@@ -291,7 +301,7 @@ export function ProductoForm({
       sku: f.sku.trim(),
       codigo_barras: f.codigo_barras.trim() || null,
       palabras_clave: f.palabras_clave.trim() || null,
-      especificaciones: f.especificaciones.trim() || null,
+      especificaciones: especCargadas ? f.especificaciones.trim() || null : undefined,
       categoria_principal_id: f.categoria_principal_id || null,
       proveedor_principal_id: f.proveedor_principal_id || null,
       unidad_medida: esMP ? unidadMP(f.unidad_medida) : f.unidad_medida.trim() || "Unidad",
@@ -508,7 +518,7 @@ export function ProductoForm({
           {!esMP ? (
             <Bloque titulo="Características" extra={<span className="text-[11px] text-slate-400">Las ve el vendedor</span>}>
               <span className={ET}>Especificaciones técnicas <span className="font-normal text-slate-400">(opcional)</span></span>
-              <textarea value={f.especificaciones} onChange={(e) => set("especificaciones", e.target.value.slice(0, 6000))} rows={7}
+              <textarea disabled={!especCargadas} value={especCargadas ? f.especificaciones : "Cargando…"} onChange={(e) => set("especificaciones", e.target.value.slice(0, 6000))} rows={7}
                 className={`${INPUT} min-h-[140px] resize-y leading-relaxed`} aria-label="Especificaciones técnicas"
                 placeholder={"Modelo: FA506NCG-HN857W\nProcesador: AMD Ryzen 7 8845HS 3.8 GHz\nMemoria: 8 GB DDR5 5600 MHz + 1 slot disponible\nAlmacenamiento: 512 GB M.2 NVMe\nPantalla: 15.6\" FHD 144 Hz IPS"} />
               <p className="mt-1 text-[11px] text-slate-400">Una característica por línea, con el formato <strong className="font-semibold">Nombre: valor</strong>. Se puede pegar tal cual la ficha del proveedor.</p>

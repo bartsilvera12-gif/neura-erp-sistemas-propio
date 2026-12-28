@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Globe, Loader2, Monitor, Plus, RefreshCw, Search, ShoppingBag, Truck } from "lucide-react";
+import { ChevronRight, Globe, Loader2, Monitor, Plus, RefreshCw, Search, ShoppingBag, Store, Truck } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { ESTADOS_PEDIDO, estadoPedido, fechaCorta, fechaHora, gs } from "@/erp2/modules/pedidos/comun";
@@ -18,7 +18,7 @@ const TEAL = clienteConfig.color;
 type Fila = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
   cliente_telefono: string | null; modalidad: "retiro" | "delivery"; zona_nombre: string | null; fecha_entrega: string | null;
-  total: number; items: number; fotos: string[] | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
+  total: number; items: number; fotos: string[] | null; primer_producto: string | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
 };
 type Resp = { pedidos: Fila[]; conteo: Record<string, number> };
 
@@ -120,56 +120,60 @@ export default function Pedidos() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="w-full min-w-[920px] text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5">Pedido</th>
-                  <th className="px-4 py-2.5">Cliente</th>
-                  <th className="px-4 py-2.5">Entrega</th>
-                  <th className="px-4 py-2.5">Estado</th>
-                  <th className="px-4 py-2.5 text-right">Total</th>
+                  <th className="px-4 py-3">Pedido</th>
+                  <th className="px-4 py-3">Cliente</th>
+                  <th className="px-4 py-3">Productos</th>
+                  <th className="px-4 py-3">Entrega</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3 text-right">Total</th>
+                  <th className="w-8 px-2 py-3" aria-hidden />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.pedidos.map((p) => {
                   const e = estadoPedido(p.estado);
                   return (
-                    <tr key={p.id} onClick={() => setAbierto(p.id)} className="cursor-pointer hover:bg-slate-50">
-                      <td className="px-4 py-3">
+                    <tr key={p.id} onClick={() => setAbierto(p.id)} className="group cursor-pointer align-middle hover:bg-slate-50">
+                      <td className="whitespace-nowrap px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">#{p.numero}</span>
+                          <span className="text-base font-semibold text-slate-900">#{p.numero}</span>
                           {p.origen === "web" ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200"><Globe className="h-3 w-3" /> Web</span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200" title="Entró por la tienda web"><Globe className="h-3 w-3" /> Web</span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200"><Monitor className="h-3 w-3" /> ERP</span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200" title="Cargado en el sistema"><Monitor className="h-3 w-3" /> Sistema</span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-400">{fechaHora(p.created_at)}{p.codigo_web ? ` · ${p.codigo_web}` : ""}</p>
+                        <p className="mt-0.5 text-xs text-slate-400">{fechaHora(p.created_at)}</p>
+                        {p.codigo_web ? <p className="text-xs text-slate-400">{p.codigo_web}</p> : null}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          {p.items > 0 ? (
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {(p.fotos?.length ? p.fotos : [null]).map((f, k) => (
-                                <FotoProducto key={k} src={f} alt="" size={56} />
-                              ))}
-                              {p.items > Math.max(p.fotos?.length ?? 0, 1) ? (
-                                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">+{p.items - Math.max(p.fotos?.length ?? 0, 1)}</span>
-                              ) : null}
+                      <td className="px-4 py-3.5">
+                        <p className="font-medium text-slate-800">{p.cliente_nombre}</p>
+                        <p className="text-xs text-slate-400">{p.cliente_telefono ?? "Sin teléfono"}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {p.items > 0 ? (
+                          <div className="flex items-center gap-3">
+                            <FotoProducto src={p.fotos?.[0] ?? null} alt="" size={44} />
+                            <div className="min-w-0 max-w-[280px]">
+                              <p className="truncate text-slate-700" title={p.primer_producto ?? ""}>{p.primer_producto ?? "Producto"}</p>
+                              <p className="text-xs text-slate-400">{p.items === 1 ? "1 producto" : `y ${p.items - 1} más · ${p.items} productos`}</p>
                             </div>
-                          ) : null}
-                          <div className="min-w-0">
-                            <p className="font-medium text-slate-800">{p.cliente_nombre}</p>
-                            <p className="text-xs text-slate-400">{p.cliente_telefono ?? "—"} · {p.items} {p.items === 1 ? "producto" : "productos"}</p>
                           </div>
-                        </div>
+                        ) : <span className="text-xs text-slate-400">Sin productos</span>}
                       </td>
-                      <td className="px-4 py-3">
-                        <p className="text-slate-700">{p.modalidad === "delivery" ? <span className="inline-flex items-center gap-1"><Truck className="h-3.5 w-3.5 text-slate-400" /> {p.zona_nombre ?? "Delivery"}</span> : "Retiro"}</p>
-                        <p className="text-xs text-slate-400">{fechaCorta(p.fecha_entrega)}{p.repartidor_nombre ? ` · ${p.repartidor_nombre}` : ""}</p>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <p className="inline-flex items-center gap-1.5 text-slate-700">
+                          {p.modalidad === "delivery" ? <Truck className="h-3.5 w-3.5 text-slate-400" /> : <Store className="h-3.5 w-3.5 text-slate-400" />}
+                          {p.modalidad === "delivery" ? p.zona_nombre ?? "Delivery" : "Retira en el local"}
+                        </p>
+                        <p className="text-xs text-slate-400">{p.fecha_entrega ? fechaCorta(p.fecha_entrega) : "Sin fecha"}{p.repartidor_nombre ? ` · ${p.repartidor_nombre}` : ""}</p>
                       </td>
-                      <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${e.cls}`}>{e.label}</span></td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{gs(p.total)}</td>
+                      <td className="whitespace-nowrap px-4 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${e.cls}`}>{e.label}</span></td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">{gs(p.total)}</td>
+                      <td className="px-2 py-3.5 text-slate-300 group-hover:text-slate-500"><ChevronRight className="h-4 w-4" /></td>
                     </tr>
                   );
                 })}

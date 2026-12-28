@@ -25,6 +25,7 @@ export const ESTADOS_ENTREGA: Record<EstadoEntrega, { label: string; cls: string
 const EVENTOS_PAGO: { key: string; label: string; cls: string }[] = [
   { key: "pagado", label: "Pagado", cls: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
   { key: "pago_anulado", label: "Pago anulado", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
+  { key: "borrador", label: "Borrador", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
 ];
 export const estadoPedido = (e: string) => [...ESTADOS_PEDIDO, ...EVENTOS_PAGO].find((x) => x.key === e) ?? { key: e, label: e, cls: "bg-slate-100 text-slate-700 ring-slate-200" };
 

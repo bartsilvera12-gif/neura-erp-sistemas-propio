@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import { useRouter } from "next/navigation";
-import { Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Truck, Bike } from "lucide-react";
+import { CalendarDays, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Store, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -118,111 +118,142 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
         <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${e!.cls}`}>{e!.label}</span>
-            {p.origen === "web" ? <span className="inline-flex items-center gap-1 text-xs text-violet-700"><Globe className="h-3.5 w-3.5" /> {p.codigo_web}</span> : null}
-            {p.orden_compra ? <span className="text-xs text-amber-800">OC {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
+          {/* Estado y total, de un vistazo */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${e!.cls}`}>{e!.label}</span>
+              {p.origen === "web" ? <span className="inline-flex items-center gap-1 text-xs text-violet-700"><Globe className="h-3.5 w-3.5" /> {p.codigo_web}</span> : null}
+              {p.orden_compra ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Orden de compra {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Total</p>
+              <p className="text-xl font-bold tabular-nums text-slate-900">{gs(p.total)}</p>
+            </div>
           </div>
           {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Cancelado: {p.motivo_cancelacion}</p> : null}
 
-          <section className="rounded-2xl border border-slate-200 p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cliente</h3>
-            <p className="mt-1 font-semibold text-slate-900">{p.cliente_nombre}</p>
-            <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-600">
-              {p.cliente_telefono ? <a href={`tel:+${tel}`} className="inline-flex items-center gap-1 hover:underline"><Phone className="h-3.5 w-3.5" /> {p.cliente_telefono}</a> : null}
-              {tel ? <a href={`https://wa.me/${tel}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-emerald-700 hover:underline"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a> : null}
-              {p.cliente_email ? <span>{p.cliente_email}</span> : null}
-              {p.cliente_documento ? <span>Doc. {p.cliente_documento}</span> : null}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-slate-200 p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Entrega</h3>
-            {p.modalidad === "retiro" ? (
-              <p className="mt-1 text-sm text-slate-700">Retira en el local.</p>
-            ) : (
-              <div className="mt-1 space-y-1 text-sm text-slate-700">
-                <p className="inline-flex items-center gap-1 font-medium"><Truck className="h-4 w-4 text-slate-400" /> Delivery · {p.zona_nombre ?? "sin zona"}</p>
-                <p>
-                  <a href={mapsUrl(p.direccion, p.ciudad)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400" /> {p.direccion}{p.ciudad ? `, ${p.ciudad}` : ""}
-                  </a>
-                </p>
-                {p.referencia ? <p className="text-slate-500">Ref.: {p.referencia}</p> : null}
-                {p.entrega ? (
-                  <p className="pt-1">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${ESTADOS_ENTREGA[p.entrega.estado].cls}`}>{ESTADOS_ENTREGA[p.entrega.estado].label}</span>
-                    {p.entrega.repartidor_nombre ? <span className="ml-2 text-slate-600">{p.entrega.repartidor_nombre}</span> : null}
-                    {p.entrega.intentos > 0 ? <span className="ml-2 text-xs text-rose-600">{p.entrega.intentos} intento(s) fallido(s){p.entrega.motivo_no_entrega ? `: ${p.entrega.motivo_no_entrega}` : ""}</span> : null}
-                    {p.entrega.cobrado_monto !== null ? <span className="ml-2 text-xs text-emerald-700">Cobrado {gs(p.entrega.cobrado_monto)} ({p.entrega.cobrado_metodo})</span> : null}
-                  </p>
-                ) : null}
-              </div>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-slate-500">Fecha:</span>
-              {editFecha !== null ? (
-                <>
-                  <input type="date" value={editFecha} onChange={(ev) => setEditFecha(ev.target.value)} className="rounded-lg border border-slate-200 px-2 py-1 text-sm" />
-                  <button type="button" disabled={!!ocupado} className="rounded-lg px-2 py-1 text-sm font-semibold" style={{ color: TEAL }}
-                    onClick={() => void accion("fecha", () => apiFetch(`/api/pedidos/${id}`, { method: "PATCH", body: JSON.stringify({ fecha_entrega: editFecha || null }) })).then(() => setEditFecha(null))}>
-                    Guardar
-                  </button>
-                  <button type="button" className="text-sm text-slate-500" onClick={() => setEditFecha(null)}>Cancelar</button>
-                </>
-              ) : (
-                <>
-                  <span className="font-medium text-slate-800">{fechaCorta(p.fecha_entrega)}</span>
-                  {!["entregado", "facturado", "cancelado"].includes(p.estado) ? (
-                    <button type="button" className="text-xs text-slate-500 underline" onClick={() => setEditFecha(p.fecha_entrega ?? "")}>cambiar</button>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-slate-200">
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-slate-100">
+          {/* Productos */}
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Productos ({p.items.length})</h3>
+            <div className="overflow-hidden rounded-2xl border border-slate-200">
+              <ul className="divide-y divide-slate-100">
                 {p.items.map((i) => (
-                  <tr key={i.id}>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-3">
-                      <FotoProducto src={i.foto} alt={i.producto_nombre} size={72} />
-                      <div className="min-w-0">
-                      <p className="font-medium text-slate-800">{i.producto_nombre}</p>
-                      <p className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        {i.sku ?? "—"} · stock {i.stock_actual}
+                  <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                    <FotoProducto src={i.foto} alt={i.producto_nombre} size={64} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium leading-snug text-slate-800">{i.producto_nombre}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                        <span>Código {i.sku ?? "—"}</span>
+                        <span className={`rounded-full px-2 py-0.5 font-semibold ${i.stock_actual >= i.cantidad ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}>
+                          {i.stock_actual > 0 ? `Stock ${i.stock_actual}` : "Sin stock"}
+                        </span>
                         {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                       </p>
-                      </div>
-                      </div>
-                    </td>
-                    <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">{i.cantidad} × {gs(i.precio_unitario)}</td>
-                    <td className="px-4 py-2.5 text-right font-medium tabular-nums text-slate-900">{gs(i.subtotal)}</td>
-                  </tr>
+                    </div>
+                    <div className="shrink-0 whitespace-nowrap text-right">
+                      <p className="text-sm font-semibold tabular-nums text-slate-900">{gs(i.subtotal)}</p>
+                      <p className="text-xs tabular-nums text-slate-500">{i.cantidad} × {gs(i.precio_unitario)}</p>
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-            <div className="space-y-1 border-t border-slate-200 px-4 py-3 text-sm">
-              <Linea l="Subtotal" v={gs(p.subtotal)} />
-              {p.modalidad === "delivery" ? <Linea l="Envío" v={gs(p.costo_envio)} /> : null}
-              <Linea l="Total" v={gs(p.total)} fuerte />
-              <p className="pt-1 text-xs text-slate-500">
-                Pago: {p.metodo_pago ?? "—"}{p.cobrar_al_entregar ? " · se cobra al entregar" : ""}
-              </p>
+              </ul>
+              <div className="space-y-1.5 border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                <Linea l="Subtotal" v={gs(p.subtotal)} />
+                {p.modalidad === "delivery" ? <Linea l="Envío" v={gs(p.costo_envio)} /> : null}
+                <Linea l="Total" v={gs(p.total)} fuerte />
+              </div>
             </div>
           </section>
 
-          {p.observaciones ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">{p.observaciones}</p> : null}
+          {/* Cliente */}
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Cliente</h3>
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <p className="font-semibold text-slate-900">{p.cliente_nombre}</p>
+              {p.cliente_documento || p.cliente_email ? (
+                <p className="mt-0.5 text-sm text-slate-500">{[p.cliente_documento ? `Documento ${p.cliente_documento}` : "", p.cliente_email ?? ""].filter(Boolean).join(" · ")}</p>
+              ) : null}
+              {p.cliente_telefono ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a href={`tel:+${tel}`} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><Phone className="h-4 w-4 text-slate-400" /> {p.cliente_telefono}</a>
+                  <a href={`https://wa.me/${tel}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"><MessageCircle className="h-4 w-4" /> Escribir por WhatsApp</a>
+                </div>
+              ) : <p className="mt-1 text-sm text-slate-400">Sin teléfono cargado</p>}
+            </div>
+          </section>
+
+          {/* Entrega y pago */}
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Entrega y pago</h3>
+            <dl className="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-sm">
+              <div className="flex items-start gap-3 px-4 py-3">
+                {p.modalidad === "retiro" ? <Store className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <Truck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />}
+                <dt className="w-24 shrink-0 text-slate-500">Modalidad</dt>
+                <dd className="min-w-0 flex-1 text-slate-800">
+                  {p.modalidad === "retiro" ? "Retira en el local" : (
+                    <div className="space-y-1">
+                      <p className="font-medium">Delivery · {p.zona_nombre ?? "sin zona"}</p>
+                      <a href={mapsUrl(p.direccion, p.ciudad)} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1 hover:underline">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" /> {p.direccion}{p.ciudad ? `, ${p.ciudad}` : ""}
+                      </a>
+                      {p.referencia ? <p className="text-slate-500">Referencia: {p.referencia}</p> : null}
+                      {p.entrega ? (
+                        <p className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${ESTADOS_ENTREGA[p.entrega.estado].cls}`}>{ESTADOS_ENTREGA[p.entrega.estado].label}</span>
+                          {p.entrega.repartidor_nombre ? <span className="text-slate-600">{p.entrega.repartidor_nombre}</span> : null}
+                          {p.entrega.intentos > 0 ? <span className="text-xs text-rose-600">{p.entrega.intentos} intento(s) fallido(s){p.entrega.motivo_no_entrega ? `: ${p.entrega.motivo_no_entrega}` : ""}</span> : null}
+                          {p.entrega.cobrado_monto !== null ? <span className="text-xs text-emerald-700">Cobrado {gs(p.entrega.cobrado_monto)} ({p.entrega.cobrado_metodo})</span> : null}
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />
+                <dt className="w-24 shrink-0 text-slate-500">Fecha</dt>
+                <dd className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  {editFecha !== null ? (
+                    <>
+                      <input type="date" value={editFecha} onChange={(ev) => setEditFecha(ev.target.value)} className="rounded-lg border border-slate-200 px-2 py-1 text-sm" />
+                      <button type="button" disabled={!!ocupado} className="rounded-lg px-2 py-1 text-sm font-semibold" style={{ color: TEAL }}
+                        onClick={() => void accion("fecha", () => apiFetch(`/api/pedidos/${id}`, { method: "PATCH", body: JSON.stringify({ fecha_entrega: editFecha || null }) })).then(() => setEditFecha(null))}>
+                        Guardar
+                      </button>
+                      <button type="button" className="text-sm text-slate-500" onClick={() => setEditFecha(null)}>Cancelar</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className={p.fecha_entrega ? "font-medium text-slate-800" : "text-slate-400"}>{p.fecha_entrega ? fechaCorta(p.fecha_entrega) : "Sin fecha definida"}</span>
+                      {!["entregado", "facturado", "cancelado"].includes(p.estado) ? (
+                        <button type="button" className="rounded-lg border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setEditFecha(p.fecha_entrega ?? "")}>{p.fecha_entrega ? "Cambiar fecha" : "Definir fecha"}</button>
+                      ) : null}
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <CreditCard className="h-4 w-4 shrink-0 text-slate-400" />
+                <dt className="w-24 shrink-0 text-slate-500">Pago</dt>
+                <dd className="min-w-0 flex-1 text-slate-800">{p.metodo_pago ?? "Sin definir"}{p.cobrar_al_entregar ? " · se cobra al entregar" : ""}</dd>
+              </div>
+            </dl>
+          </section>
+
+          {p.observaciones ? (
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Observaciones</h3>
+              <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{p.observaciones}</p>
+            </section>
+          ) : null}
 
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</h3>
-            <ol className="space-y-2 border-l-2 border-slate-100 pl-4">
+            <ol className="relative ml-1.5 space-y-3 border-l-2 border-slate-100 pl-5">
               {p.eventos.map((ev) => (
-                <li key={ev.id} className="text-sm">
-                  <span className="font-medium text-slate-800">{estadoPedido(ev.estado).label}</span>
-                  {ev.detalle ? <span className="text-slate-600"> — {ev.detalle}</span> : null}
+                <li key={ev.id} className="relative text-sm">
+                  <span className="absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white" style={{ backgroundColor: TEAL }} />
+                  <p><span className="font-medium text-slate-800">{estadoPedido(ev.estado).label}</span>{ev.detalle ? <span className="text-slate-600"> — {ev.detalle}</span> : null}</p>
                   <p className="text-xs text-slate-400">{fechaHora(ev.created_at)}{ev.usuario_nombre ? ` · ${ev.usuario_nombre}` : ""}</p>
                 </li>
               ))}

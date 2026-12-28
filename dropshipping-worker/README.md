@@ -1,7 +1,7 @@
 # Worker Fastrax → Neura ERP
 
 Scheduler que mantiene sincronizado el catálogo del ERP Neura con la API
-DropShipping de Fastrax. Corre 4 tareas:
+DropShipping de Fastrax. Corre 4 tareas (más 2 de pedidos, apagadas por defecto):
 
 | Job | Frecuencia default | Qué hace |
 |---|---|---|
@@ -9,6 +9,13 @@ DropShipping de Fastrax. Corre 4 tareas:
 | **catalogo** | 03:00 diario | Trae op 4 + op 2 → upsert nombre, descripción, marca, categoría, stock y precio para ~4.6k SKUs. ~5 min. |
 | **categorias-fotos** | 03:30 diario | Reasigna foto representativa a cada categoría con producto activo. ~5s. |
 | **imagenes** | 04:00 domingos | Trae op 3 por SKU + img=1..10 → sube a Supabase Storage (portada + galería). ~30-60 min. |
+
+El catálogo solo desactiva productos de Fastrax (SKU numérico) que ya no vengan; los propios
+de Neura (SKU con letras) no se tocan. También completa las características vacías.
+
+**Pedidos (apagado por defecto).** Con `FASTRAX_PEDIDOS_AUTO=1` se suman dos tareas:
+`pedidos-fastrax` (cada 5 min, envía a Fastrax los pedidos del Market sin enviar: son pedidos
+reales al proveedor) y `estado-fastrax` (cada 10 min, trae su estado).
 
 Todos se pueden sobre-escribir con variables `CRON_*` (ver `.env.example`).
 

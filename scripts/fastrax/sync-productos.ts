@@ -2,8 +2,11 @@
  * Sync de productos Fastrax → neura.productos (empresa Neura).
  * UPSERT por SKU: nombre, precio, costo, stock, marca, descripción, dimensiones,
  * categoría (resuelta via categorias_productos.codigo='fx:<sku>'), publicado_web=true.
- * Los productos existentes que NO vengan en Fastrax se marcan activo=false, publicado_web=false
- * (soft-delete, conserva historial).
+ * Los productos DE FASTRAX (SKU solo números) que ya no vengan en Fastrax se marcan activo=false,
+ * publicado_web=false (soft-delete, conserva historial). Los productos propios (SKU con letras)
+ * no se tocan. Si la descarga vino incompleta (página o lote fallido), no se desactiva nada.
+ * Solo se publica en el Market lo que tiene stock. Las características (especificaciones) se
+ * completan desde la ficha de Fastrax solo donde están vacías.
  *
  * Flags:
  *   --dry      : no escribe nada; muestra resumen
@@ -17,6 +20,7 @@ import pg from "pg";
 import { join } from "path";
 import { makeFastraxClient, type FastraxResponse } from "../../src/lib/fastrax/client";
 import { precioVentaFastrax } from "../../src/lib/fastrax/precio";
+import { especificacionesDeDetalle } from "../../src/lib/fastrax/especificaciones";
 config({ path: join(process.cwd(), ".env.local"), quiet: true });
 
 const EMPRESA_NEURA = "9fd29108-4b0f-4faf-9eee-c509f6227d47";
@@ -120,6 +124,7 @@ async function main() {
 
   const maxPages = limit > 0 ? Math.min(limit, totalPages) : totalPages;
   const allSkus: string[] = [];
+  let descargaIncompleta = false;
   const addFromPage = (resp: FastraxResponse) => {
     const rows = resp.slice(2) as Op4Product[];
     for (const r of rows) if (r.sku !== undefined && r.sku !== null) allSkus.push(String(r.sku));
@@ -130,6 +135,7 @@ async function main() {
     const r = await fx.productsPaged({ tam: pageSize, pag: p, blo: "N" });
     if (!fx.ok(r)) {
       console.warn(`  ! página ${p} falló: ${JSON.stringify(fx.header(r))}`);
+      descargaIncompleta = true;
       continue;
     }
     addFromPage(r);
@@ -145,6 +151,7 @@ async function main() {
     const resp = await fx.productDetails(batch.join(","));
     if (!fx.ok(resp)) {
       console.warn(`  ! lote ${i} falló: ${JSON.stringify(fx.header(resp))}`);
+      descargaIncompleta = true;
       continue;
     }
     for (const d of resp.slice(1) as Op2Detail[]) {
@@ -189,16 +196,20 @@ async function main() {
       const desDecoded = decode(d.des);
       const breDecoded = decode(d.bre);
       const descripcionWeb = (desDecoded || breDecoded).slice(0, 20000) || null;
+      const especificaciones = especificacionesDeDetalle(d, decode) || null;
+      const publicar = stock > 0;
 
       const result = await pool.query(
         `INSERT INTO neura.productos (
             empresa_id, sku, nombre, costo_promedio, precio_venta, stock_actual,
             activo, publicado_web, destacado, marca, categoria_principal_id,
-            descripcion_web, unidad_medida, metodo_valuacion, galeria, apto_delivery_rapido
+            descripcion_web, unidad_medida, metodo_valuacion, galeria, apto_delivery_rapido,
+            especificaciones
          ) VALUES (
             $1::uuid, $2, $3, $4, $5, $6,
-            true, true, false, $7, $8::uuid,
-            $9, 'UN', 'CPP', '[]'::jsonb, false
+            true, $11, false, $7, $8::uuid,
+            $9, 'UN', 'CPP', '[]'::jsonb, false,
+            $10
          )
          ON CONFLICT (empresa_id, sku) DO UPDATE SET
             nombre                 = EXCLUDED.nombre,
@@ -206,26 +217,40 @@ async function main() {
             precio_venta           = EXCLUDED.precio_venta,
             stock_actual           = EXCLUDED.stock_actual,
             activo                 = true,
-            publicado_web          = true,
+            publicado_web          = EXCLUDED.publicado_web,
+            especificaciones       = COALESCE(NULLIF(btrim(neura.productos.especificaciones), ''), EXCLUDED.especificaciones),
             marca                  = EXCLUDED.marca,
             categoria_principal_id = EXCLUDED.categoria_principal_id,
             descripcion_web        = EXCLUDED.descripcion_web,
             updated_at             = now()
          RETURNING (xmax = 0) AS inserted`,
-        [EMPRESA_NEURA, sku, nombre, costoGs, precioGs, stock, marca, categoriaUuid, descripcionWeb]
+        [EMPRESA_NEURA, sku, nombre, costoGs, precioGs, stock, marca, categoriaUuid, descripcionWeb, especificaciones, publicar]
       );
       if (result.rows[0]?.inserted) ins++; else upd++;
     }
 
-    // Soft-delete: productos existentes que ya no están en Fastrax
-    const { rowCount: softDeleted } = await pool.query(
-      `UPDATE neura.productos
-          SET activo = false, publicado_web = false, updated_at = now()
-        WHERE empresa_id = $1::uuid
-          AND sku <> ALL($2::text[])
-          AND (activo = true OR publicado_web = true)`,
-      [EMPRESA_NEURA, Array.from(seenSkus)]
+    // Soft-delete: productos DE FASTRAX (SKU solo números) que ya no están en Fastrax.
+    // Los propios de Neura (SKU con letras) no se tocan. Con la descarga incompleta, o si
+    // vino sospechosamente poco, no se desactiva nada (se haría sobre una lista parcial).
+    let softDeleted: number | null = 0;
+    const { rows: [{ n: activosFx }] } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM neura.productos
+        WHERE empresa_id = $1::uuid AND activo = true AND sku ~ '^[0-9]+$'`,
+      [EMPRESA_NEURA]
     );
+    if (descargaIncompleta || limit > 0 || seenSkus.size < activosFx * 0.5) {
+      console.warn(`  ! No se desactiva nada: descarga incompleta o parcial (vistos ${seenSkus.size}, activos Fastrax ${activosFx}).`);
+    } else {
+      ({ rowCount: softDeleted } = await pool.query(
+        `UPDATE neura.productos
+            SET activo = false, publicado_web = false, updated_at = now()
+          WHERE empresa_id = $1::uuid
+            AND sku ~ '^[0-9]+$'
+            AND sku <> ALL($2::text[])
+            AND (activo = true OR publicado_web = true)`,
+        [EMPRESA_NEURA, Array.from(seenSkus)]
+      ));
+    }
 
     await pool.query("COMMIT");
     console.log(`\n✓ Sync productos OK:`);

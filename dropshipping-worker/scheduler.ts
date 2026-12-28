@@ -13,9 +13,12 @@
  *   CRON_IMAGENES   (default "0 4 * * 0")   -- domingo 4am
  *   CRON_CAT_FOTOS  (default "30 3 * * *")  -- 03:30 todos los días (después del catálogo)
  *   TZ              (ej "America/Asuncion")
+ *   FASTRAX_PEDIDOS_AUTO=1  enciende el envío de pedidos a Fastrax y la lectura de su estado
+ *                           (CRON_PEDIDOS, CRON_ESTADO). Sin eso, esas dos tareas no corren.
  */
 import cron from "node-cron";
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,7 +35,12 @@ type Job = {
   running: boolean;
 };
 
-const jobs: Job[] = [
+// El envío de pedidos del Market a Fastrax (pedidos reales al proveedor) va APAGADO salvo
+// que se encienda a propósito con FASTRAX_PEDIDOS_AUTO=1.
+const PEDIDOS_AUTO = process.env.FASTRAX_PEDIDOS_AUTO === "1";
+const JOBS_PEDIDOS = new Set(["pedidos-fastrax", "estado-fastrax"]);
+
+const todos: Job[] = [
   {
     name: "stock-precio",
     schedule: process.env.CRON_STOCK ?? "*/30 * * * *",
@@ -76,6 +84,7 @@ const jobs: Job[] = [
     running: false,
   },
 ];
+const jobs = todos.filter((j) => PEDIDOS_AUTO || !JOBS_PEDIDOS.has(j.name));
 
 function stamp(): string {
   return new Date().toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
@@ -111,7 +120,7 @@ function runJob(job: Job): Promise<number> {
   });
 }
 
-console.log(`[${stamp()}] Scheduler iniciado · TZ=${TZ} · ${jobs.length} jobs programados:`);
+console.log(`[${stamp()}] Scheduler iniciado · TZ=${TZ} · ${jobs.length} jobs programados · envío de pedidos a Fastrax: ${PEDIDOS_AUTO ? "ENCENDIDO" : "apagado"}`);
 for (const j of jobs) {
   console.log(`  - ${j.name.padEnd(20)} ${j.schedule}  → ${j.script}`);
   if (!cron.validate(j.schedule)) {
@@ -132,6 +141,13 @@ function shutdown(sig: string) {
 }
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
+
+// Señal de vida para el HEALTHCHECK del contenedor (archivo tocado cada minuto).
+function latido() {
+  try { writeFileSync("/tmp/worker-alive", String(Date.now())); } catch { /* fuera de Docker */ }
+}
+latido();
+setInterval(latido, 60 * 1000);
 
 // Ping inicial para saber que el process está vivo
 setInterval(() => {

@@ -24,7 +24,6 @@ RUN npm install --omit=dev --no-audit --no-fund
 HEALTHCHECK --interval=5m --timeout=10s --start-period=30s --retries=3 \
   CMD test -f /tmp/worker-alive && find /tmp/worker-alive -mmin -5 | grep -q . || exit 1
 
-# Toca el health-file en cada heartbeat (ver scheduler.ts) — por ahora cada arranque del container cuenta.
-RUN touch /tmp/worker-alive
+# El scheduler toca /tmp/worker-alive cada minuto (ver latido() en scheduler.ts).
 
 CMD ["npm", "run", "start"]

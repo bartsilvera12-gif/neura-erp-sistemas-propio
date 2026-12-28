@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ClipboardList, FlaskConical, Send, ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
+import { ClipboardList, FlaskConical, Send, ArrowLeft, BellOff, CalendarClock, ChevronDown, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
 import { CapaModal } from "@/erp2/components/CapaModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -254,10 +254,7 @@ export default function RecordatoriosClient() {
               </div>
               <label className="flex items-center gap-2.5">
                 <span className="text-xs font-semibold text-slate-600">Hora de envío</span>
-                <span className="relative block w-32">
-                  <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input type="time" disabled={!editable} value={form.hora_envio} onChange={(e) => set("hora_envio", e.target.value)} className={`${CAMPO} pl-9`} />
-                </span>
+                <input type="time" disabled={!editable} value={form.hora_envio} onChange={(e) => set("hora_envio", e.target.value)} className={`${CAMPO} w-32 tabular-nums`} />
               </label>
             </div>
 

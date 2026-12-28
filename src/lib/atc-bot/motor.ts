@@ -184,21 +184,35 @@ export async function pensarRespuesta(args: {
   if (!mensajes.length) throw new Error("No hay mensajes del cliente para responder");
 
   const anthropic = new Anthropic();
-  const r = await anthropic.messages.create({
-    model: MODELO,
-    max_tokens: 1500,
-    system: [
-      {
-        type: "text",
-        text: instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx }),
-      },
-    ],
-    tools: [HERRAMIENTA],
-    tool_choice: { type: "tool", name: "decidir" },
-    messages: mensajes,
-  });
-  const uso = r.content.find((b) => b.type === "tool_use") as Anthropic.ToolUseBlock | undefined;
-  const d = (uso?.input ?? {}) as Partial<DecisionBot>;
+  const system = [
+    {
+      type: "text" as const,
+      text:
+        instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx }) +
+        '\n\nIMPORTANTE: respondé SIEMPRE llamando a la herramienta "decidir" (una sola vez). No escribas texto fuera de ella.',
+    },
+  ];
+  // Algunos modelos no aceptan forzar la herramienta (tool_choice "tool"/"any"): se pide en
+  // las instrucciones, con tool_choice "auto", y se reintenta una vez si no la usó.
+  const llamar = (msgs: Anthropic.MessageParam[]) =>
+    anthropic.messages.create({ model: MODELO, max_tokens: 4000, system, tools: [HERRAMIENTA], tool_choice: { type: "auto" }, messages: msgs });
+  let r = await llamar(mensajes);
+  let uso = r.content.find((b) => b.type === "tool_use") as Anthropic.ToolUseBlock | undefined;
+  if (!uso) {
+    r = await llamar([
+      ...mensajes,
+      { role: "assistant", content: r.content.filter((b) => b.type === "text").length ? r.content.filter((b) => b.type === "text") : [{ type: "text", text: "(sin respuesta)" }] },
+      { role: "user", content: "(Sistema: llamá a la herramienta decidir con tu respuesta.)" },
+    ]);
+    uso = r.content.find((b) => b.type === "tool_use") as Anthropic.ToolUseBlock | undefined;
+  }
+  // Último recurso: el texto que haya escrito, sin tickets ni pase.
+  const textoSuelto = r.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+  const d = (uso?.input ?? { respuesta: textoSuelto, tickets: [], pasar_a_asesor: null }) as Partial<DecisionBot>;
   const idsValidos = new Set(args.ctx.proyectos.map((p) => p.id));
   return {
     respuesta: String(d.respuesta ?? "").trim(),

@@ -146,7 +146,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
     puede_cobrar: puedeCobrarse(pedido),
     puede_pedir_proveedor:
-      pedido.estado === "confirmado" && !pedido.orden_compra_id && items.rows.some((i) => String(i.sku ?? "").toUpperCase().startsWith("FTX-")),
+      pedido.estado === "confirmado" && !pedido.orden_compra_id && items.rows.some((i) => esSkuFastrax(i.sku)),
   };
 }
 
@@ -360,10 +360,13 @@ export async function editarPedido(pool: Pool, q: Quien, id: string, b: Record<s
   });
 }
 
+/** Producto de Fastrax = SKU numérico (API) o FTX-… (catálogo anterior). */
+const esSkuFastrax = (sku: unknown) => /^(\d+|FTX-.*)$/i.test(String(sku ?? "").trim());
+
 const hoyPy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Asuncion" });
 
 /**
- * "Pedir a Fastrax": orden de compra borrador tipo pedido_cliente con los ítems FTX- del
+ * "Pedir a Fastrax": orden de compra borrador tipo pedido_cliente con los ítems de Fastrax del
  * pedido (cantidad completa), al proveedor Fastrax. El pedido pasa a pedido_proveedor.
  * La orden usa el id del pedido como idempotency_key: un doble clic no duplica.
  */
@@ -372,8 +375,8 @@ export async function pedirProveedor(pool: Pool, q: Quien, id: string) {
   if (pedido.estado !== "confirmado") throw new ErrorV2("Solo se pide al proveedor un pedido confirmado");
   if (pedido.orden_compra_id) throw new ErrorV2("Este pedido ya tiene una orden de compra");
   const ftx = (pedido.items as { producto_id: string; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number }[])
-    .filter((i) => String(i.sku ?? "").toUpperCase().startsWith("FTX-"));
-  if (ftx.length === 0) throw new ErrorV2("El pedido no tiene productos de Fastrax (SKU FTX-)");
+    .filter((i) => esSkuFastrax(i.sku));
+  if (ftx.length === 0) throw new ErrorV2("El pedido no tiene productos de Fastrax");
   const { rows: prov } = await pool.query(
     `SELECT id, nombre FROM neura.proveedores WHERE empresa_id = $1::uuid AND nombre ILIKE 'fastrax%' ORDER BY created_at LIMIT 1`,
     [q.empresaId]

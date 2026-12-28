@@ -91,7 +91,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === "ftx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />} Pedir a Fastrax
             </button>
           ) : null}
-          {p.transiciones.filter((t) => t !== "cancelado").map((t) => (
+          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {ACCION_ESTADO[t] ?? t}

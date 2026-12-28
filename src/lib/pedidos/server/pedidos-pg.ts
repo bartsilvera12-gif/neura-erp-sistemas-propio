@@ -416,22 +416,68 @@ export async function pedirProveedor(pool: Pool, q: Quien, id: string) {
   return { orden_compra_id: orden.id, numero: orden.numero };
 }
 
-/** Buscador de productos para cargar pedidos (con stock y el tilde de delivery). */
+/** Otras formas de pedir lo mismo: el vendedor escribe "laptop" y el catálogo dice "NOTEBOOK". */
+const SINONIMOS: Record<string, string[]> = {
+  laptop: ["notebook"], laptops: ["notebook"], portatil: ["notebook"], compu: ["computadora", "notebook"], pc: ["computadora"],
+  tele: ["televisor"], tv: ["televisor"], television: ["televisor"], smarttv: ["televisor"],
+  audifono: ["auricular"], audifonos: ["auricular"], headset: ["auricular"], auriculares: ["auricular"],
+  altavoz: ["parlante"], bocina: ["parlante"], speaker: ["parlante"], parlantes: ["parlante"],
+  celular: ["smartphone", "telefono"], celu: ["smartphone", "telefono"], reloj: ["smartwatch"],
+  heladera: ["refrigerador", "conservadora"], usb: ["pendrive"], cartucho: ["tinta", "toner"],
+  notebooks: ["notebook"], teclados: ["teclado"], impresoras: ["impresora"], monitores: ["monitor"], televisores: ["televisor"],
+};
+
+/** minúsculas y sin tildes, igual que unaccent(lower()) en la base. */
+const plano = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/**
+ * Buscador de productos para cargar pedidos (con stock y el tilde de delivery).
+ * Inteligente: sin tildes, palabras en cualquier orden, en nombre / SKU / código de barras /
+ * palabras clave / marca / categoría, con sinónimos y tolerancia a errores de tipeo (pg_trgm).
+ * Orden por relevancia: lo que ES el producto buscado va primero ("NOTEBOOK DELL…" antes que
+ * "FUNDA PARA NOTEBOOK") y, dentro de eso, lo que tiene stock.
+ */
 export async function buscarProductos(pool: Pool, empresaId: string, q: string) {
-  const args: unknown[] = [empresaId];
+  const texto = plano(q.replace(/[%_\\]/g, " ")).trim().slice(0, 120);
+  const palabras = texto.split(/\s+/).filter(Boolean).slice(0, 6);
+  if (palabras.length === 0) return [];
+  const args: unknown[] = [empresaId, texto];
+  const N = "unaccent(lower(p.nombre))";
+  const EXTRA = "unaccent(lower(COALESCE(p.palabras_clave, '') || ' ' || COALESCE(p.marca, '') || ' ' || COALESCE(c.nombre, '') || ' ' || COALESCE(cp.nombre, '')))";
+  const alguna = (n: number, cond: string) => `EXISTS (SELECT 1 FROM unnest($${n}::text[]) a WHERE ${cond})`;
   let filtro = "";
-  const palabras = q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const enNombre: string[] = [];
+  const inicioPalabra: string[] = [];
+  let primera = "";
   for (const p of palabras) {
-    args.push(`%${p}%`);
-    const a = `$${args.length}`;
-    filtro += ` AND (unaccent(lower(p.nombre)) ILIKE unaccent(lower(${a})) OR p.sku ILIKE ${a} OR COALESCE(p.codigo_barras, '') ILIKE ${a})`;
+    args.push([p, ...(SINONIMOS[p] ?? [])]);
+    const n = args.length;
+    filtro += ` AND ${alguna(n, `${N} LIKE '%' || a || '%'
+        OR lower(p.sku) LIKE '%' || a || '%'
+        OR COALESCE(p.codigo_barras, '') LIKE '%' || a || '%'
+        OR ${EXTRA} LIKE '%' || a || '%'
+        OR (length(a) >= 4 AND a ~ '[a-z]' AND extensions.word_similarity(a, ${N}) >= 0.45)`)}`;
+    enNombre.push(`${alguna(n, `${N} LIKE '%' || a || '%'`)}::int`);
+    inicioPalabra.push(`${alguna(n, `(' ' || ${N}) LIKE '% ' || a || '%'`)}::int`);
+    // El nombre EMPIEZA con lo buscado (también con un error de tipeo: "notebok").
+    if (!primera) primera = alguna(n, `${N} LIKE a || '%' OR (length(a) >= 4 AND extensions.similarity(a, split_part(${N}, ' ', 1)) >= 0.45)`);
   }
   const { rows } = await pool.query(
     `SELECT p.id, p.nombre, p.sku, COALESCE(p.precio_venta, 0)::float AS precio_venta, COALESCE(p.stock_actual, 0)::float AS stock_actual,
-            p.apto_delivery_rapido, p.especificaciones, COALESCE(NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END, NULLIF(p.imagen_url, '')) AS foto
+            p.apto_delivery_rapido, p.especificaciones, p.marca, COALESCE(c.nombre, '') AS categoria,
+            COALESCE(NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END, NULLIF(p.imagen_url, '')) AS foto
        FROM neura.productos p
+       LEFT JOIN neura.categorias_productos c ON c.id = p.categoria_principal_id
+       LEFT JOIN neura.categorias_productos cp ON cp.id = c.parent_id
       WHERE p.empresa_id = $1::uuid AND COALESCE(p.activo, true) ${filtro}
-      ORDER BY lower(p.nombre) LIMIT 25`,
+      ORDER BY (lower(p.sku) = $2::text OR COALESCE(p.codigo_barras, '') = $2::text) DESC,
+               (${primera}) DESC,
+               (${inicioPalabra.join(" + ")}) DESC,
+               (${enNombre.join(" + ")}) DESC,
+               (COALESCE(p.stock_actual, 0) > 0) DESC,
+               extensions.word_similarity($2::text, ${N}) DESC,
+               lower(p.nombre)
+      LIMIT 40`,
     args
   );
   return rows;

@@ -5,9 +5,10 @@
  * Configura cuándo y qué se avisa, y muestra a quién se le escribiría hoy y con qué texto.
  * Esta pantalla NO envía mensajes: todavía no existe el envío.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X } from "lucide-react";
+import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X, Check, UserRound, UsersRound, BellOff as SinAviso } from "lucide-react";
 import { CapaModal } from "@/erp2/components/CapaModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
@@ -483,10 +484,8 @@ function FilaAviso({ a, ver, editable, ocupado, onVer, onDestino }: {
         </td>
         <td className="px-4 py-3.5">
           {editable ? (
-            <select value={a.destino.valor} disabled={ocupado} onChange={(ev) => onDestino(ev.target.value)}
-              className="w-full max-w-[280px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20 disabled:opacity-60">
-              {a.opciones_destino.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
-            </select>
+            <SelectorDestino valor={a.destino.valor} opciones={a.opciones_destino} ocupado={ocupado} onChange={onDestino} />
+
           ) : (
             <span className="block text-sm text-slate-800">{a.destino.nombre || "—"}</span>
           )}
@@ -705,5 +704,103 @@ function BloqueoPorMora({ editable }: { editable: boolean }) {
         </CapaModal>
       ) : null}
     </section>
+  );
+}
+
+/* ───────────────────────── Selector de destino ───────────────────────── */
+
+/** "Contacto adicional · Adm" → { tipo: "Contacto adicional", nombre: "Adm" }. */
+function partesOpcion(o: { valor: string; etiqueta: string }) {
+  const i = o.etiqueta.indexOf(" · ");
+  return i < 0 ? { tipo: o.etiqueta, nombre: "" } : { tipo: o.etiqueta.slice(0, i), nombre: o.etiqueta.slice(i + 3) };
+}
+
+function IconoOpcion({ valor, className }: { valor: string; className: string }) {
+  if (valor === "no_enviar") return <SinAviso className={className} />;
+  if (valor === "grupo") return <UsersRound className={className} />;
+  return <UserRound className={className} />;
+}
+
+/**
+ * Menú propio (no el <select> del navegador). Se dibuja en un portal con posición fija para
+ * que la tabla con scroll no lo recorte; se cierra con Escape, clic afuera o al hacer scroll.
+ */
+function SelectorDestino({ valor, opciones, ocupado, onChange }: {
+  valor: string; opciones: { valor: string; etiqueta: string }[]; ocupado: boolean; onChange: (valor: string) => void;
+}) {
+  const boton = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; arriba: boolean } | null>(null);
+  const actual = opciones.find((o) => o.valor === valor) ?? opciones[0];
+  const p = actual ? partesOpcion(actual) : { tipo: "—", nombre: "" };
+
+  const abrir = () => {
+    const r = boton.current?.getBoundingClientRect();
+    if (!r) return;
+    const alto = opciones.length * 52 + 12;
+    const arriba = r.bottom + alto > window.innerHeight - 8 && r.top - alto > 8;
+    setPos({ left: r.left, top: arriba ? r.top - 6 : r.bottom + 6, width: Math.max(r.width, 260), arriba });
+  };
+
+  useEffect(() => {
+    if (!pos) return;
+    const cerrar = () => setPos(null);
+    const clic = (e: MouseEvent) => {
+      if (menu.current?.contains(e.target as Node) || boton.current?.contains(e.target as Node)) return;
+      cerrar();
+    };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { cerrar(); boton.current?.focus(); } };
+    document.addEventListener("mousedown", clic);
+    document.addEventListener("keydown", tecla);
+    window.addEventListener("scroll", cerrar, true);
+    window.addEventListener("resize", cerrar);
+    return () => {
+      document.removeEventListener("mousedown", clic);
+      document.removeEventListener("keydown", tecla);
+      window.removeEventListener("scroll", cerrar, true);
+      window.removeEventListener("resize", cerrar);
+    };
+  }, [pos]);
+
+  return (
+    <>
+      <button ref={boton} type="button" disabled={ocupado} aria-haspopup="listbox" aria-expanded={!!pos} onClick={() => (pos ? setPos(null) : abrir())}
+        className={`flex w-full max-w-[280px] items-center gap-2.5 rounded-xl border bg-white px-3 py-2 text-left shadow-sm transition disabled:opacity-60 ${pos ? "border-[#4FAEB2] ring-2 ring-[#4FAEB2]/20" : "border-slate-200 hover:border-[#4FAEB2]/60"}`}>
+        <IconoOpcion valor={valor} className={`h-4 w-4 shrink-0 ${valor === "no_enviar" ? "text-slate-400" : "text-[#4FAEB2]"}`} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium text-slate-800">{p.nombre || p.tipo}</span>
+          {p.nombre ? <span className="block truncate text-[11px] text-slate-500">{p.tipo}</span> : null}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${pos ? "rotate-180" : ""}`} />
+      </button>
+      {pos
+        ? createPortal(
+            <div ref={menu} role="listbox"
+              style={{ position: "fixed", left: pos.left, top: pos.top, width: pos.width, transform: pos.arriba ? "translateY(-100%)" : undefined }}
+              className="z-[60] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              {opciones.map((o) => {
+                const q = partesOpcion(o);
+                const elegida = o.valor === valor;
+                const separa = o.valor === "no_enviar" && opciones.length > 1;
+                return (
+                  <div key={o.valor} className={separa ? "mt-1 border-t border-slate-100 pt-1" : ""}>
+                    <button type="button" role="option" aria-selected={elegida}
+                      onClick={() => { setPos(null); if (!elegida) onChange(o.valor); }}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${elegida ? "bg-[#4FAEB2]/10" : "hover:bg-slate-50"}`}>
+                      <IconoOpcion valor={o.valor} className={`h-4 w-4 shrink-0 ${o.valor === "no_enviar" ? "text-slate-400" : "text-[#4FAEB2]"}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-[13px] font-medium ${o.valor === "no_enviar" ? "text-slate-600" : "text-slate-800"}`}>{q.nombre || q.tipo}</span>
+                        {q.nombre ? <span className="block truncate text-[11px] text-slate-500">{q.tipo}</span> : null}
+                      </span>
+                      {elegida ? <Check className="h-4 w-4 shrink-0 text-[#3F8E91]" /> : null}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>,
+            document.body
+          )
+        : null}
+    </>
   );
 }

@@ -18,6 +18,7 @@ type CampoTexto = "texto_emision" | "texto_recordatorio" | "texto_vencimiento" |
 
 type Config = {
   envio_activo: boolean;
+  activo_desde: string | null;
   dia_emision: number;
   dia_recordatorio: number;
   avisar_vencimiento: boolean;
@@ -66,7 +67,7 @@ type FilaCorrida = {
   telefono: string | null;
   total: number;
   cuotas: number;
-  estado: "simulado" | "omitido";
+  estado: "simulado" | "omitido" | "pendiente" | "enviando" | "enviado" | "error";
   motivo: string | null;
   mensaje: string;
 };
@@ -154,6 +155,7 @@ export default function RecordatoriosClient() {
   }, [load]);
 
   const editable = !!datos?.puede_editar;
+  const enviando = !!datos && datos.config.envio_activo && !!datos.config.activo_desde;
   const hayCambios = useMemo(() => !!datos && !!form && JSON.stringify(form) !== JSON.stringify(datos.config), [datos, form]);
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
@@ -232,12 +234,7 @@ export default function RecordatoriosClient() {
         </button>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <BellOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-        <p className="text-sm text-amber-800">
-          <b className="font-semibold">Modo de prueba: no se le envía ningún mensaje a ningún cliente.</b> Cada día, a la hora configurada, el sistema solo anota a quién le habría escrito y qué. Lo ves abajo, en «Registro del modo de prueba».
-        </p>
-      </div>
+      {datos ? <EstadoEnvio config={datos.config} hoy={datos.hoy} editable={editable} onCambio={() => void load(true)} /> : null}
 
       {error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
       {aviso ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{aviso}</p> : null}
@@ -430,7 +427,7 @@ export default function RecordatoriosClient() {
           </section>
 
           {/* Registro del modo de prueba */}
-          <RegistroPrueba historial={datos.historial} hoy={datos.hoy} hora={datos.config.hora_envio} />
+          <RegistroPrueba historial={datos.historial} hoy={datos.hoy} hora={datos.config.hora_envio} activo={enviando} />
 
           {/* 5 · Bloqueo por falta de pago */}
           <BloqueoPorMora editable={editable} />
@@ -898,7 +895,6 @@ function GruposCorrida({ filas, vacio }: { filas: FilaCorrida[]; vacio: string }
     <ul className="divide-y divide-slate-100">
       {grupos.map(([clave, fs]) => {
         const [fecha, tipo] = clave.split("|") as [string, TipoAviso];
-        const si = fs.filter((f) => f.estado === "simulado");
         const ver = abierto === clave;
         return (
           <li key={clave}>
@@ -908,8 +904,7 @@ function GruposCorrida({ filas, vacio }: { filas: FilaCorrida[]; vacio: string }
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-800">{TITULO_AVISO[tipo]}</span>
                 <span className="block text-xs text-slate-500">
-                  Se le habría enviado a {si.length} {si.length === 1 ? "cliente" : "clientes"} · {fmtGs(si.reduce((s, x) => s + x.total, 0))}
-                  {fs.length > si.length ? ` · ${fs.length - si.length} sin enviar` : ""}
+                  {resumenGrupo(fs)}
                 </span>
               </span>
               <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${ver ? "rotate-180" : ""}`} />
@@ -927,8 +922,8 @@ function GruposCorrida({ filas, vacio }: { filas: FilaCorrida[]; vacio: string }
                             <span className="block truncate text-xs text-slate-500">A {f.destino || "—"}{f.telefono ? ` · ${fmtTel(f.telefono)}` : ""}</span>
                           </span>
                           <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-slate-800">{fmtGs(f.total)}</span>
-                          <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${f.estado === "simulado" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-slate-100 text-slate-600 ring-slate-200"}`}>
-                            {f.estado === "simulado" ? "Se le habría enviado" : f.motivo ?? "No se le habría enviado"}
+                          <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${ESTADO_ENVIO[f.estado].clase}`}>
+                            {f.estado === "omitido" || f.estado === "error" ? f.motivo ?? ESTADO_ENVIO[f.estado].texto : ESTADO_ENVIO[f.estado].texto}
                           </span>
                           <button type="button" onClick={() => setMensaje(mensaje === k ? null : k)} className="text-xs font-semibold text-[#3F8E91] hover:underline">
                             {mensaje === k ? "Ocultar mensaje" : "Ver mensaje"}
@@ -948,8 +943,107 @@ function GruposCorrida({ filas, vacio }: { filas: FilaCorrida[]; vacio: string }
   );
 }
 
-/** Lo que el sistema anotó cada día (sin enviar) y un ensayo de cualquier fecha. */
-function RegistroPrueba({ historial, hoy, hora }: { historial: FilaCorrida[]; hoy: string; hora: string }) {
+const ESTADO_ENVIO: Record<FilaCorrida["estado"], { texto: string; clase: string }> = {
+  enviado: { texto: "Enviado", clase: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  simulado: { texto: "Se le habría enviado (prueba)", clase: "bg-sky-50 text-sky-700 ring-sky-200" },
+  pendiente: { texto: "En cola para enviar", clase: "bg-amber-50 text-amber-700 ring-amber-200" },
+  enviando: { texto: "Envío sin confirmar: revisar", clase: "bg-amber-50 text-amber-700 ring-amber-200" },
+  omitido: { texto: "No se le envió", clase: "bg-slate-100 text-slate-600 ring-slate-200" },
+  error: { texto: "Falló el envío", clase: "bg-rose-50 text-rose-700 ring-rose-200" },
+};
+
+function resumenGrupo(fs: FilaCorrida[]): string {
+  const n = (e: FilaCorrida["estado"]) => fs.filter((f) => f.estado === e).length;
+  const partes: string[] = [];
+  if (n("enviado")) partes.push(`${n("enviado")} ${n("enviado") === 1 ? "enviado" : "enviados"}`);
+  if (n("simulado")) partes.push(`se le habría enviado a ${n("simulado")}`);
+  if (n("pendiente")) partes.push(`${n("pendiente")} en cola`);
+  if (n("error") + n("enviando")) partes.push(`${n("error") + n("enviando")} con problema`);
+  if (n("omitido")) partes.push(`${n("omitido")} sin enviar`);
+  const total = fs.filter((f) => f.estado !== "omitido").reduce((s, x) => s + x.total, 0);
+  return `${partes.join(" · ")} · ${fmtGs(total)}`;
+}
+
+/** Cartel de estado del envío, con el botón para pausarlo o reanudarlo. */
+function EstadoEnvio({ config, hoy, editable, onCambio }: { config: Config; hoy: string; editable: boolean; onCambio: () => void }) {
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const activo = config.envio_activo && !!config.activo_desde;
+  const yaEnvia = activo && (config.activo_desde as string) <= hoy;
+
+  const cambiar = async (valor: boolean) => {
+    setOcupado(true);
+    setError(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/recordatorios/envio", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ activo: valor }),
+      });
+      const j = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+      if (!res.ok || !j?.success) throw new Error(j?.error ?? "No se pudo cambiar");
+      setConfirmar(false);
+      onCambio();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cambiar");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <>
+      <div className={`flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3 ${activo ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+        {activo ? <Send className="h-4 w-4 shrink-0 text-emerald-600" /> : <BellOff className="h-4 w-4 shrink-0 text-amber-600" />}
+        <p className={`min-w-0 flex-1 text-sm ${activo ? "text-emerald-900" : "text-amber-800"}`}>
+          {yaEnvia ? (
+            <><b className="font-semibold">Envío activo.</b> Cada día que toca un aviso, a partir de las {config.hora_envio}, se les envía por WhatsApp a los clientes.</>
+          ) : activo ? (
+            <><b className="font-semibold">Envío programado: empieza el {fmtFecha(config.activo_desde)}.</b> Hasta ese día no se le envía nada a ningún cliente; el sistema solo anota a quién le habría escrito.</>
+          ) : (
+            <><b className="font-semibold">Envíos en pausa: no se le envía ningún mensaje a ningún cliente.</b> El sistema solo anota cada día a quién le habría escrito y qué.</>
+          )}
+        </p>
+        {editable ? (
+          activo ? (
+            <button type="button" onClick={() => void cambiar(false)} disabled={ocupado}
+              className="shrink-0 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100 disabled:opacity-60">
+              {ocupado ? "Pausando…" : "Pausar envíos"}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirmar(true)} disabled={ocupado}
+              className="shrink-0 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-800 shadow-sm hover:bg-amber-100 disabled:opacity-60">
+              Activar envíos
+            </button>
+          )
+        ) : null}
+      </div>
+      {error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
+      {confirmar ? (
+        <CapaModal onClose={ocupado ? undefined : () => setConfirmar(false)}>
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="px-6 py-5">
+              <h3 className="text-base font-semibold text-slate-900">¿Activar el envío a clientes?</h3>
+              <p className="mt-2 text-sm text-slate-600">
+                Desde {config.activo_desde && config.activo_desde > hoy ? `el ${fmtFecha(config.activo_desde)}` : "hoy"}, cada día que toque un aviso se les va a enviar un mensaje real de WhatsApp a los clientes, a partir de las {config.hora_envio}.
+              </p>
+              <p className="mt-2 text-sm text-slate-600">Podés pausarlo cuando quieras desde esta misma pantalla.</p>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
+              <button type="button" onClick={() => setConfirmar(false)} disabled={ocupado} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+              <button type="button" onClick={() => void cambiar(true)} disabled={ocupado} className="rounded-xl bg-[#4FAEB2] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#3F8E91] disabled:bg-slate-300">
+                {ocupado ? "Activando…" : "Sí, activar envíos"}
+              </button>
+            </div>
+          </div>
+        </CapaModal>
+      ) : null}
+    </>
+  );
+}
+/** Lo que el sistema envió o anotó cada día y un ensayo de cualquier fecha. */
+function RegistroPrueba({ historial, hoy, hora, activo }: { historial: FilaCorrida[]; hoy: string; hora: string; activo: boolean }) {
   const [fecha, setFecha] = useState(hoy);
   const [ensayo, setEnsayo] = useState<{ fecha: string; tipos: TipoAviso[]; filas: FilaCorrida[] } | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -978,9 +1072,9 @@ function RegistroPrueba({ historial, hoy, hora }: { historial: FilaCorrida[]; ho
     <section className={`${TARJETA} overflow-hidden`}>
       <div className="border-b border-slate-100 px-6 py-4">
         <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-          <ClipboardList className="h-4 w-4 text-[#4FAEB2]" /> Registro del modo de prueba
+          <ClipboardList className="h-4 w-4 text-[#4FAEB2]" /> Registro de avisos
         </h2>
-        <p className="mt-0.5 text-xs text-slate-500">Lo que el sistema anotó cada día a partir de las {hora}: a quién le habría escrito y qué. No se envió nada.</p>
+        <p className="mt-0.5 text-xs text-slate-500">{activo ? `Lo que el sistema envió o anotó cada día a partir de las ${hora}, cliente por cliente.` : `Lo que el sistema anotó cada día a partir de las ${hora}: a quién le habría escrito y qué. No se envió nada.`}</p>
       </div>
       <GruposCorrida filas={historial} vacio="Todavía no hay nada anotado. Se anota los días que toca algún aviso; el próximo es el de factura emitida." />
 

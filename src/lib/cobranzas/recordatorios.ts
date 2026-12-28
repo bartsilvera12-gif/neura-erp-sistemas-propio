@@ -33,6 +33,8 @@ const ESTADOS_NO_DEUDA = ["pagado", "anulado", "corregida nc"];
 
 export type ConfigRecordatorios = {
   envio_activo: boolean;
+  /** Primer día (YYYY-MM-DD) en que se envía de verdad. Antes de esa fecha solo se anota. */
+  activo_desde: string | null;
   dia_emision: number;
   dia_recordatorio: number;
   avisar_vencimiento: boolean;
@@ -72,6 +74,7 @@ const FIRMA_POR_DEFECTO = "Departamento de Administración\nNeura";
 
 const CONFIG_BASE: ConfigRecordatorios = {
   envio_activo: false,
+  activo_desde: null,
   dia_emision: 1,
   dia_recordatorio: 8,
   avisar_vencimiento: true,
@@ -95,6 +98,7 @@ export async function leerConfig(schemaRaw: string, empresaId: string): Promise<
   if (!r) return { ...CONFIG_BASE };
   return {
     envio_activo: r.envio_activo === true,
+    activo_desde: r.activo_desde ? (r.activo_desde instanceof Date ? r.activo_desde.toISOString() : String(r.activo_desde)).slice(0, 10) : null,
     dia_emision: Number(r.dia_emision) || CONFIG_BASE.dia_emision,
     dia_recordatorio: Number(r.dia_recordatorio) || CONFIG_BASE.dia_recordatorio,
     avisar_vencimiento: r.avisar_vencimiento !== false,
@@ -110,7 +114,7 @@ export async function leerConfig(schemaRaw: string, empresaId: string): Promise<
   };
 }
 
-export type ConfigEditable = Omit<ConfigRecordatorios, "envio_activo" | "updated_at">;
+export type ConfigEditable = Omit<ConfigRecordatorios, "envio_activo" | "activo_desde" | "updated_at">;
 
 /** Valida y normaliza lo que llega del formulario. `envio_activo` NO se puede cambiar desde acá. */
 export function parseConfig(b: Record<string, unknown>): ConfigEditable {
@@ -168,6 +172,8 @@ export type DestinoAviso = {
   /** Valor del selector: "principal", "no_enviar", "grupo" o "contacto:<id>". */
   valor: string;
   nombre: string;
+  /** Solo para grupos: el identificador del grupo de WhatsApp. */
+  jid?: string | null;
   /** Teléfono en formato internacional (595…) o null si no es un celular válido. */
   telefono: string | null;
   telefono_cargado: string;
@@ -414,7 +420,7 @@ export async function armarVistaPrevia(schemaRaw: string, empresaId: string, hoy
     } else if (d?.destino === "grupo") {
       const jid = String(d.grupo_jid ?? "");
       const nombre = String(d.grupo_nombre ?? "").trim() || "Grupo de WhatsApp";
-      destino = { tipo: "grupo", valor: "grupo", nombre, telefono: null, telefono_cargado: "", problema: jid.endsWith("@g.us") ? null : "El grupo ya no existe en Conversaciones" };
+      destino = { tipo: "grupo", valor: "grupo", nombre, jid: jid.endsWith("@g.us") ? jid : null, telefono: null, telefono_cargado: "", problema: jid.endsWith("@g.us") ? null : "El grupo ya no existe en Conversaciones" };
       opciones.push({ valor: "grupo", etiqueta: `Grupo de WhatsApp · ${nombre}` });
     } else if (d?.destino === "contacto") {
       const k = suyos.find((x) => String(x.id) === String(d.contacto_id));
@@ -564,13 +570,26 @@ export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: stri
   return url;
 }
 
-/* ───────────────────────── Corrida diaria (MODO DE PRUEBA) ───────────────────────── */
+/* ───────────────────────── Corrida diaria ───────────────────────── */
 
 /**
- * Corrida diaria de recordatorios. EN ESTA FASE SOLO REGISTRA: calcula a quién le tocaría
- * cada aviso hoy y lo guarda en `cobranza_recordatorio_envios` con estado "simulado".
- * Acá no hay ninguna llamada a WhatsApp: a los clientes no les llega nada.
+ * Corrida diaria de recordatorios. La llama el cron cada 15 minutos.
+ *
+ *  · MODO DE PRUEBA (envío apagado, o antes de `activo_desde`): solo anota a quién le tocaría
+ *    cada aviso, con estado "simulado". No se llama a WhatsApp.
+ *  · ENVÍO ACTIVO: anota cada aviso como "pendiente" y los va enviando de a pocos por corrida,
+ *    con pausa entre uno y otro (para no mandar decenas de mensajes de golpe desde el número).
+ *
+ * Garantías del envío:
+ *  · un aviso por (día, tipo, cliente): la clave única impide anotarlo dos veces;
+ *  · antes de enviar se vuelve a calcular la deuda: si el cliente pagó entre que se anotó y
+ *    que le tocaba el turno, no se le envía;
+ *  · cada fila se "toma" (pendiente → enviando) antes de enviar; si algo falla a mitad, queda
+ *    en "enviando" o "error" y NO se reintenta sola, para no duplicar mensajes;
+ *  · solo se envía dentro del horario (desde la hora configurada hasta las 19:00).
  */
+
+export type EstadoEnvio = "simulado" | "omitido" | "pendiente" | "enviando" | "enviado" | "error";
 
 export type FilaCorrida = {
   fecha: string;
@@ -579,10 +598,11 @@ export type FilaCorrida = {
   cliente: string;
   destino: string;
   telefono: string | null;
+  /** A dónde se manda: número@s.whatsapp.net o el id del grupo. */
+  jid: string | null;
   total: number;
   cuotas: number;
-  /** simulado = se le habría enviado · omitido = no se le habría enviado (ver motivo). */
-  estado: "simulado" | "omitido";
+  estado: EstadoEnvio;
   motivo: string | null;
   mensaje: string;
 };
@@ -594,8 +614,17 @@ const MOTIVO: Record<EstadoAviso, string | null> = {
   no_enviar: "Está excluido de los recordatorios",
 };
 
+const HORA_FIN_ENVIO = "19:00";
+const MAX_POR_CORRIDA = 15;
+const PAUSA_ENTRE_ENVIOS_MS = 3000;
+
 function horaPy(now: Date): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hour12: false }).format(now).replace(/^24/, "00");
+}
+
+/** ¿Ese día se envía de verdad? */
+export function envioActivoEn(cfg: Pick<ConfigRecordatorios, "envio_activo" | "activo_desde">, fecha: string): boolean {
+  return cfg.envio_activo && !!cfg.activo_desde && fecha >= cfg.activo_desde;
 }
 
 /** Qué avisos tocan en `fecha` según los días configurados. */
@@ -622,6 +651,7 @@ export async function calcularCorrida(schemaRaw: string, empresaId: string, cfg:
       cliente: a.cliente,
       destino: a.destino.tipo === "grupo" ? `Grupo · ${a.destino.nombre}` : a.destino.nombre,
       telefono: a.destino.telefono,
+      jid: a.destino.tipo === "grupo" ? (a.destino.jid ?? null) : a.destino.telefono ? `${a.destino.telefono}@s.whatsapp.net` : null,
       total: a.total,
       cuotas: a.facturas.length,
       estado: a.estado === "listo" ? "simulado" : "omitido",
@@ -631,40 +661,107 @@ export async function calcularCorrida(schemaRaw: string, empresaId: string, cfg:
   );
 }
 
-/**
- * La llama el cron cada 15 minutos. A partir de la hora configurada registra lo del día;
- * la clave única (día, aviso, cliente) hace que cada aviso se anote una sola vez.
- */
-export async function registrarCorridaDelDia(schemaRaw: string, empresaId: string, ahora: Date): Promise<{ fecha: string; estado: string; nuevos: number }> {
+export type ResultadoCorrida = { fecha: string; modo: "simulacion" | "envio"; estado: string; nuevos: number; enviados: number; errores: number; pendientes: number };
+
+export async function registrarCorridaDelDia(
+  schemaRaw: string,
+  empresaId: string,
+  ahora: Date,
+  enviar: (puente: string, digitos: string, texto: string, jid: string) => Promise<{ ok: boolean; waMessageId?: string | null; error?: string }>
+): Promise<ResultadoCorrida> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const fecha = hoyAsuncionYmd(ahora);
   const cfg = await leerConfig(schema, empresaId);
-  if (horaPy(ahora) < cfg.hora_envio) return { fecha, estado: "antes_de_hora", nuevos: 0 };
+  const activo = envioActivoEn(cfg, fecha);
+  const base: ResultadoCorrida = { fecha, modo: activo ? "envio" : "simulacion", estado: "ok", nuevos: 0, enviados: 0, errores: 0, pendientes: 0 };
+  const hora = horaPy(ahora);
+  if (hora < cfg.hora_envio) return { ...base, estado: "antes_de_hora" };
+
   const filas = await calcularCorrida(schema, empresaId, cfg, fecha);
-  if (filas.length === 0) return { fecha, estado: "sin_avisos", nuevos: 0 };
   const t = quoteSchemaTable(schema, "cobranza_recordatorio_envios");
-  let nuevos = 0;
+
+  // 1) Anotar lo del día (una sola vez por aviso y cliente).
   for (const f of filas) {
+    const estado: EstadoEnvio = f.estado === "omitido" ? "omitido" : activo && f.jid ? "pendiente" : activo ? "omitido" : "simulado";
+    const motivo = estado === "omitido" && !f.motivo ? "Sin destino válido" : f.motivo;
     const r = await pool().query(
-      `INSERT INTO ${t} (empresa_id, fecha, tipo, cliente_id, cliente, destino, telefono, total, cuotas, estado, motivo, mensaje)
-       VALUES ($1::uuid, $2::date, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12)
+      `INSERT INTO ${t} (empresa_id, fecha, tipo, cliente_id, cliente, destino, telefono, jid, total, cuotas, estado, motivo, mensaje)
+       VALUES ($1::uuid, $2::date, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        ON CONFLICT (empresa_id, fecha, tipo, cliente_id) DO NOTHING`,
-      [empresaId, f.fecha, f.tipo, f.cliente_id, f.cliente, f.destino, f.telefono, f.total, f.cuotas, f.estado, f.motivo, f.mensaje]
+      [empresaId, f.fecha, f.tipo, f.cliente_id, f.cliente, f.destino, f.telefono, f.jid, f.total, f.cuotas, estado, motivo, f.mensaje]
     );
-    nuevos += r.rowCount ?? 0;
+    base.nuevos += r.rowCount ?? 0;
   }
-  return { fecha, estado: "simulacion", nuevos };
+  if (!activo) return base;
+
+  // 2) Enviar los pendientes de hoy, de a pocos.
+  const contar = async () =>
+    Number((await pool().query(`SELECT count(*)::int AS n FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'`, [empresaId, fecha])).rows[0]?.n ?? 0);
+  if (hora >= HORA_FIN_ENVIO) return { ...base, estado: "fuera_de_horario", pendientes: await contar() };
+
+  const { rows: pendientes } = await pool().query(
+    `SELECT id::text AS id, tipo, cliente_id::text AS cliente_id FROM ${t}
+      WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'
+      ORDER BY created_at, cliente LIMIT $3`,
+    [empresaId, fecha, MAX_POR_CORRIDA]
+  );
+  if (pendientes.length === 0) return base;
+
+  const vigente = new Map(filas.map((f) => [`${f.tipo}|${f.cliente_id}`, f]));
+  const puente = await puenteWhatsappCobranzas(schema, empresaId);
+  let primero = true;
+  for (const p of pendientes as Array<{ id: string; tipo: string; cliente_id: string }>) {
+    // Tomar la fila: si otra corrida ya la tomó, se saltea.
+    const tomada = await pool().query(`UPDATE ${t} SET estado = 'enviando' WHERE id = $1::uuid AND estado = 'pendiente' RETURNING id`, [p.id]);
+    if ((tomada.rowCount ?? 0) === 0) continue;
+
+    const f = vigente.get(`${p.tipo}|${p.cliente_id}`);
+    if (!f || f.estado === "omitido" || !f.jid) {
+      // Cambió desde que se anotó: pagó, cargó una promesa o quedó sin destino.
+      await pool().query(`UPDATE ${t} SET estado = 'omitido', motivo = $2 WHERE id = $1::uuid`, [p.id, f?.motivo ?? "Ya no tenía la cuota pendiente al momento de enviar"]);
+      continue;
+    }
+    if (!primero) await new Promise((r) => setTimeout(r, PAUSA_ENTRE_ENVIOS_MS));
+    primero = false;
+    let res: { ok: boolean; waMessageId?: string | null; error?: string };
+    try {
+      res = await enviar(puente, f.jid.split("@")[0]!, f.mensaje, f.jid);
+    } catch (e) {
+      res = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+    if (res.ok) {
+      base.enviados += 1;
+      await pool().query(
+        `UPDATE ${t} SET estado = 'enviado', enviado_at = now(), wa_message_id = $2, mensaje = $3, destino = $4, telefono = $5, jid = $6, total = $7, cuotas = $8, motivo = NULL WHERE id = $1::uuid`,
+        [p.id, res.waMessageId ?? null, f.mensaje, f.destino, f.telefono, f.jid, f.total, f.cuotas]
+      );
+    } else {
+      base.errores += 1;
+      await pool().query(`UPDATE ${t} SET estado = 'error', motivo = $2 WHERE id = $1::uuid`, [p.id, (res.error ?? "WhatsApp no aceptó el mensaje").slice(0, 300)]);
+    }
+  }
+  return { ...base, pendientes: await contar() };
+}
+
+/** Activa o pausa el envío real. Al activar, `desde` es el primer día en que se envía. */
+export async function cambiarEnvio(schemaRaw: string, empresaId: string, activo: boolean, desde: string | null, usuarioId: string): Promise<void> {
+  const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "cobranza_recordatorios_config");
+  const r = await pool().query(
+    `UPDATE ${t} SET envio_activo = $2, activo_desde = CASE WHEN $2 THEN $3::date ELSE activo_desde END, updated_at = now(), updated_by = $4::uuid WHERE empresa_id = $1::uuid`,
+    [empresaId, activo, desde, usuarioId]
+  );
+  if ((r.rowCount ?? 0) === 0) throw new RecordatorioError("Primero guardá la configuración.");
 }
 
 /** Lo registrado en los últimos `dias` días, lo más nuevo primero. */
 export async function leerHistorial(schemaRaw: string, empresaId: string, dias = 45): Promise<FilaCorrida[]> {
   const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "cobranza_recordatorio_envios");
   const { rows } = await pool().query(
-    `SELECT fecha::text AS fecha, tipo, cliente_id::text AS cliente_id, cliente, destino, telefono, total, cuotas, estado, motivo, mensaje
+    `SELECT fecha::text AS fecha, tipo, cliente_id::text AS cliente_id, cliente, destino, telefono, jid, total, cuotas, estado, motivo, mensaje
        FROM ${t}
       WHERE empresa_id = $1::uuid AND fecha >= (now() AT TIME ZONE 'America/Asuncion')::date - $2::int
       ORDER BY fecha DESC, tipo, total DESC
-      LIMIT 600`,
+      LIMIT 800`,
     [empresaId, dias]
   );
   return (rows as Record<string, unknown>[]).map((r) => ({
@@ -674,9 +771,10 @@ export async function leerHistorial(schemaRaw: string, empresaId: string, dias =
     cliente: String(r.cliente ?? ""),
     destino: String(r.destino ?? ""),
     telefono: (r.telefono as string | null) ?? null,
+    jid: (r.jid as string | null) ?? null,
     total: Number(r.total) || 0,
     cuotas: Number(r.cuotas) || 0,
-    estado: r.estado === "omitido" ? "omitido" : "simulado",
+    estado: String(r.estado) as EstadoEnvio,
     motivo: (r.motivo as string | null) ?? null,
     mensaje: String(r.mensaje ?? ""),
   }));

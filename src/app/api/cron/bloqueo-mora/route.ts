@@ -16,6 +16,7 @@ import {
   type ClienteMora,
 } from "@/lib/cobranzas/bloqueo-mora";
 import { registrarCorridaDelDia } from "@/lib/cobranzas/recordatorios";
+import { sendTextViaBaileysBridge } from "@/lib/chat/outbound-send-dispatch";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 
 export const runtime = "nodejs";
@@ -135,10 +136,10 @@ async function handle(req: NextRequest) {
       salida.aviso = "ya corrió hoy";
     }
 
-    // 4) Recordatorios de cobranza por WhatsApp — MODO DE PRUEBA: solo anota a quién le tocaría
-    //    cada aviso hoy. No envía nada. Aislado: si falla, no afecta al bloqueo.
+    // 4) Recordatorios de cobranza por WhatsApp — anota a quién le toca cada aviso hoy y, si el envío
+    //    está activo (config de la pantalla), los envía de a pocos. Aislado: si falla, no afecta al bloqueo.
     try {
-      salida.recordatorios = await registrarCorridaDelDia(await fetchDataSchemaForEmpresaId(empresaId), empresaId, now);
+      salida.recordatorios = await registrarCorridaDelDia(await fetchDataSchemaForEmpresaId(empresaId), empresaId, now, sendTextViaBaileysBridge);
     } catch (e) {
       salida.recordatorios = { error: e instanceof Error ? e.message : String(e) };
     }

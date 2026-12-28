@@ -40,6 +40,8 @@ export type ConfigRecordatorios = {
   avisar_vencimiento: boolean;
   dia_aviso_corte: number;
   hora_envio: string; // HH:MM
+  /** Segundos de espera entre un mensaje y el siguiente. */
+  pausa_segundos: number;
   datos_pago: string;
   firma: string;
   texto_emision: string;
@@ -80,6 +82,7 @@ const CONFIG_BASE: ConfigRecordatorios = {
   avisar_vencimiento: true,
   dia_aviso_corte: 12,
   hora_envio: "09:00",
+  pausa_segundos: 3,
   datos_pago: "",
   firma: FIRMA_POR_DEFECTO,
   texto_emision: TEXTOS_POR_DEFECTO.emision,
@@ -104,6 +107,7 @@ export async function leerConfig(schemaRaw: string, empresaId: string): Promise<
     avisar_vencimiento: r.avisar_vencimiento !== false,
     dia_aviso_corte: Number(r.dia_aviso_corte) || CONFIG_BASE.dia_aviso_corte,
     hora_envio: String(r.hora_envio ?? CONFIG_BASE.hora_envio).slice(0, 5),
+    pausa_segundos: Number(r.pausa_segundos) || CONFIG_BASE.pausa_segundos,
     datos_pago: typeof r.datos_pago === "string" ? r.datos_pago : "",
     firma: texto(r.firma, FIRMA_POR_DEFECTO),
     texto_emision: texto(r.texto_emision, TEXTOS_POR_DEFECTO.emision),
@@ -125,6 +129,8 @@ export function parseConfig(b: Record<string, unknown>): ConfigEditable {
   };
   const hora = String(b.hora_envio ?? "").trim();
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new RecordatorioError("La hora de envío no es válida.");
+  const pausa = Math.round(Number(b.pausa_segundos ?? CONFIG_BASE.pausa_segundos));
+  if (!Number.isFinite(pausa) || pausa < 1 || pausa > 60) throw new RecordatorioError("Pausa entre mensajes: elegí entre 1 y 60 segundos.");
   const largo = (v: unknown, max: number, nombre: string) => {
     const s = String(v ?? "").replace(/\r\n/g, "\n").trim();
     if (s.length > max) throw new RecordatorioError(`${nombre}: el texto es demasiado largo.`);
@@ -136,6 +142,7 @@ export function parseConfig(b: Record<string, unknown>): ConfigEditable {
     avisar_vencimiento: b.avisar_vencimiento !== false,
     dia_aviso_corte: dia(b.dia_aviso_corte, "Día del aviso de corte"),
     hora_envio: hora,
+    pausa_segundos: pausa,
     datos_pago: largo(b.datos_pago, 800, "Datos de pago"),
     firma: largo(b.firma, 200, "Firma"),
     texto_emision: largo(b.texto_emision, 1500, "Texto del aviso de emisión"),
@@ -151,15 +158,15 @@ export async function guardarConfig(schemaRaw: string, empresaId: string, cfg: C
   const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "cobranza_recordatorios_config");
   await pool().query(
     `INSERT INTO ${t} (empresa_id, dia_recordatorio, avisar_vencimiento, dia_aviso_corte, hora_envio, datos_pago, firma,
-                       texto_recordatorio, texto_vencimiento, texto_mora, updated_at, updated_by, dia_emision, texto_emision)
-     VALUES ($1::uuid, $2, $3, $4, $5::time, $6, $7, $8, $9, $10, now(), $11::uuid, $12, $13)
+                       texto_recordatorio, texto_vencimiento, texto_mora, updated_at, updated_by, dia_emision, texto_emision, pausa_segundos)
+     VALUES ($1::uuid, $2, $3, $4, $5::time, $6, $7, $8, $9, $10, now(), $11::uuid, $12, $13, $14)
      ON CONFLICT (empresa_id) DO UPDATE SET
        dia_recordatorio = EXCLUDED.dia_recordatorio, avisar_vencimiento = EXCLUDED.avisar_vencimiento,
        dia_aviso_corte = EXCLUDED.dia_aviso_corte, hora_envio = EXCLUDED.hora_envio, datos_pago = EXCLUDED.datos_pago,
        firma = EXCLUDED.firma, texto_recordatorio = EXCLUDED.texto_recordatorio, texto_vencimiento = EXCLUDED.texto_vencimiento,
-       texto_mora = EXCLUDED.texto_mora, dia_emision = EXCLUDED.dia_emision, texto_emision = EXCLUDED.texto_emision, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+       texto_mora = EXCLUDED.texto_mora, dia_emision = EXCLUDED.dia_emision, texto_emision = EXCLUDED.texto_emision, pausa_segundos = EXCLUDED.pausa_segundos, updated_at = now(), updated_by = EXCLUDED.updated_by`,
     [empresaId, cfg.dia_recordatorio, cfg.avisar_vencimiento, cfg.dia_aviso_corte, cfg.hora_envio, cfg.datos_pago, cfg.firma,
-      cfg.texto_recordatorio, cfg.texto_vencimiento, cfg.texto_mora, usuarioId, cfg.dia_emision, cfg.texto_emision]
+      cfg.texto_recordatorio, cfg.texto_vencimiento, cfg.texto_mora, usuarioId, cfg.dia_emision, cfg.texto_emision, cfg.pausa_segundos]
   );
 }
 
@@ -616,7 +623,8 @@ const MOTIVO: Record<EstadoAviso, string | null> = {
 
 const HORA_FIN_ENVIO = "19:00";
 const MAX_POR_CORRIDA = 15;
-const PAUSA_ENTRE_ENVIOS_MS = 3000;
+/** Tiempo máximo que una corrida dedica a esperar entre mensajes (el cron vuelve a los 15 min). */
+const TOPE_ESPERA_CORRIDA_S = 200;
 
 function horaPy(now: Date): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hour12: false }).format(now).replace(/^24/, "00");
@@ -703,7 +711,7 @@ export async function registrarCorridaDelDia(
     `SELECT id::text AS id, tipo, cliente_id::text AS cliente_id FROM ${t}
       WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'
       ORDER BY created_at, cliente LIMIT $3`,
-    [empresaId, fecha, MAX_POR_CORRIDA]
+    [empresaId, fecha, Math.max(1, Math.min(MAX_POR_CORRIDA, Math.floor(TOPE_ESPERA_CORRIDA_S / cfg.pausa_segundos) + 1))]
   );
   if (pendientes.length === 0) return base;
 
@@ -721,7 +729,7 @@ export async function registrarCorridaDelDia(
       await pool().query(`UPDATE ${t} SET estado = 'omitido', motivo = $2 WHERE id = $1::uuid`, [p.id, f?.motivo ?? "Ya no tenía la cuota pendiente al momento de enviar"]);
       continue;
     }
-    if (!primero) await new Promise((r) => setTimeout(r, PAUSA_ENTRE_ENVIOS_MS));
+    if (!primero) await new Promise((r) => setTimeout(r, cfg.pausa_segundos * 1000));
     primero = false;
     let res: { ok: boolean; waMessageId?: string | null; error?: string };
     try {

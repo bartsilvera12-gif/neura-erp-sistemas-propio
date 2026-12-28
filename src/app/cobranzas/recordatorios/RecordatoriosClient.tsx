@@ -24,6 +24,7 @@ type Config = {
   avisar_vencimiento: boolean;
   dia_aviso_corte: number;
   hora_envio: string;
+  pausa_segundos: number;
   datos_pago: string;
   firma: string;
   texto_emision: string;
@@ -258,6 +259,19 @@ export default function RecordatoriosClient() {
                   <input type="time" disabled={!editable} value={form.hora_envio} onChange={(e) => set("hora_envio", e.target.value)} className={`${CAMPO} pl-9`} />
                 </span>
               </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 bg-slate-50/60 px-6 py-3">
+              <label className="flex items-center gap-2.5">
+                <span className="text-xs font-semibold text-slate-600">Pausa entre un mensaje y el siguiente</span>
+                <input type="number" min={1} max={60} step={1} disabled={!editable} value={form.pausa_segundos}
+                  onChange={(e) => set("pausa_segundos", Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))))}
+                  className={`${CAMPO} w-20 text-center tabular-nums`} />
+                <span className="text-xs text-slate-600">segundos</span>
+              </label>
+              <p className="text-xs text-slate-500">
+                Los avisos salen de a uno, con esta espera entre cada uno, en tandas de hasta {Math.max(1, Math.min(15, Math.floor(200 / (form.pausa_segundos || 1)) + 1))} mensajes cada 15 minutos (hasta las 19:00).
+              </p>
             </div>
 
             <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">

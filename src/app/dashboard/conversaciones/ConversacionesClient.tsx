@@ -1,6 +1,7 @@
 "use client";
 
 import ImagenPegada, { imagenDelPortapapeles } from "@/components/chat/ImagenPegada";
+import { useAtcBot, AtcModoSelector, AtcBadgeBot, AtcBotonConversacion } from "@/components/atc-bot/AtcBotBandeja";
 import TextoConEnlaces from "@/components/chat/TextoConEnlaces";
 import PanelArchivosChat, { type MensajeArchivo } from "./PanelArchivosChat";
 import { textoDeMensajeDeSistema, textoDeVistaPrevia } from "@/lib/chat/message-erp-display";
@@ -1290,6 +1291,15 @@ export function ConversacionesClient({
     const url = new URL(window.location.href);
     url.searchParams.delete("c");
     window.history.replaceState({}, "", url.pathname + url.search);
+  }, []);
+  // Aviso del bot de ATC con la bandeja ya abierta: abre esa conversación sin recargar.
+  useEffect(() => {
+    const abrir = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) setSelectedId(id);
+    };
+    window.addEventListener("neura:abrir-conversacion", abrir);
+    return () => window.removeEventListener("neura:abrir-conversacion", abrir);
   }, []);
   const [selectedAttribution, setSelectedAttribution] = useState<{
     source_url: string;
@@ -3212,7 +3222,12 @@ export function ConversacionesClient({
 
   // La búsqueda es server-side (debouncedQ → backend). El inbox trae SOLO abiertas/pendientes
   // (el backend ya no devuelve finalizadas ni buscando), así que no hace falta filtrar localmente.
-  const visibleConversations = conversations;
+  // Bot de ATC (sólo agentes de Atención al Cliente y admin): separa lo que lleva el bot de lo de los asesores.
+  const atcBot = useAtcBot(mode === "inbox");
+  const visibleConversations =
+    atcBot.visible && mode === "inbox"
+      ? conversations.filter((c) => (atcBot.modo === "bot" ? atcBot.botIds.has(c.id) : !atcBot.botIds.has(c.id)))
+      : conversations;
 
   const selected = conversations.find((c) => c.id === selectedId);
 
@@ -3997,7 +4012,8 @@ export function ConversacionesClient({
 
       {mode === "inbox" || mode === "historial" ? (
         <div className="flex flex-wrap items-center gap-2 shrink-0 min-w-0">
-          {mode === "inbox" ? (
+          {/* Con el selector Asesor/Bot de ATC, la pestaña sola de "Inbox" sobra. */}
+          {mode === "inbox" && (hasActiveBotFlows || !atcBot.visible) ? (
             <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 w-fit shrink-0">
               <button type="button" className={tabClass(vista === "inbox")} onClick={() => setVista("inbox")}>
                 Inbox
@@ -4009,6 +4025,7 @@ export function ConversacionesClient({
               ) : null}
             </div>
           ) : null}
+          {mode === "inbox" ? <AtcModoSelector atc={atcBot} total={visibleConversations.length} /> : null}
           <div className="relative flex-1 min-w-[10rem]">
             <input
               type="search"
@@ -4292,6 +4309,7 @@ export function ConversacionesClient({
                         <span className={`min-w-0 truncate text-[14px] text-slate-900 ${c.unread_count > 0 ? "font-bold" : "font-semibold"}`}>
                           {cardName}
                         </span>
+                        <AtcBadgeBot atc={atcBot} id={c.id} />
                         <HaceCuantoLista c={c} bot={vista === "bot"} />
                       </div>
                       <div className="text-[11px] text-slate-500 truncate tabular-nums">
@@ -4511,6 +4529,7 @@ export function ConversacionesClient({
                                 Transferir
                               </button>
                             ) : null}
+                            <AtcBotonConversacion atc={atcBot} conversationId={selected.id} queueId={selected.queue_id} />
                             {puedeSoporte ? (
                               <button
                                 type="button"

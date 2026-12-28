@@ -19,7 +19,8 @@
  * waMessageId. Ese segundo endpoint es el que attachéa la URL del archivo
  * a la fila ya persistida acá.
  */
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { atenderConversacionAtc } from "@/lib/atc-bot/atender";
 import {
   saveIncomingMessage,
   isChatChannelType,
@@ -491,6 +492,13 @@ export async function POST(request: NextRequest) {
       } else {
         await applyInboundWindowAndAssignRest(supabase, schema, empresaId, conversationId);
       }
+    }
+
+    // Bot de IA de Atención al Cliente: corre después de responder al puente. Si está apagado o la
+    // conversación no es de la cola ATC, no hace nada (ver src/lib/atc-bot/atender.ts).
+    if (!fromMe && !esGrupo && !result.skipped_duplicate) {
+      const mensajeId = (result as { message_id?: string | null }).message_id ?? null;
+      after(() => atenderConversacionAtc({ empresaId, conversationId, mensajeId }));
     }
 
     // Alta de lead CRM para entrantes por QR/Baileys (igual que los webhooks YCloud y Meta;

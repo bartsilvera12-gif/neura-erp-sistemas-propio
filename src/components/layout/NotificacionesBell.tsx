@@ -1,6 +1,7 @@
 "use client";
 
 import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
+import AtcAvisoAsesor, { EVENTO_ATC_PIDE_ASESOR } from "@/components/atc-bot/AtcAvisoAsesor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -96,6 +97,10 @@ type Notificacion = {
     conversation_id?: string;
     /** Soporte: el ticket del aviso. */
     ticket_id?: string;
+    /** Bot de ATC: el cliente necesita un asesor (sale la ventanita). */
+    atc_pide_asesor?: boolean;
+    motivo?: string;
+    urgente?: boolean;
     /** Compras: la orden/solicitud y a qué bandeja llevar. */
     orden_id?: string;
     bandeja?: string;
@@ -315,6 +320,7 @@ export default function NotificacionesBell() {
   const chatInternoAvisadosRef = useRef<Set<string>>(new Set());
   /** Avisos del sistema ya mostrados, para no repetirlos en cada recarga. */
   const avisadosFueraRef = useRef<Set<string>>(new Set());
+  const atcAvisadosRef = useRef<Set<string>>(new Set());
   const [permisoAviso, setPermisoAviso] = useState<EstadoPermiso>("default");
 
   useEffect(() => {
@@ -345,6 +351,23 @@ export default function NotificacionesBell() {
       if (res.ok && j?.success && j.data) {
         setItems(j.data.notificaciones);
         setNoLeidas(j.data.no_leidas);
+        // Bot de ATC pidió un asesor: ventanita (aunque el ERP esté a la vista). Sigue saliendo hasta que la abran.
+        for (const n of j.data.notificaciones) {
+          if (n.leida_at || !n.metadata?.atc_pide_asesor || atcAvisadosRef.current.has(n.id)) continue;
+          atcAvisadosRef.current.add(n.id);
+          window.dispatchEvent(
+            new CustomEvent(EVENTO_ATC_PIDE_ASESOR, {
+              detail: {
+                id: n.id,
+                titulo: n.titulo,
+                cuerpo: n.cuerpo ?? "",
+                conversationId: n.metadata.conversation_id ?? null,
+                urgente: n.metadata.urgente === true,
+                motivo: n.metadata.motivo ?? null,
+              },
+            })
+          );
+        }
         // Llegó un gasto para Directorio: que el aviso emergente (y la bandeja de Gastos,
         // si está abierta) se actualicen ya, sin esperar su próxima consulta.
         const nuevosDir = j.data.notificaciones.filter(
@@ -644,6 +667,7 @@ export default function NotificacionesBell() {
 
   return (
     <div className="relative" ref={panelRef}>
+      <AtcAvisoAsesor />
       <button
         type="button"
         onClick={() => {

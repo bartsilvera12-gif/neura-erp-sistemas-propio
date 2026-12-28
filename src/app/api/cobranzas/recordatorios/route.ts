@@ -5,7 +5,7 @@ import { DIA_CORTE } from "@/lib/cobranzas/bloqueo-mora";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import {
-  RecordatorioError, TEXTOS_POR_DEFECTO, VARIABLES, armarVistaPrevia, guardarConfig, leerConfig, leerHistorial, parseConfig, proximoDia,
+  RecordatorioError, TEXTOS_POR_DEFECTO, VARIABLES, armarVistaPrevia, diaEfectivo, guardarConfig, leerConfig, leerHistorial, parseConfig, proximoDia,
 } from "@/lib/cobranzas/recordatorios";
 import { errorResponse, successResponse } from "@/lib/api/response";
 
@@ -34,9 +34,9 @@ export async function GET(request: Request) {
         variables: VARIABLES,
         textos_por_defecto: TEXTOS_POR_DEFECTO,
         proximos: {
-          emision: proximoDia(hoy, config.dia_emision),
-          recordatorio: proximoDia(hoy, config.dia_recordatorio),
-          mora: proximoDia(hoy, config.dia_aviso_corte),
+          emision: diaEfectivo(proximoDia(hoy, config.dia_emision), "emision"),
+          recordatorio: diaEfectivo(proximoDia(hoy, config.dia_recordatorio), "recordatorio"),
+          mora: diaEfectivo(proximoDia(hoy, config.dia_aviso_corte), "mora"),
         },
         avisos,
         historial,

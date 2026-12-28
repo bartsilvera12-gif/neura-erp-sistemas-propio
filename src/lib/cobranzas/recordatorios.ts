@@ -487,7 +487,10 @@ export async function armarVistaPrevia(schemaRaw: string, empresaId: string, hoy
     // emisión = cuotas del mes; recordatorio = las que vencen después de hoy; vencimiento = las que vencen hoy.
     const paraEmision = corrida ? porVencer.filter((f) => f.vencimiento.slice(0, 7) === hoy.slice(0, 7)) : porVencer;
     const paraRecordatorio = corrida ? porVencer.filter((f) => f.vencimiento > hoy) : porVencer;
-    const paraVencimiento = corrida ? porVencer.filter((f) => f.vencimiento === hoy) : porVencer;
+    // Vencimiento: las que vencen hoy, más las que vencieron en el domingo o feriado inmediatamente anterior
+    // (ese día no se pudo avisar). Van sin la marca de "venció el…".
+    const desdeVenc = diasSinEnvioAntes(hoy).at(-1) ?? hoy;
+    const paraVencimiento = corrida ? facturas.filter((f) => f.vencimiento >= desdeVenc && f.vencimiento <= hoy).map((f) => ({ ...f, vencida: false })) : porVencer;
     if (paraEmision.length > 0) out.emision.push(armar("emision", paraEmision, false));
     if (paraRecordatorio.length > 0) out.recordatorio.push(armar("recordatorio", paraRecordatorio, false));
     if (paraVencimiento.length > 0) out.vencimiento.push(armar("vencimiento", paraVencimiento, false));
@@ -593,7 +596,7 @@ export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: stri
  *    que le tocaba el turno, no se le envía;
  *  · cada fila se "toma" (pendiente → enviando) antes de enviar; si algo falla a mitad, queda
  *    en "enviando" o "error" y NO se reintenta sola, para no duplicar mensajes;
- *  · solo se envía dentro del horario (desde la hora configurada hasta las 18:00).
+ *  · solo se envía dentro del horario (lunes a viernes hasta las 18:00, sábados hasta las 12:00; domingos y feriados no).
  */
 
 export type EstadoEnvio = "simulado" | "omitido" | "pendiente" | "enviando" | "enviado" | "error";
@@ -621,7 +624,68 @@ const MOTIVO: Record<EstadoAviso, string | null> = {
   no_enviar: "Está excluido de los recordatorios",
 };
 
-const HORA_FIN_ENVIO = "18:00";
+/**
+ * Horario para contactar por cobranza (guía de SEDECO): lunes a viernes hasta las 18:00,
+ * sábados hasta las 12:00; domingos y feriados no se envía.
+ */
+const HORA_FIN_SEMANA = "18:00";
+const HORA_FIN_SABADO = "12:00";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const utc = (fecha: string) => new Date(`${fecha}T12:00:00Z`);
+const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+const sumarDias = (fecha: string, n: number) => ymd(new Date(utc(fecha).getTime() + n * 86400000));
+
+/** Domingo de Pascua (algoritmo de Gauss/Butcher). */
+function pascua(anio: number): string {
+  const a = anio % 19, b = Math.floor(anio / 100), c = anio % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${anio}-${pad2(mes)}-${pad2(dia)}`;
+}
+
+/** Feriados nacionales de Paraguay en su fecha de calendario (los traslados por decreto no están). */
+const FERIADOS_FIJOS = ["01-01", "03-01", "05-01", "05-14", "05-15", "06-12", "08-15", "09-29", "12-08", "12-25"];
+
+export function esFeriado(fecha: string): boolean {
+  if (FERIADOS_FIJOS.includes(fecha.slice(5))) return true;
+  const p = pascua(Number(fecha.slice(0, 4)));
+  return fecha === sumarDias(p, -3) || fecha === sumarDias(p, -2); // Jueves y Viernes Santo
+}
+
+/** ¿Ese día se puede enviar? (lunes a sábado, no feriado) */
+export function esDiaDeEnvio(fecha: string): boolean {
+  return utc(fecha).getUTCDay() !== 0 && !esFeriado(fecha);
+}
+
+function horaFinDe(fecha: string): string {
+  return utc(fecha).getUTCDay() === 6 ? HORA_FIN_SABADO : HORA_FIN_SEMANA;
+}
+
+/** Los domingos/feriados seguidos justo antes de `fecha` (del más cercano al más lejano). */
+function diasSinEnvioAntes(fecha: string): string[] {
+  const out: string[] = [];
+  for (let d = sumarDias(fecha, -1); !esDiaDeEnvio(d) && out.length < 10; d = sumarDias(d, -1)) out.push(d);
+  return out;
+}
+
+/** Los domingos/feriados seguidos justo después de `fecha`. */
+function diasSinEnvioDespues(fecha: string): string[] {
+  const out: string[] = [];
+  for (let d = sumarDias(fecha, 1); !esDiaDeEnvio(d) && out.length < 10; d = sumarDias(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * Día en que sale realmente un aviso programado para `fecha`: si cae domingo o feriado pasa al
+ * siguiente día de envío; el aviso de corte se adelanta al anterior (tiene que llegar antes del corte).
+ */
+export function diaEfectivo(fecha: string, tipo: TipoAviso): string {
+  let d = fecha;
+  for (let i = 0; i < 10 && !esDiaDeEnvio(d); i++) d = sumarDias(d, tipo === "mora" ? -1 : 1);
+  return d;
+}
 /** Cuánto dura como máximo una tanda de envío; el cron vuelve a llamar cada 15 minutos y sigue. */
 const DURACION_TANDA_MS = 13.5 * 60 * 1000;
 /** Evita dos tandas a la vez en este proceso. */
@@ -636,17 +700,22 @@ export function envioActivoEn(cfg: Pick<ConfigRecordatorios, "envio_activo" | "a
   return cfg.envio_activo && !!cfg.activo_desde && fecha >= cfg.activo_desde;
 }
 
-/** Qué avisos tocan en `fecha` según los días configurados. */
+/**
+ * Qué avisos tocan en `fecha` según los días configurados. En domingo o feriado no toca ninguno:
+ * los de esos días salen el siguiente día de envío (el aviso de corte, el anterior).
+ */
 export function tiposDeFecha(cfg: ConfigRecordatorios, fecha: string): TipoAviso[] {
-  const dd = Number(fecha.slice(8, 10));
+  if (!esDiaDeEnvio(fecha)) return [];
+  const dia = (f: string) => Number(f.slice(8, 10));
+  const hoyYAntes = [fecha, ...diasSinEnvioAntes(fecha)].map(dia);
+  const hoyYDespues = [fecha, ...diasSinEnvioDespues(fecha)].map(dia);
   const tipos: TipoAviso[] = [];
-  if (dd === cfg.dia_emision) tipos.push("emision");
-  if (dd === cfg.dia_recordatorio) tipos.push("recordatorio");
+  if (hoyYAntes.includes(cfg.dia_emision)) tipos.push("emision");
+  if (hoyYAntes.includes(cfg.dia_recordatorio)) tipos.push("recordatorio");
   if (cfg.avisar_vencimiento) tipos.push("vencimiento");
-  if (dd === cfg.dia_aviso_corte) tipos.push("mora");
+  if (hoyYDespues.includes(cfg.dia_aviso_corte)) tipos.push("mora");
   return tipos;
 }
-
 /** Lo que correspondería avisar en `fecha`. Solo lee. */
 export async function calcularCorrida(schemaRaw: string, empresaId: string, cfg: ConfigRecordatorios, fecha: string): Promise<FilaCorrida[]> {
   const tipos = tiposDeFecha(cfg, fecha);
@@ -708,7 +777,7 @@ export async function registrarCorridaDelDia(
   const pendientes = Number(
     (await pool().query(`SELECT count(*)::int AS n FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'`, [empresaId, fecha])).rows[0]?.n ?? 0
   );
-  if (hora >= HORA_FIN_ENVIO) return { ...base, estado: "fuera_de_horario", pendientes };
+  if (hora >= horaFinDe(fecha)) return { ...base, estado: "fuera_de_horario", pendientes };
   if (pendientes === 0) return base;
   if (tandaEnCurso) return { ...base, estado: "enviando", pendientes };
 
@@ -742,7 +811,7 @@ async function enviarTanda(
   while (Date.now() < fin) {
     // Config fresca en cada vuelta: respeta "Pausar envíos" y cambios de pausa al instante.
     const cfg = await leerConfig(schema, empresaId);
-    if (!envioActivoEn(cfg, fecha) || hoyAsuncionYmd(new Date()) !== fecha || horaPy(new Date()) >= HORA_FIN_ENVIO) return;
+    if (!envioActivoEn(cfg, fecha) || hoyAsuncionYmd(new Date()) !== fecha || horaPy(new Date()) >= horaFinDe(fecha)) return;
 
     const { rows: u } = await pool().query(`SELECT max(enviado_at) AS ultimo FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date`, [empresaId, fecha]);
     const ultimo = Math.max(ultimoIntento, u[0]?.ultimo ? new Date(u[0].ultimo as string).getTime() : 0);

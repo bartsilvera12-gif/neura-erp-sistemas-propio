@@ -262,7 +262,7 @@ export default function RecordatoriosClient() {
               <div className="min-w-0 flex-1 basis-72">
                 <p className="text-sm font-semibold text-slate-800">Pausa entre un mensaje y el siguiente</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Los avisos salen de a uno, con esta espera entre cada uno (máximo 10 minutos). Solo se envía desde la hora de envío hasta las 18:00; lo que no llegue a salir ese día no se envía.
+                  Los avisos salen de a uno, con esta espera entre cada uno (máximo 10 minutos). Se envía de lunes a viernes desde la hora de envío hasta las 18:00 y los sábados hasta las 12:00. Domingos y feriados no se envía: el aviso pasa al siguiente día hábil (el de corte, al anterior).
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">

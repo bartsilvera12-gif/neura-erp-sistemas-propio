@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, Users } from "lucide-react";
+import { ArrowLeft, BellOff, CalendarClock, ChevronDown, Clock, Landmark, Lock, MessageSquareText, RefreshCw, Save, ShieldOff, Users, X } from "lucide-react";
+import { CapaModal } from "@/erp2/components/CapaModal";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 type TipoAviso = "emision" | "recordatorio" | "vencimiento" | "mora";
@@ -411,6 +412,9 @@ export default function RecordatoriosClient() {
             ) : null}
           </section>
 
+          {/* 5 · Bloqueo por falta de pago */}
+          <BloqueoPorMora editable={editable} />
+
           {/* Guardar: barra fija abajo */}
           {editable ? (
             <div className="sticky bottom-4 z-10">
@@ -514,5 +518,192 @@ function FilaAviso({ a, ver, editable, ocupado, onVer, onDestino }: {
         </tr>
       ) : null}
     </>
+  );
+}
+
+/* ───────────────────────── Bloqueo por falta de pago ───────────────────────── */
+
+type ClienteMora = {
+  cliente_id: string;
+  cliente: string;
+  servicio: string;
+  cuotas_vencidas: number;
+  deuda: number;
+  promesa_fecha: string | null;
+  accion: "bloquear" | "ya_bloqueado" | "sin_dominio" | "sin_proyecto" | "no_responde";
+  dominios: string[];
+};
+type DatosMora = { hoy: string; modo: "simulacion" | "activo"; dia_corte: number; caen_hoy: ClienteMora[] };
+
+const NO_SE_PUEDE: Record<string, string> = {
+  ya_bloqueado: "Ya está bloqueado",
+  sin_dominio: "No tiene el dominio cargado",
+  sin_proyecto: "No tiene proyecto asociado",
+  no_responde: "Su sistema no responde al bloqueo",
+};
+
+/**
+ * Bloquea ahora a quienes hoy les corresponde, con las mismas reglas del bloqueo automático
+ * (las calcula el servidor). Siempre pide confirmación mostrando a quién.
+ */
+function BloqueoPorMora({ editable }: { editable: boolean }) {
+  const [d, setD] = useState<DatosMora | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [confirmar, setConfirmar] = useState(false);
+  const [bloqueando, setBloqueando] = useState(false);
+  const [resultado, setResultado] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setCargando(true);
+    setError(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/bloqueo-mora", { cache: "no-store" });
+      const j = (await res.json().catch(() => null)) as { success?: boolean; data?: DatosMora; error?: string } | null;
+      if (!res.ok || !j?.success || !j.data) throw new Error(j?.error ?? "No se pudo cargar");
+      setD(j.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cargar");
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const bloqueables = (d?.caen_hoy ?? []).filter((c) => c.accion === "bloquear");
+  const resto = (d?.caen_hoy ?? []).filter((c) => c.accion !== "bloquear");
+
+  const bloquear = async () => {
+    setBloqueando(true);
+    setError(null);
+    try {
+      const res = await fetchWithSupabaseSession("/api/cobranzas/bloqueo-mora", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirmar: true, cliente_ids: bloqueables.map((c) => c.cliente_id) }),
+      });
+      const j = (await res.json().catch(() => null)) as { success?: boolean; data?: { bloqueados: string[]; no_bloqueados: string[] }; error?: string } | null;
+      if (!res.ok || !j?.success || !j.data) throw new Error(j?.error ?? "No se pudo bloquear");
+      const n = j.data.bloqueados.length;
+      setResultado(
+        n === 0
+          ? "No se bloqueó a nadie: la situación cambió desde que se cargó la lista."
+          : `Se bloqueó el sistema de ${n} ${n === 1 ? "cliente" : "clientes"}: ${j.data.bloqueados.join(", ")}.` +
+            (j.data.no_bloqueados.length ? ` No se pudo con: ${j.data.no_bloqueados.join(", ")}.` : "")
+      );
+      setConfirmar(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo bloquear");
+      setConfirmar(false);
+    } finally {
+      setBloqueando(false);
+    }
+  };
+
+  return (
+    <section className={TARJETA}>
+      <div className="flex flex-wrap items-center gap-4 px-6 py-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <ShieldOff className="h-4 w-4 text-rose-500" /> Bloquear sistemas por falta de pago
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Mismas reglas que el bloqueo automático: solo SaaS y Web, con cuota vencida, pasado el día {d?.dia_corte ?? 13} y sin promesa de pago vigente.
+          </p>
+          <p className="mt-2 text-sm text-slate-700">
+            {cargando && !d ? (
+              "Calculando a quién le corresponde…"
+            ) : d ? (
+              d.caen_hoy.length === 0 ? (
+                "Hoy no le corresponde bloqueo a nadie."
+              ) : (
+                <>
+                  Hoy les corresponde bloqueo a <b className="font-semibold">{d.caen_hoy.length}</b> {d.caen_hoy.length === 1 ? "cliente" : "clientes"}:{" "}
+                  <b className="font-semibold">{bloqueables.length}</b> se {bloqueables.length === 1 ? "puede" : "pueden"} bloquear ahora
+                  {resto.length ? ` y ${resto.length} no (ya bloqueados o sin dominio cargado)` : ""}.
+                </>
+              )
+            ) : null}
+          </p>
+          <Link href="/cobranzas/bloqueos" className="mt-1 inline-block text-xs font-semibold text-[#3F8E91] no-underline hover:underline">
+            Ver el detalle en Bloqueos por falta de pago
+          </Link>
+        </div>
+        {editable ? (
+          <button type="button" onClick={() => { setResultado(null); setConfirmar(true); }} disabled={bloqueables.length === 0 || cargando}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-300">
+            <Lock className="h-4 w-4" /> Bloquear sistemas{bloqueables.length ? ` (${bloqueables.length})` : ""}
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="border-t border-rose-100 bg-rose-50 px-6 py-3 text-sm text-rose-700">{error}</p> : null}
+      {resultado ? <p className="border-t border-emerald-100 bg-emerald-50 px-6 py-3 text-sm text-emerald-700">{resultado}</p> : null}
+
+      {confirmar && d ? (
+        <CapaModal onClose={bloqueando ? undefined : () => setConfirmar(false)}>
+          <div className="flex max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-4">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-semibold text-slate-900">
+                  ¿Bloquear el sistema de {bloqueables.length} {bloqueables.length === 1 ? "cliente" : "clientes"}?
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">Se les corta el acceso ahora mismo. Se desbloquean solos cuando se registra el pago o se carga una promesa de pago.</p>
+              </div>
+              <button type="button" onClick={() => setConfirmar(false)} disabled={bloqueando} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Se van a bloquear</p>
+              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {bloqueables.map((c) => (
+                  <li key={c.cliente_id} className="flex items-start gap-3 px-4 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-slate-800">{c.cliente}</span>
+                      <span className="block truncate text-xs text-slate-500">{c.servicio} · {c.dominios.join(", ") || "sin dominio"}</span>
+                    </span>
+                    <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-slate-800">
+                      {fmtGs(c.deuda)}
+                      <span className="block text-xs font-normal text-slate-500">{c.cuotas_vencidas} {c.cuotas_vencidas === 1 ? "cuota vencida" : "cuotas vencidas"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {resto.length ? (
+                <>
+                  <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500">No se van a tocar</p>
+                  <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/60">
+                    {resto.map((c) => (
+                      <li key={c.cliente_id} className="flex items-center gap-3 px-4 py-2.5">
+                        <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{c.cliente}</span>
+                        <span className="whitespace-nowrap text-xs text-slate-500">{NO_SE_PUEDE[c.accion] ?? c.accion}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {d.modo === "simulacion" ? (
+                <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                  El bloqueo automático está en modo simulación (no bloquea solo). Este botón sí bloquea de verdad.
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-6 py-4">
+              <button type="button" onClick={() => setConfirmar(false)} disabled={bloqueando} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                Cancelar
+              </button>
+              <button type="button" onClick={() => void bloquear()} disabled={bloqueando}
+                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:bg-slate-300">
+                <Lock className="h-4 w-4" /> {bloqueando ? "Bloqueando…" : `Sí, bloquear ${bloqueables.length} ${bloqueables.length === 1 ? "sistema" : "sistemas"}`}
+              </button>
+            </div>
+          </div>
+        </CapaModal>
+      ) : null}
+    </section>
   );
 }

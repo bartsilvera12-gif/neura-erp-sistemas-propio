@@ -265,14 +265,14 @@ export default function PedidoNuevo() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl pb-24 lg:pb-10">
+    <div className="mx-auto max-w-6xl pb-24 xl:pb-10">
       <header className="mb-5">
         <Link href="/ventas/pedidos" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Pedidos</Link>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Nuevo pedido</h1>
         <p className="text-sm text-slate-500">Elegí el cliente, sumá los productos y definí la entrega.</p>
       </header>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-5">
 
       {/* Cliente */}
@@ -342,19 +342,19 @@ export default function PedidoNuevo() {
                     <FotoProducto src={p.foto} alt={p.nombre} size={56} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium leading-snug text-slate-800">{p.nombre}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                        <span className="text-sm font-semibold tabular-nums text-slate-900">{gs(p.precio_venta)}</span>
+                        <Stock stock={p.stock_actual} />
                         <span>{p.sku ?? "—"}</span>
                         {p.categoria ? <span>· {p.categoria}</span> : null}
-                        <Stock stock={p.stock_actual} />
                         {p.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{gs(p.precio_venta)}</span>
                   </button>
                   {p.especificaciones?.trim() ? (
                     <button type="button" onClick={() => setFicha({ producto: p, delBuscador: true })} title="Ver características"
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900">
-                      <ListChecks className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Características</span>
+                      <ListChecks className="h-3.5 w-3.5" /> <span className="hidden md:inline">Características</span>
                     </button>
                   ) : null}
                 </div>
@@ -482,7 +482,7 @@ export default function PedidoNuevo() {
       </div>
 
       {/* Resumen (escritorio): siempre a la vista mientras se carga el pedido */}
-      <aside className="hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-4 lg:block">
+      <aside className="hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:sticky xl:top-4 xl:block">
         <h2 className="text-sm font-semibold text-slate-900">Resumen</h2>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-slate-500">Cliente</dt><dd className="truncate text-right font-medium text-slate-800">{cliente?.nombre ?? (nombre.trim() || "Sin elegir")}</dd></div>
@@ -501,7 +501,7 @@ export default function PedidoNuevo() {
       </div>
 
       {/* Barra fija (celular y tablet) */}
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur xl:hidden">
         {error ? <p className="mb-2 text-sm text-rose-600">{error}</p> : null}
         <div className="flex items-center justify-between gap-3">
           <div className="text-sm text-slate-600">

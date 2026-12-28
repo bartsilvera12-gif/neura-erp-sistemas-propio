@@ -261,14 +261,17 @@ export default function RecordatoriosClient() {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 bg-slate-50/60 px-6 py-3">
               <label className="flex items-center gap-2.5">
                 <span className="text-xs font-semibold text-slate-600">Pausa entre un mensaje y el siguiente</span>
-                <input type="number" min={1} max={60} step={1} disabled={!editable} value={form.pausa_segundos}
-                  onChange={(e) => set("pausa_segundos", Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))))}
-                  className={`${CAMPO} w-20 text-center tabular-nums`} />
-                <span className="text-xs text-slate-600">segundos</span>
+                <input type="number" min={0} max={10} step={1} disabled={!editable} aria-label="Minutos de pausa" value={Math.floor(form.pausa_segundos / 60)}
+                  onChange={(e) => set("pausa_segundos", Math.max(1, Math.min(600, Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))) * 60 + (form.pausa_segundos % 60))))}
+                  className={`${CAMPO} w-16 text-center tabular-nums`} />
+                <span className="text-xs text-slate-600">min</span>
+                <input type="number" min={0} max={59} step={1} disabled={!editable} aria-label="Segundos de pausa" value={form.pausa_segundos % 60}
+                  onChange={(e) => set("pausa_segundos", Math.max(1, Math.min(600, Math.floor(form.pausa_segundos / 60) * 60 + Math.max(0, Math.min(59, Math.round(Number(e.target.value) || 0))))))}
+                  className={`${CAMPO} w-16 text-center tabular-nums`} />
+                <span className="text-xs text-slate-600">seg</span>
               </label>
               <p className="text-xs text-slate-500">
-                Los avisos salen de a uno, con esta espera entre cada uno, en tandas de hasta {Math.max(1, Math.min(15, Math.floor(200 / (form.pausa_segundos || 1)) + 1))} mensajes cada 15 minutos (hasta las 19:00).
-              </p>
+                Los avisos salen de a uno, con esta espera entre cada uno (máximo 10 minutos). Solo se envía desde la hora de envío hasta las 18:00; lo que no llegue a salir ese día no se envía.              </p>
             </div>
 
             <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">

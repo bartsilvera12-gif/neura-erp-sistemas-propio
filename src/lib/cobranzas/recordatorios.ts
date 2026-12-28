@@ -130,7 +130,7 @@ export function parseConfig(b: Record<string, unknown>): ConfigEditable {
   const hora = String(b.hora_envio ?? "").trim();
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new RecordatorioError("La hora de envío no es válida.");
   const pausa = Math.round(Number(b.pausa_segundos ?? CONFIG_BASE.pausa_segundos));
-  if (!Number.isFinite(pausa) || pausa < 1 || pausa > 60) throw new RecordatorioError("Pausa entre mensajes: elegí entre 1 y 60 segundos.");
+  if (!Number.isFinite(pausa) || pausa < 1 || pausa > 600) throw new RecordatorioError("Pausa entre mensajes: elegí entre 1 segundo y 10 minutos.");
   const largo = (v: unknown, max: number, nombre: string) => {
     const s = String(v ?? "").replace(/\r\n/g, "\n").trim();
     if (s.length > max) throw new RecordatorioError(`${nombre}: el texto es demasiado largo.`);
@@ -584,8 +584,8 @@ export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: stri
  *
  *  · MODO DE PRUEBA (envío apagado, o antes de `activo_desde`): solo anota a quién le tocaría
  *    cada aviso, con estado "simulado". No se llama a WhatsApp.
- *  · ENVÍO ACTIVO: anota cada aviso como "pendiente" y los va enviando de a pocos por corrida,
- *    con pausa entre uno y otro (para no mandar decenas de mensajes de golpe desde el número).
+ *  · ENVÍO ACTIVO: anota cada aviso como "pendiente" y los envía de a uno, en segundo plano,
+ *    con la pausa configurada entre uno y otro.
  *
  * Garantías del envío:
  *  · un aviso por (día, tipo, cliente): la clave única impide anotarlo dos veces;
@@ -593,7 +593,7 @@ export async function puenteWhatsappCobranzas(schemaRaw: string, empresaId: stri
  *    que le tocaba el turno, no se le envía;
  *  · cada fila se "toma" (pendiente → enviando) antes de enviar; si algo falla a mitad, queda
  *    en "enviando" o "error" y NO se reintenta sola, para no duplicar mensajes;
- *  · solo se envía dentro del horario (desde la hora configurada hasta las 19:00).
+ *  · solo se envía dentro del horario (desde la hora configurada hasta las 18:00).
  */
 
 export type EstadoEnvio = "simulado" | "omitido" | "pendiente" | "enviando" | "enviado" | "error";
@@ -621,10 +621,11 @@ const MOTIVO: Record<EstadoAviso, string | null> = {
   no_enviar: "Está excluido de los recordatorios",
 };
 
-const HORA_FIN_ENVIO = "19:00";
-const MAX_POR_CORRIDA = 15;
-/** Tiempo máximo que una corrida dedica a esperar entre mensajes (el cron vuelve a los 15 min). */
-const TOPE_ESPERA_CORRIDA_S = 200;
+const HORA_FIN_ENVIO = "18:00";
+/** Cuánto dura como máximo una tanda de envío; el cron vuelve a llamar cada 15 minutos y sigue. */
+const DURACION_TANDA_MS = 13.5 * 60 * 1000;
+/** Evita dos tandas a la vez en este proceso. */
+let tandaEnCurso = false;
 
 function horaPy(now: Date): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hour12: false }).format(now).replace(/^24/, "00");
@@ -702,35 +703,75 @@ export async function registrarCorridaDelDia(
   }
   if (!activo) return base;
 
-  // 2) Enviar los pendientes de hoy, de a pocos.
-  const contar = async () =>
-    Number((await pool().query(`SELECT count(*)::int AS n FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'`, [empresaId, fecha])).rows[0]?.n ?? 0);
-  if (hora >= HORA_FIN_ENVIO) return { ...base, estado: "fuera_de_horario", pendientes: await contar() };
-
-  const { rows: pendientes } = await pool().query(
-    `SELECT id::text AS id, tipo, cliente_id::text AS cliente_id FROM ${t}
-      WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'
-      ORDER BY created_at, cliente LIMIT $3`,
-    [empresaId, fecha, Math.max(1, Math.min(MAX_POR_CORRIDA, Math.floor(TOPE_ESPERA_CORRIDA_S / cfg.pausa_segundos) + 1))]
+  // 2) Enviar los pendientes de hoy. Se hace en segundo plano (la pausa entre mensajes puede
+  //    ser de minutos): el cron no espera, y la próxima llamada continúa donde quedó.
+  const pendientes = Number(
+    (await pool().query(`SELECT count(*)::int AS n FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente'`, [empresaId, fecha])).rows[0]?.n ?? 0
   );
-  if (pendientes.length === 0) return base;
+  if (hora >= HORA_FIN_ENVIO) return { ...base, estado: "fuera_de_horario", pendientes };
+  if (pendientes === 0) return base;
+  if (tandaEnCurso) return { ...base, estado: "enviando", pendientes };
 
-  const vigente = new Map(filas.map((f) => [`${f.tipo}|${f.cliente_id}`, f]));
+  tandaEnCurso = true;
+  void enviarTanda(schema, empresaId, fecha, enviar)
+    .catch((e) => console.error("[recordatorios] tanda", e instanceof Error ? e.message : e))
+    .finally(() => {
+      tandaEnCurso = false;
+    });
+  return { ...base, estado: "enviando", pendientes };
+}
+
+const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Envía los avisos pendientes del día de a uno, respetando la pausa configurada desde el último
+ * envío (aunque lo haya hecho una tanda anterior). Corta al llegar la hora de fin, si se pausan
+ * los envíos desde la pantalla o cuando se acaba el tiempo de la tanda.
+ */
+async function enviarTanda(
+  schema: string,
+  empresaId: string,
+  fecha: string,
+  enviar: (puente: string, digitos: string, texto: string, jid: string) => Promise<{ ok: boolean; waMessageId?: string | null; error?: string }>
+): Promise<void> {
+  const t = quoteSchemaTable(schema, "cobranza_recordatorio_envios");
+  const fin = Date.now() + DURACION_TANDA_MS;
   const puente = await puenteWhatsappCobranzas(schema, empresaId);
-  let primero = true;
-  for (const p of pendientes as Array<{ id: string; tipo: string; cliente_id: string }>) {
-    // Tomar la fila: si otra corrida ya la tomó, se saltea.
-    const tomada = await pool().query(`UPDATE ${t} SET estado = 'enviando' WHERE id = $1::uuid AND estado = 'pendiente' RETURNING id`, [p.id]);
-    if ((tomada.rowCount ?? 0) === 0) continue;
+  let ultimoIntento = 0;
 
-    const f = vigente.get(`${p.tipo}|${p.cliente_id}`);
+  while (Date.now() < fin) {
+    // Config fresca en cada vuelta: respeta "Pausar envíos" y cambios de pausa al instante.
+    const cfg = await leerConfig(schema, empresaId);
+    if (!envioActivoEn(cfg, fecha) || hoyAsuncionYmd(new Date()) !== fecha || horaPy(new Date()) >= HORA_FIN_ENVIO) return;
+
+    const { rows: u } = await pool().query(`SELECT max(enviado_at) AS ultimo FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date`, [empresaId, fecha]);
+    const ultimo = Math.max(ultimoIntento, u[0]?.ultimo ? new Date(u[0].ultimo as string).getTime() : 0);
+    const espera = ultimo + cfg.pausa_segundos * 1000 - Date.now();
+    if (espera > 0) {
+      if (Date.now() + espera >= fin) return; // lo toma la próxima llamada del cron
+      await dormir(espera);
+      continue; // volver a validar todo después de esperar
+    }
+
+    // Tomar un pendiente: si otra tanda ya lo tomó, no devuelve nada.
+    const { rows: tomadas } = await pool().query(
+      `UPDATE ${t} SET estado = 'enviando'
+        WHERE id = (SELECT id FROM ${t} WHERE empresa_id = $1::uuid AND fecha = $2::date AND estado = 'pendiente' ORDER BY created_at, cliente LIMIT 1)
+          AND estado = 'pendiente'
+        RETURNING id::text AS id, tipo, cliente_id::text AS cliente_id`,
+      [empresaId, fecha]
+    );
+    const p = tomadas[0] as { id: string; tipo: string; cliente_id: string } | undefined;
+    if (!p) return;
+
+    // Volver a calcular: si pagó, cargó una promesa o quedó sin destino, no se le envía.
+    const f = (await calcularCorrida(schema, empresaId, cfg, fecha)).find((x) => x.tipo === p.tipo && x.cliente_id === p.cliente_id);
     if (!f || f.estado === "omitido" || !f.jid) {
-      // Cambió desde que se anotó: pagó, cargó una promesa o quedó sin destino.
       await pool().query(`UPDATE ${t} SET estado = 'omitido', motivo = $2 WHERE id = $1::uuid`, [p.id, f?.motivo ?? "Ya no tenía la cuota pendiente al momento de enviar"]);
       continue;
     }
-    if (!primero) await new Promise((r) => setTimeout(r, cfg.pausa_segundos * 1000));
-    primero = false;
+
+    ultimoIntento = Date.now();
     let res: { ok: boolean; waMessageId?: string | null; error?: string };
     try {
       res = await enviar(puente, f.jid.split("@")[0]!, f.mensaje, f.jid);
@@ -738,19 +779,15 @@ export async function registrarCorridaDelDia(
       res = { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
     if (res.ok) {
-      base.enviados += 1;
       await pool().query(
         `UPDATE ${t} SET estado = 'enviado', enviado_at = now(), wa_message_id = $2, mensaje = $3, destino = $4, telefono = $5, jid = $6, total = $7, cuotas = $8, motivo = NULL WHERE id = $1::uuid`,
         [p.id, res.waMessageId ?? null, f.mensaje, f.destino, f.telefono, f.jid, f.total, f.cuotas]
       );
     } else {
-      base.errores += 1;
       await pool().query(`UPDATE ${t} SET estado = 'error', motivo = $2 WHERE id = $1::uuid`, [p.id, (res.error ?? "WhatsApp no aceptó el mensaje").slice(0, 300)]);
     }
   }
-  return { ...base, pendientes: await contar() };
 }
-
 /** Activa o pausa el envío real. Al activar, `desde` es el primer día en que se envía. */
 export async function cambiarEnvio(schemaRaw: string, empresaId: string, activo: boolean, desde: string | null, usuarioId: string): Promise<void> {
   const t = quoteSchemaTable(assertAllowedChatDataSchema(schemaRaw), "cobranza_recordatorios_config");

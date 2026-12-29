@@ -312,7 +312,7 @@ export async function cambiarEstadoEnTx(
   opts: { detalle?: string | null; motivo?: string | null; forzar?: boolean } = {}
 ) {
   const { rows } = await c.query(
-    `SELECT id, estado, modalidad, nm_pedido_id, fecha_entrega FROM neura.pedidos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+    `SELECT id, estado, modalidad, nm_pedido_id, fecha_entrega, venta_id FROM neura.pedidos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
     [id, q.empresaId]
   );
   const p = rows[0];
@@ -322,6 +322,7 @@ export async function cambiarEstadoEnTx(
     throw new ErrorV2(`No se puede pasar de "${p.estado}" a "${nuevo}"`);
   }
   if (nuevo === "cancelado" && !opts.motivo) throw new ErrorV2("Indicá el motivo de la cancelación");
+  if (nuevo === "cancelado" && p.venta_id) throw new ErrorV2("Este pedido ya está cobrado. Anulá primero la venta en Caja y después cancelalo.");
   await c.query(
     `UPDATE neura.pedidos_venta SET estado = $2, motivo_cancelacion = COALESCE($3, motivo_cancelacion), updated_at = now() WHERE id = $1::uuid`,
     [id, nuevo, nuevo === "cancelado" ? opts.motivo : null]
@@ -554,10 +555,13 @@ export async function buscarProductos(pool: Pool, empresaId: string, q: string) 
 // El pedido se convierte en venta en Caja (descuenta stock y factura como cualquier venta).
 // Al cobrar, el pedido queda "facturado" y ligado a su venta.
 
-/** Retiro: listo o entregado. Delivery: ya entregado (el repartidor cobró o se cobra después). */
+/**
+ * Se cobra desde "listo" o "entregado", sea retiro o delivery. Un delivery se puede cobrar
+ * antes de enviarlo (cobro adelantado) o después de entregado (cobró el repartidor).
+ */
 function puedeCobrarse(p: { estado: string; modalidad: string; venta_id: string | null }) {
   if (p.venta_id) return false;
-  return p.estado === "entregado" || (p.estado === "listo" && p.modalidad === "retiro");
+  return p.estado === "entregado" || p.estado === "listo";
 }
 
 /**
@@ -577,7 +581,7 @@ export async function listarPorCobrar(pool: Pool, empresaId: string) {
        LEFT JOIN neura.usuarios u ON u.id = p.vendedor_usuario_id
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
       WHERE p.empresa_id = $1::uuid AND p.venta_id IS NULL
-        AND (p.estado = 'entregado' OR (p.estado = 'listo' AND p.modalidad = 'retiro'))
+        AND p.estado IN ('entregado', 'listo')
       ORDER BY p.updated_at
       LIMIT 100`,
     [empresaId]
@@ -591,7 +595,6 @@ export async function pedidoParaCaja(pool: Pool, empresaId: string, id: string) 
   if (!puedeCobrarse(p)) {
     throw new ErrorV2(
       p.venta_id ? `El pedido #${p.numero} ya está cobrado.`
-        : p.modalidad === "delivery" ? `El pedido #${p.numero} se cobra cuando está entregado.`
         : `El pedido #${p.numero} se cobra cuando está listo.`
     );
   }
@@ -631,6 +634,17 @@ export async function marcarPedidoFacturado(pool: Pool, q: Quien, id: string, ve
       [id, q.empresaId, ventaId]
     );
     if (!rowCount) return;
+    const { rows } = await c.query(`SELECT estado, modalidad FROM neura.pedidos_venta WHERE id = $1::uuid`, [id]);
+    if (rows[0]?.modalidad === "delivery" && rows[0].estado !== "entregado") {
+      // Delivery cobrado antes de enviarlo: sigue su camino de entrega (no pasa a "facturado" todavía)
+      // y el repartidor ya no tiene que cobrar. Se cierra como facturado cuando se entrega.
+      await c.query(`UPDATE neura.pedidos_venta SET cobrar_al_entregar = false WHERE id = $1::uuid`, [id]);
+      await c.query(
+        `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, $2, $3, $4)`,
+        [id, rows[0].estado, `Cobrado en caja antes de enviar: venta ${numeroVenta}. Falta entregarlo.`, q.nombre]
+      );
+      return;
+    }
     await cambiarEstadoEnTx(c, q, id, "facturado", { forzar: true, detalle: `Cobrado en caja: venta ${numeroVenta}` });
   });
 }

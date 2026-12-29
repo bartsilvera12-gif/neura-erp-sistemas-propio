@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
+import { ChevronDown, AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { ALTO_MAX_MODAL, CapaModal } from "@/erp2/components/CapaModal";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
@@ -129,7 +129,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
             </button>
           ) : null}
           {p.modalidad === "delivery" && p.estado === "listo" ? (
-            <p className="text-xs text-slate-500">La entrega se marca desde Deliverys o el repartidor.</p>
+            <p className="w-full text-right text-xs text-slate-500">{p.venta_id ? "Ya está cobrado. " : "Se puede cobrar ahora o cuando se entregue. "}La entrega se marca desde Deliverys o el repartidor.</p>
           ) : null}
         </>
       )}
@@ -208,6 +208,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${e!.cls}`}>{e!.label}</span>
               {p.origen === "web" ? <span className="inline-flex items-center gap-1 text-xs text-violet-700"><Globe className="h-3.5 w-3.5" /> {p.codigo_web}</span> : null}
               {p.presupuesto ? <Link href={`/ventas/presupuestos?presupuesto=${p.presupuesto.id}`} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200">Del presupuesto #{p.presupuesto.numero}</Link> : null}
+              {p.venta_id && p.estado !== "facturado" && p.estado !== "cancelado" ? <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">Ya cobrado · falta entregar</span> : null}
               {p.orden_compra ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Orden de compra {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
             </div>
             <p className="mt-2 text-sm text-slate-600">
@@ -380,9 +381,20 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
             </div>
           </section>
 
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</h3>
-            <ol className="relative ml-1.5 space-y-3 border-l-2 border-slate-100 pl-5">
+          {/* Historial plegado: se abre al tocarlo, para que no ocupe lugar cuando es largo. */}
+          <details className="group rounded-2xl border border-slate-200 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</span>
+                <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{p.eventos.length}</span>
+                {p.eventos.length ? <span className="mt-0.5 block truncate text-xs text-slate-400">Último: {estadoPedido(p.eventos[p.eventos.length - 1].estado).label} · {fechaHora(p.eventos[p.eventos.length - 1].created_at)}</span> : null}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
+                <span className="group-open:hidden">Ver</span><span className="hidden group-open:inline">Ocultar</span>
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </span>
+            </summary>
+            <ol className="relative mx-4 mb-4 ml-5 space-y-3 border-l-2 border-slate-100 pl-5">
               {p.eventos.map((ev) => (
                 <li key={ev.id} className="relative text-sm">
                   <span className="absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white" style={{ backgroundColor: TEAL }} />
@@ -391,7 +403,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                 </li>
               ))}
             </ol>
-          </section>
+          </details>
         </div>
       )}
     </Drawer>

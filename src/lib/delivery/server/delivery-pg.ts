@@ -279,6 +279,11 @@ export async function cambiarEstadoEntrega(pool: Pool, q: Quien, id: string, b: 
         forzar: true,
         detalle: monto !== null ? `Entregado. Cobrado ${Math.round(monto).toLocaleString("es-PY")} Gs (${metodo})` : "Entregado",
       });
+      // Si ya se había cobrado en caja antes de enviarlo, no queda nada pendiente: pasa a facturado.
+      const { rows: cobrado } = await c.query(`SELECT venta_id FROM neura.pedidos_venta WHERE id = $1::uuid`, [e.pedido_id]);
+      if (cobrado[0]?.venta_id) {
+        await cambiarEstadoEnTx(c, q, e.pedido_id, "facturado", { forzar: true, detalle: "Ya estaba cobrado en caja" });
+      }
     } else if (nuevo === "no_entregado") {
       const motivo = txt(b.motivo, 300);
       if (!motivo) throw new ErrorV2("Indicá por qué no se entregó");

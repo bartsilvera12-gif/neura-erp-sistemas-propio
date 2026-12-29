@@ -115,7 +115,7 @@ function PedidosPorCobrar() {
               </p>
               <p className="truncate text-xs text-slate-500">
                 {p.primer_producto ?? "Sin productos"}{p.items > 1 ? ` +${p.items - 1} más` : ""}
-                {` · ${p.modalidad === "delivery" ? "Delivery entregado" : p.estado === "entregado" ? "Retirado" : "Listo para retirar"}`}
+                {` · ${p.modalidad === "delivery" ? (p.estado === "listo" ? "Delivery sin enviar (cobro adelantado)" : "Delivery entregado") : p.estado === "entregado" ? "Retirado" : "Listo para retirar"}`}
                 {p.origen === "web" ? " · Pedido web" : ""}
               </p>
               <p className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-medium">

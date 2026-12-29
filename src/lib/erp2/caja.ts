@@ -892,10 +892,11 @@ export async function anularVenta(pool: Pool, u: UsrCaja, id: string, motivo: st
     const { rows: peds } = await c.query(
       `UPDATE neura.pedidos_venta p
           SET venta_id = NULL, updated_at = now(),
-              estado = CASE WHEN p.modalidad = 'delivery'
+              estado = CASE WHEN p.estado <> 'facturado' THEN p.estado
+                            WHEN p.modalidad = 'delivery'
                               OR EXISTS (SELECT 1 FROM neura.pedido_venta_eventos e WHERE e.pedido_id = p.id AND e.estado = 'entregado')
                             THEN 'entregado' ELSE 'listo' END
-        WHERE p.venta_id = $1::uuid AND p.empresa_id = $2::uuid AND p.estado = 'facturado'
+        WHERE p.venta_id = $1::uuid AND p.empresa_id = $2::uuid AND p.estado <> 'cancelado'
         RETURNING p.id, p.estado`,
       [id, u.empresaId]
     );

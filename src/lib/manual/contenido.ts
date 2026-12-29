@@ -1022,7 +1022,7 @@ export const GUIAS: Guia[] = [
       ], consejo: "La comisión es de quien armó el presupuesto y se gana cuando la venta se cobra en caja." },
       { texto: "En el pedido:", pasos: [
         { t: "Confirmalo. Si tiene productos de Fastrax aparece Pedir a Fastrax.", d: "Es un pedido real al proveedor: en menos de un minuto se ve el número de pedido de Fastrax.", marca: "Pedir a Fastrax" },
-        { t: "Si el cliente retira en el local, tocá Enviar a caja: el pedido aparece en Caja para cobrarlo.", d: "Si va por delivery, el botón dice Marcar listo y se cobra al entregarlo.", marca: "Enviar a caja" },
+        { t: "Si el cliente retira en el local, tocá Enviar a caja: el pedido aparece en Caja para cobrarlo.", d: "Si va por delivery, el botón dice Marcar listo: se puede cobrar en caja antes de enviarlo o después de entregado.", marca: "Enviar a caja" },
         { t: "Tocá Cobrar en caja para hacer la venta.", marca: "Cobrar en caja" },
       ], ojo: "Si se anula la venta, el pedido vuelve a quedar por cobrar y la comisión se anula." },
     ],

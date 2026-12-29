@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Copy, FileDown, Loader2, MessageCircle, Pencil, Phone, Receipt, RotateCcw, XCircle } from "lucide-react";
+import { ChevronDown, AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Copy, FileDown, Loader2, MessageCircle, Pencil, Phone, Receipt, RotateCcw, XCircle } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { apiBlob, apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -246,9 +246,20 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
             </section>
           ) : null}
 
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</h3>
-            <ol className="relative ml-1.5 space-y-3 border-l-2 border-slate-100 pl-5">
+          {/* Historial plegado: se abre al tocarlo, para que no ocupe lugar cuando es largo. */}
+          <details className="group rounded-2xl border border-slate-200 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</span>
+                <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{p.eventos.length}</span>
+                {p.eventos.length ? <span className="mt-0.5 block truncate text-xs text-slate-400">Último: {fechaHora(p.eventos[p.eventos.length - 1].created_at)}</span> : null}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
+                <span className="group-open:hidden">Ver</span><span className="hidden group-open:inline">Ocultar</span>
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </span>
+            </summary>
+            <ol className="relative mx-4 mb-4 ml-5 space-y-3 border-l-2 border-slate-100 pl-5">
               {p.eventos.map((ev) => (
                 <li key={ev.id} className="relative text-sm">
                   <span className="absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white" style={{ backgroundColor: TEAL }} />
@@ -257,7 +268,7 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
                 </li>
               ))}
             </ol>
-          </section>
+          </details>
           {p.estado === "rechazado" ? <p className="flex items-center gap-1.5 text-xs text-slate-400"><XCircle className="h-3.5 w-3.5" /> Si el cliente cambia de idea, reabrilo con el botón de abajo.</p> : null}
         </div>
       )}

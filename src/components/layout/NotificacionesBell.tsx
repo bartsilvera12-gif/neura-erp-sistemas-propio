@@ -15,6 +15,7 @@ import {
   BellRing,
   Headset,
   Lock,
+  PackageSearch,
   MessageSquare,
   MessagesSquare,
   Music2,
@@ -77,7 +78,8 @@ type TipoNotificacion =
   | "compra_por_vender"
   | "gasto_solicitud"
   | "gasto_vencimiento"
-  | "bloqueo_mora";
+  | "bloqueo_mora"
+  | "fastrax_control";
 
 type Notificacion = {
   id: string;
@@ -280,6 +282,12 @@ const ESTILO_TIPO: Record<
     icon: Lock,
     wrap: "bg-rose-50 text-rose-600",
     label: "Bloqueos",
+  },
+  // Controlador diario de la sincronización con Fastrax: algo no quedó bien.
+  fastrax_control: {
+    icon: PackageSearch,
+    wrap: "bg-amber-50 text-amber-600",
+    label: "Fastrax",
   },
 };
 
@@ -931,6 +939,8 @@ export default function NotificacionesBell() {
                   ? (n.metadata?.link ?? "/gastos")
                   : n.tipo === "bloqueo_mora"
                   ? "/cobranzas/bloqueos"
+                  : n.tipo === "fastrax_control"
+                  ? "/inventario"
                   : n.tipo === "comentario_proyecto" && n.proyecto_id
                   ? // Abre el MODAL del proyecto en el Kanban, directo en la solapa
                     // Comentarios y en la sección del canal (para PM/QA que ven

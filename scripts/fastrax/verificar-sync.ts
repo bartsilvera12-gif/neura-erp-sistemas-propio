@@ -8,6 +8,9 @@
  *   tsx scripts/fastrax/verificar-sync.ts --muestra=80 cantidad de imágenes a probar (default 40)
  *
  * Sale con código 1 si hay algún problema grave (para que el scheduler lo marque).
+ * Si encuentra algo (grave o aviso) deja un aviso en la campanita del ERP, solo para los
+ * usuarios de CONTROL_AVISAR_A (ids separados por coma; por defecto Alan Ayala). No repite
+ * un aviso idéntico que el usuario todavía no leyó.
  * Si existe ALERTA_WEBHOOK_URL, manda el resumen ahí cuando hay problemas (o siempre con
  * ALERTA_SIEMPRE=1). El cuerpo es {content: "..."} (formato de webhook de Discord).
  */
@@ -19,6 +22,32 @@ import { precioVentaFastrax } from "../../src/lib/fastrax/precio";
 config({ path: join(process.cwd(), ".env.local"), quiet: true });
 
 const EMPRESA_NEURA = "9fd29108-4b0f-4faf-9eee-c509f6227d47";
+/** A quién se le avisa por la campanita: Alan Ayala (pedido suyo del 29-dic-2026). */
+const AVISAR_A = (process.env.CONTROL_AVISAR_A ?? "e0a28be0-a083-4db4-9231-de5a1cf35df7").split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Aviso en la campanita del ERP. Nunca corta el control: si falla, lo deja escrito en el registro. */
+async function avisarCampanita(titulo: string, cuerpo: string, metadata: Record<string, unknown>) {
+  const pool = new pg.Pool({ connectionString: process.env.SUPABASE_DB_URL!.trim(), max: 1, ssl: { rejectUnauthorized: false } });
+  try {
+    let n = 0;
+    for (const usuarioId of AVISAR_A) {
+      const r = await pool.query(
+        `INSERT INTO neura.usuario_notificaciones (empresa_id, usuario_id, tipo, titulo, cuerpo, metadata)
+         SELECT $1::uuid, $2::uuid, 'fastrax_control', $3, $4, $5::jsonb
+          WHERE NOT EXISTS (
+            SELECT 1 FROM neura.usuario_notificaciones
+             WHERE usuario_id = $2::uuid AND tipo = 'fastrax_control' AND leida_at IS NULL AND titulo = $3 AND cuerpo = $4)`,
+        [EMPRESA_NEURA, usuarioId, titulo, cuerpo, JSON.stringify(metadata)],
+      );
+      n += r.rowCount ?? 0;
+    }
+    console.log(n ? `\nAviso en la campanita: ${n}.` : "\nYa había un aviso igual sin leer: no se repite.");
+  } catch (e) {
+    console.error("\nNo se pudo dejar el aviso en la campanita:", e instanceof Error ? e.message : e);
+  } finally {
+    await pool.end().catch(() => null);
+  }
+}
 
 type Op98Item = { sku: string | number; pre: string | number; atv: string | number; sal: string | number; promo?: number; precopromo?: string | number };
 type Fila = {
@@ -168,6 +197,14 @@ async function main() {
   ];
   const informe = lineas.join("\n");
   console.log(informe);
+
+  if (graves.length || avisos.length) {
+    const titulo = graves.length
+      ? `Control de Fastrax: ${graves.length} problema${graves.length === 1 ? "" : "s"} grave${graves.length === 1 ? "" : "s"}`
+      : `Control de Fastrax: ${avisos.length} aviso${avisos.length === 1 ? "" : "s"}`;
+    const cuerpo = [...graves, ...avisos].map((c) => `${c.nivel === "grave" ? "Grave" : "Aviso"} · ${c.titulo}: ${c.detalle}`).join("\n").slice(0, 900);
+    await avisarCampanita(titulo, cuerpo, { link: "/inventario", graves: graves.length, avisos: avisos.length, fecha });
+  }
 
   const webhook = process.env.ALERTA_WEBHOOK_URL?.trim();
   if (webhook && (graves.length || avisos.length || process.env.ALERTA_SIEMPRE === "1")) {

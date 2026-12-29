@@ -1007,8 +1007,9 @@ export const GUIAS: Guia[] = [
     bloques: [
       { texto: "El presupuesto es opcional: si el cliente ya decidió, cargá el pedido directo.", pasos: [
         { t: "Entrá a Comercial → Presupuestos y tocá Nuevo presupuesto.", marca: "Nuevo presupuesto" },
-        { t: "Elegí el cliente (o escribí su nombre y teléfono si es nuevo) y buscá los productos.", d: "El precio de cada producto se puede cambiar en la línea." },
+        { t: "Elegí el cliente (o escribí su nombre y teléfono si es nuevo).", d: "El vendedor es tu usuario; solo un administrador puede elegir otro." },
         { t: "Definí hasta cuándo vale y, si hace falta, las condiciones para el cliente.", marca: "Válido hasta" },
+        { t: "Buscá los productos y cargá las cantidades.", d: "El precio de cada producto se puede cambiar en la línea.", marca: "Productos" },
         { t: "Tocá Guardar presupuesto: se abre su ficha.", marca: "Guardar presupuesto" },
       ] },
       { texto: "En la ficha del presupuesto:", pasos: [

@@ -394,7 +394,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
       <header className="mb-5">
         <Link href={esPresu ? "/ventas/presupuestos" : "/ventas/pedidos"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> {esPresu ? "Presupuestos" : "Pedidos"}</Link>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{esPresu ? (presu?.editar ? `Editar presupuesto #${presu.numero}` : "Nuevo presupuesto") : "Nuevo pedido"}</h1>
-        <p className="text-sm text-slate-500">{esPresu ? "Elegí el cliente, sumá los productos y definí hasta cuándo vale. Después lo mandás en PDF o por WhatsApp." : "Elegí el cliente, sumá los productos y definí la entrega."}</p>
+        <p className="text-sm text-slate-500">{esPresu ? "Elegí el cliente, definí hasta cuándo vale y sumá los productos. Después lo mandás en PDF o por WhatsApp." : "Elegí el cliente, definí la entrega y sumá los productos."}</p>
       </header>
       {presu && !presu.editar ? (
         <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
@@ -476,9 +476,115 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         </div>
       </section>
 
+      {esPresu ? (
+      <section className={CARD}>
+        <Paso n={2} titulo="Validez y condiciones" ayuda="Hasta cuándo se respeta el precio y qué tiene que saber el cliente." />
+        <label className={LABEL}>Válido hasta</label>
+        <div className="flex flex-wrap items-center gap-2">
+          {[7, 15, 30].map((d) => (
+            <button key={d} type="button" onClick={() => setValidoHasta(diaLocal(d))} aria-pressed={validoHasta === diaLocal(d)}
+              className={`${CHIP} ${validoHasta === diaLocal(d) ? CHIP_ON : CHIP_OFF}`}>{d} días</button>
+          ))}
+          <input type="date" value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <label className={LABEL}>Condiciones para el cliente (opcional)</label>
+          <textarea value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} className={INPUT} placeholder="Forma de pago, plazo de entrega, garantía…" />
+          <p className="mt-1 text-xs text-slate-400">Sale en el PDF y en el mensaje de WhatsApp.</p>
+        </div>
+        <div>
+          <label className={LABEL}>Notas internas (opcional)</label>
+          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className={INPUT} placeholder="Solo las ve el equipo, no el cliente" />
+        </div>
+        </div>
+      </section>
+      ) : (
+      <section className={CARD}>
+        <Paso n={2} titulo="Entrega y pago" />
+        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+          {([["retiro", "Retira en el local", Store], ["delivery", "Delivery", Bike]] as const).map(([m, texto, Icono]) => (
+            <button key={m} type="button" onClick={() => setModalidad(m)} aria-pressed={modalidad === m}
+              className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${modalidad === m ? "border-transparent text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
+              style={modalidad === m ? { backgroundColor: TEAL } : undefined}>
+              <Icono className="h-4 w-4 shrink-0" /> {texto}
+            </button>
+          ))}
+        </div>
+
+        {modalidad === "delivery" ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <CamposCiudadBarrio ciudad={ciudad} barrio={barrio} onCiudad={setCiudad} onBarrio={setBarrio} claseInput={INPUT} claseLabel={LABEL} />
+            <div>
+              <label className={LABEL}>Dirección</label>
+              <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} placeholder="Calle y número" />
+            </div>
+            <div>
+              <label className={LABEL}>Referencia</label>
+              <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={INPUT} placeholder="Portón verde, frente a…" />
+            </div>
+            {zonas.length ? (
+              <div>
+                <label className={LABEL}>Zona de delivery</label>
+                <select value={zonaId} onChange={(e) => { setZonaId(e.target.value); setCostoEnvio(""); }} className={INPUT}>
+                  <option value="">Elegí la zona</option>
+                  {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {gs(z.costo)}</option>)}
+                </select>
+              </div>
+            ) : null}
+            <div>
+              <label className={LABEL}>Costo de envío</label>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">Gs.</span>
+                <input value={miles(costoEnvio !== "" ? costoEnvio : String(zona?.costo ?? 0)) || "0"} inputMode="numeric" onFocus={(e) => e.target.select()} onChange={(e) => setCostoEnvio(e.target.value.replace(/\D/g, ""))} className={`${INPUT} pl-10 text-right tabular-nums`} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+          <label className={LABEL}>Fecha de entrega{modalidad === "delivery" && !fechaTocada && sugerida ? " (sugerida)" : ""}</label>
+          <div className="flex flex-wrap items-center gap-2">
+            {([["Hoy", diaLocal(0)], ["Mañana", diaLocal(1)]] as const).map(([texto, dia]) => (
+              <button key={texto} type="button" onClick={() => { setFecha(dia); setFechaTocada(true); }} aria-pressed={fechaFinal === dia}
+                className={`${CHIP} ${fechaFinal === dia ? CHIP_ON : CHIP_OFF}`}>{texto}</button>
+            ))}
+            <input type="date" value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
+          </div>
+          {modalidad === "delivery" && config?.regla_activa ? (
+            <p className="mt-1.5 text-xs text-slate-400">Si todo va en moto y hay stock antes de las {config.hora_corte}, sale hoy.</p>
+          ) : null}
+        </div>
+
+        <div>
+          <p className={LABEL}>Forma de pago</p>
+          <div className="flex flex-wrap gap-2">
+            {METODOS_PAGO.map((m) => (
+              <button key={m} type="button" onClick={() => setMetodo(m)} aria-pressed={metodo === m}
+                className={`${CHIP} ${metodo === m ? CHIP_ON : CHIP_OFF}`}>{m}</button>
+            ))}
+          </div>
+        </div>
+        </div>
+
+        {modalidad === "delivery" ? (
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+            <input type="checkbox" checked={cobrar} onChange={(e) => setCobrar(e.target.checked)} className="mt-0.5 h-4 w-4" />
+            <span><span className="font-medium">Cobrar al entregar</span><span className="block text-xs text-slate-400">El repartidor cobra cuando lleva el pedido.</span></span>
+          </label>
+        ) : null}
+
+        <div className="mt-4">
+          <label className={LABEL}>Observaciones (opcional)</label>
+          <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className={INPUT} placeholder="Algo que deba saber quien prepara o entrega" />
+        </div>
+      </section>
+      )}
+
       {/* Productos */}
       <section className={CARD}>
-        <Paso n={2} titulo="Productos" ayuda="Escribí lo que busca el cliente: nombre, marca, categoría o código. Con las flechas y Enter se agrega." />
+        <Paso n={3} titulo="Productos" ayuda="Escribí lo que busca el cliente: nombre, marca, categoría o código. Con las flechas y Enter se agrega." />
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
           <input ref={buscador} value={qProd} onChange={(e) => { setQProd(e.target.value); setSel(0); }} onKeyDown={teclaBuscador}
@@ -585,112 +691,6 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           </button>
         )}
       </section>
-
-      {esPresu ? (
-      <section className={CARD}>
-        <Paso n={3} titulo="Validez y condiciones" ayuda="Hasta cuándo se respeta el precio y qué tiene que saber el cliente." />
-        <label className={LABEL}>Válido hasta</label>
-        <div className="flex flex-wrap items-center gap-2">
-          {[7, 15, 30].map((d) => (
-            <button key={d} type="button" onClick={() => setValidoHasta(diaLocal(d))} aria-pressed={validoHasta === diaLocal(d)}
-              className={`${CHIP} ${validoHasta === diaLocal(d) ? CHIP_ON : CHIP_OFF}`}>{d} días</button>
-          ))}
-          <input type="date" value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
-        </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div>
-          <label className={LABEL}>Condiciones para el cliente (opcional)</label>
-          <textarea value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} className={INPUT} placeholder="Forma de pago, plazo de entrega, garantía…" />
-          <p className="mt-1 text-xs text-slate-400">Sale en el PDF y en el mensaje de WhatsApp.</p>
-        </div>
-        <div>
-          <label className={LABEL}>Notas internas (opcional)</label>
-          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className={INPUT} placeholder="Solo las ve el equipo, no el cliente" />
-        </div>
-        </div>
-      </section>
-      ) : (
-      <section className={CARD}>
-        <Paso n={3} titulo="Entrega y pago" />
-        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
-          {([["retiro", "Retira en el local", Store], ["delivery", "Delivery", Bike]] as const).map(([m, texto, Icono]) => (
-            <button key={m} type="button" onClick={() => setModalidad(m)} aria-pressed={modalidad === m}
-              className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${modalidad === m ? "border-transparent text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
-              style={modalidad === m ? { backgroundColor: TEAL } : undefined}>
-              <Icono className="h-4 w-4 shrink-0" /> {texto}
-            </button>
-          ))}
-        </div>
-
-        {modalidad === "delivery" ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <CamposCiudadBarrio ciudad={ciudad} barrio={barrio} onCiudad={setCiudad} onBarrio={setBarrio} claseInput={INPUT} claseLabel={LABEL} />
-            <div>
-              <label className={LABEL}>Dirección</label>
-              <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} placeholder="Calle y número" />
-            </div>
-            <div>
-              <label className={LABEL}>Referencia</label>
-              <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={INPUT} placeholder="Portón verde, frente a…" />
-            </div>
-            {zonas.length ? (
-              <div>
-                <label className={LABEL}>Zona de delivery</label>
-                <select value={zonaId} onChange={(e) => { setZonaId(e.target.value); setCostoEnvio(""); }} className={INPUT}>
-                  <option value="">Elegí la zona</option>
-                  {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {gs(z.costo)}</option>)}
-                </select>
-              </div>
-            ) : null}
-            <div>
-              <label className={LABEL}>Costo de envío</label>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">Gs.</span>
-                <input value={miles(costoEnvio !== "" ? costoEnvio : String(zona?.costo ?? 0)) || "0"} inputMode="numeric" onFocus={(e) => e.target.select()} onChange={(e) => setCostoEnvio(e.target.value.replace(/\D/g, ""))} className={`${INPUT} pl-10 text-right tabular-nums`} />
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div>
-          <label className={LABEL}>Fecha de entrega{modalidad === "delivery" && !fechaTocada && sugerida ? " (sugerida)" : ""}</label>
-          <div className="flex flex-wrap items-center gap-2">
-            {([["Hoy", diaLocal(0)], ["Mañana", diaLocal(1)]] as const).map(([texto, dia]) => (
-              <button key={texto} type="button" onClick={() => { setFecha(dia); setFechaTocada(true); }} aria-pressed={fechaFinal === dia}
-                className={`${CHIP} ${fechaFinal === dia ? CHIP_ON : CHIP_OFF}`}>{texto}</button>
-            ))}
-            <input type="date" value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
-          </div>
-          {modalidad === "delivery" && config?.regla_activa ? (
-            <p className="mt-1.5 text-xs text-slate-400">Si todo va en moto y hay stock antes de las {config.hora_corte}, sale hoy.</p>
-          ) : null}
-        </div>
-
-        <div>
-          <p className={LABEL}>Forma de pago</p>
-          <div className="flex flex-wrap gap-2">
-            {METODOS_PAGO.map((m) => (
-              <button key={m} type="button" onClick={() => setMetodo(m)} aria-pressed={metodo === m}
-                className={`${CHIP} ${metodo === m ? CHIP_ON : CHIP_OFF}`}>{m}</button>
-            ))}
-          </div>
-        </div>
-        </div>
-
-        {modalidad === "delivery" ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-            <input type="checkbox" checked={cobrar} onChange={(e) => setCobrar(e.target.checked)} className="mt-0.5 h-4 w-4" />
-            <span><span className="font-medium">Cobrar al entregar</span><span className="block text-xs text-slate-400">El repartidor cobra cuando lleva el pedido.</span></span>
-          </label>
-        ) : null}
-
-        <div className="mt-4">
-          <label className={LABEL}>Observaciones (opcional)</label>
-          <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className={INPUT} placeholder="Algo que deba saber quien prepara o entrega" />
-        </div>
-      </section>
-      )}
 
       </div>
 

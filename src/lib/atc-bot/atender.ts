@@ -69,6 +69,26 @@ async function transcribirAudiosRecientes(sb: AppSupabaseClient, filas: FilaMens
   }
 }
 
+/**
+ * ¿La conversación entró a la cola ATC por una transferencia manual desde otra cola
+ * (Transferir / cambio de cola) en los últimos 7 días? Entonces el bot no la toma.
+ */
+async function vinoTransferidaDeOtraCola(sb: AppSupabaseClient, cfg: AtcBotConfig, conversationId: string): Promise<boolean> {
+  const desde = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
+  const { data } = await sb
+    .from("chat_routing_events")
+    .select("event_type, payload")
+    .eq("conversation_id", conversationId)
+    .in("event_type", ["supervisor_assigned", "queue_changed", "manual_assign"])
+    .gte("created_at", desde)
+    .limit(50);
+  return ((data ?? []) as { payload: Record<string, unknown> | null }[]).some((e) => {
+    const de = e.payload?.from_queue_id;
+    const a = e.payload?.to_queue_id;
+    return a === cfg.queue_id && typeof de === "string" && de !== cfg.queue_id;
+  });
+}
+
 /** Mensajes del hilo pasados al formato del motor. */
 export function charlaDesdeMensajes(filas: FilaMensaje[]): MensajeCharla[] {
   const out: MensajeCharla[] = [];
@@ -244,6 +264,8 @@ export async function atenderConversacionAtc(args: {
       const enHorario = enHorarioAtencion();
       if (cfg.solo_fuera_de_horario && enHorario) return;
       if (asesorReciente) return;
+      // Llegó a ATC transferida a mano desde otra cola (ej: comercial): la atiende el asesor, no el bot.
+      if (await vinoTransferidaDeOtraCola(sb, cfg, conv.id)) return;
       if (conv.atc_bot_pidio_asesor_at && Date.now() - new Date(conv.atc_bot_pidio_asesor_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000) return;
       await sb.from("chat_conversations").update({ atc_bot_atiende: true }).eq("id", conv.id);
     }

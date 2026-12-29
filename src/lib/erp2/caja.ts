@@ -872,6 +872,11 @@ export async function anularVenta(pool: Pool, u: UsrCaja, id: string, motivo: st
       `UPDATE neura.ventas SET estado = 'anulada', anulada_at = now(), anulada_por = $2::uuid, anulada_motivo = $3, pendiente_cobro = false, updated_at = now() WHERE id = $1::uuid`,
       [id, u.usuarioId, motivoTxt]
     );
+    // La comisión del vendedor por esta venta deja de valer.
+    await c.query(
+      `UPDATE neura.comisiones_venta SET estado = 'anulada', anulada_at = now() WHERE venta_id = $1::uuid AND estado = 'vigente'`,
+      [id]
+    );
     // El pedido que se cobró con esta venta vuelve a estar por cobrar (antes quedaba "facturado").
     const { rows: peds } = await c.query(
       `UPDATE neura.pedidos_venta p

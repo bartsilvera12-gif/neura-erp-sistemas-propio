@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 import { crearVenta, usrCaja, type VentaInput } from "@/lib/erp2/caja";
+import { registrarComisionVenta } from "@/lib/erp2/comisiones-venta";
 import { marcarPedidoVendido, validarPedidoVendible } from "@/lib/erp2/ordenes";
 import { marcarPedidoFacturado, validarPedidoCobrable } from "@/lib/pedidos/server/pedidos-pg";
 import { ESTADOS_IMPRIMIBLES, prepararFacturaElectronica } from "@/lib/sifen/preparar-factura-electronica";
@@ -63,6 +64,16 @@ export async function POST(request: Request) {
         aviso_pedido = "La venta se hizo, pero el pedido no se pudo marcar como facturado: avisá a soporte.";
       }
     }
+    // Comisión del vendedor (3 % de los productos): se gana al cobrar. Si falla, la venta no se toca.
+    let comision: { vendedor_nombre: string; monto: number } | null = null;
+    if (!venta.reusada) {
+      try {
+        comision = await registrarComisionVenta(c.pool, { empresaId: c.empresaId, ventaId: venta.venta_id, pedidoVentaId, cajeroId: c.usuarioId });
+        if (comision && aviso_pedido) aviso_pedido += ` Comisión de ${comision.vendedor_nombre}: Gs. ${Math.round(comision.monto).toLocaleString("es-PY")}.`;
+      } catch (e) {
+        console.error("[POST /caja/venta] registrarComisionVenta", e instanceof Error ? e.message : e);
+      }
+    }
     // Factura electrónica: se genera y firma ya (para imprimirla al instante); a SIFEN se manda
     // con el envío del final del día. Si falla, la venta no se toca: se reintenta desde Facturas.
     let factura_electronica: { estado: string | null; imprimible: boolean; error?: string } | undefined;
@@ -70,7 +81,7 @@ export async function POST(request: Request) {
       const r = await prepararFacturaElectronica(request, venta.factura_id);
       factura_electronica = { ...r, imprimible: !!r.estado && ESTADOS_IMPRIMIBLES.has(r.estado) };
     }
-    return ok({ ...venta, aviso_pedido, factura_electronica }, 201);
+    return ok({ ...venta, aviso_pedido, comision, factura_electronica }, 201);
   } catch (err) {
     return fallo(err, "POST /caja/venta");
   }

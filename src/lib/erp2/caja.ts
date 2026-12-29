@@ -877,6 +877,16 @@ export async function anularVenta(pool: Pool, u: UsrCaja, id: string, motivo: st
       `UPDATE neura.comisiones_venta SET estado = 'anulada', anulada_at = now() WHERE venta_id = $1::uuid AND estado = 'vigente'`,
       [id]
     );
+    // La orden de compra que esta venta mandó a "Por pagar": si todavía no se pagó ni se recibió, sale de ahí
+    // (vuelve a borrador si es la del pedido, que se puede volver a cobrar; si no, se cancela).
+    await c.query(
+      `UPDATE neura.ordenes_compra o
+          SET estado = CASE WHEN EXISTS (SELECT 1 FROM neura.pedidos_venta pv WHERE pv.orden_compra_id = o.id) THEN 'borrador' ELSE 'cancelada' END,
+              venta_id = NULL, aprobada_by = NULL, aprobada_at = NULL, updated_at = now()
+        WHERE o.venta_id = $1::uuid AND o.empresa_id = $2::uuid AND o.estado = 'aprobada' AND o.pago_estado = 'pendiente'
+          AND NOT EXISTS (SELECT 1 FROM neura.recepciones r WHERE r.orden_id = o.id)`,
+      [id, u.empresaId]
+    );
     // El presupuesto que se cobró directo con esta venta vuelve a quedar aceptado, listo para cobrarse de nuevo.
     const { rows: presus } = await c.query(
       `UPDATE neura.presupuestos_venta SET estado = 'aceptado', venta_id = NULL, updated_at = now() WHERE venta_id = $1::uuid RETURNING id`,

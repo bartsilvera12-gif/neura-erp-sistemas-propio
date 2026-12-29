@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { ctxV2, ErrorV2, esUuid, fallo, ok } from "@/lib/erp2/server";
 import { crearVenta, usrCaja, type VentaInput } from "@/lib/erp2/caja";
 import { registrarComisionVenta } from "@/lib/erp2/comisiones-venta";
+import { enviarVentaAPorPagar } from "@/lib/pedidos/server/orden-de-venta";
 import { marcarPedidoVendido, validarPedidoVendible } from "@/lib/erp2/ordenes";
 import { marcarPedidoFacturado, validarPedidoCobrable } from "@/lib/pedidos/server/pedidos-pg";
 import { marcarPresupuestoVendido, presupuestoParaCaja } from "@/lib/presupuestos/server/presupuestos-pg";
@@ -87,6 +88,15 @@ export async function POST(request: Request) {
         if (comision && aviso_pedido) aviso_pedido += ` Comisión de ${comision.vendedor_nombre}: Gs. ${Math.round(comision.monto).toLocaleString("es-PY")}.`;
       } catch (e) {
         console.error("[POST /caja/venta] registrarComisionVenta", e instanceof Error ? e.message : e);
+      }
+    }
+    // Compras → "Por pagar": llegan todos los productos de la venta para quien paga (Guillermo).
+    if (!venta.reusada && (pedidoVentaId || presu)) {
+      try {
+        const oc = await enviarVentaAPorPagar(c.pool, { empresaId: c.empresaId, ventaId: venta.venta_id, pedidoId: pedidoVentaId, usuarioId: c.usuarioId, nombre: c.nombre });
+        if (oc && aviso_pedido) aviso_pedido += ` La orden de compra ${oc.numero} quedó en "Por pagar".`;
+      } catch (e) {
+        console.error("[POST /caja/venta] enviarVentaAPorPagar", e instanceof Error ? e.message : e);
       }
     }
     // Factura electrónica: se genera y firma ya (para imprimirla al instante); a SIFEN se manda

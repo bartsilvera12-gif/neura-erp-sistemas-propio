@@ -175,10 +175,51 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
        FROM neura.compras WHERE orden_compra_id = $1::uuid AND empresa_id = $2::uuid ORDER BY fecha`,
     [id, empresaId]
   );
+  // Venta de la que nació la orden (Ventas → Pedidos → cobrada en caja): lo que necesita ver quien paga.
+  const { rows: ped } = await pool.query(
+    `SELECT p.id, p.numero, p.cliente_nombre, p.cliente_telefono, p.cliente_documento, p.modalidad, p.total::float AS total, u.nombre AS vendedor,
+            fx.estado AS fastrax_estado, fx.fastrax_pedido_id, fx.sit_fastrax, fx.codigo AS fastrax_codigo
+       FROM neura.pedidos_venta p
+       LEFT JOIN neura.usuarios u ON u.id = p.vendedor_usuario_id
+       LEFT JOIN neura.pedido_fastrax_envios fx ON fx.pedido_id = p.id
+      WHERE p.orden_compra_id = $1::uuid AND p.empresa_id = $2::uuid LIMIT 1`,
+    [id, empresaId]
+  );
+  const { rows: vta } = rows[0].venta_id
+    ? await pool.query(
+        `SELECT v.numero_control, v.total::float AS total, v.created_at, v.tipo_documento, cv.vendedor_nombre,
+                COALESCE(NULLIF(cl.razon_social, ''), cl.nombre) AS cliente, COALESCE(NULLIF(cl.ruc_factura, ''), NULLIF(cl.ruc, ''), cl.documento) AS cliente_documento, cl.telefono AS cliente_telefono
+           FROM neura.ventas v
+           LEFT JOIN neura.clientes cl ON cl.id = v.cliente_id
+           LEFT JOIN neura.comisiones_venta cv ON cv.venta_id = v.id AND cv.estado = 'vigente'
+          WHERE v.id = $1::uuid AND v.empresa_id = $2::uuid`,
+        [rows[0].venta_id, empresaId]
+      )
+    : { rows: [] as Record<string, unknown>[] };
+  const venta_origen = ped[0] || vta[0]
+    ? {
+        pedido_id: (ped[0]?.id as string | undefined) ?? null,
+        pedido_numero: (ped[0]?.numero as number | undefined) ?? null,
+        venta_numero: (vta[0]?.numero_control as string | undefined) ?? null,
+        venta_total: vta[0] ? Number(vta[0].total) : ped[0] ? Number(ped[0].total) : null,
+        venta_fecha: (vta[0]?.created_at as string | undefined) ?? null,
+        documento_venta: (vta[0]?.tipo_documento as string | undefined) ?? null,
+        cliente: (ped[0]?.cliente_nombre ?? vta[0]?.cliente ?? null) as string | null,
+        cliente_documento: (ped[0]?.cliente_documento ?? vta[0]?.cliente_documento ?? null) as string | null,
+        cliente_telefono: (ped[0]?.cliente_telefono ?? vta[0]?.cliente_telefono ?? null) as string | null,
+        vendedor: (ped[0]?.vendedor ?? vta[0]?.vendedor_nombre ?? null) as string | null,
+        modalidad: (ped[0]?.modalidad as string | undefined) ?? null,
+        fastrax: ped[0]?.fastrax_estado
+          ? { estado: ped[0].fastrax_estado as string, pedido_id: (ped[0].fastrax_pedido_id as number | null) ?? null, sit: (ped[0].sit_fastrax as number | null) ?? null, codigo: (ped[0].fastrax_codigo as string | null) ?? null }
+          : null,
+      }
+    : null;
   return {
     ...fila(rows[0]),
     cliente,
+    venta_origen,
     items: items.map((i, k) => ({
+      es_fastrax: /^(\d+|FTX-.*)$/i.test(String(i.producto_sku ?? "").trim()),
       id: i.id,
       producto_id: i.producto_id,
       producto_nombre: i.producto_nombre,
@@ -394,12 +435,17 @@ export async function listarPorPagar(pool: Pool, empresaId: string, sp: URLSearc
   const { rows } = await pool.query(
     `SELECT o.*,
             (SELECT count(*) FROM neura.orden_compra_items i WHERE i.orden_id = o.id)::int AS cantidad_items,
-            COALESCE((SELECT SUM(i.cantidad) FROM neura.orden_compra_items i WHERE i.orden_id = o.id), 0)::float AS unidades
+            COALESCE((SELECT SUM(i.cantidad) FROM neura.orden_compra_items i WHERE i.orden_id = o.id), 0)::float AS unidades,
+            -- De qué venta viene (si nació de un pedido cobrado en caja) y cuántos productos son de Fastrax.
+            (SELECT 'Pedido #' || p.numero || ' · ' || p.cliente_nombre FROM neura.pedidos_venta p WHERE p.orden_compra_id = o.id LIMIT 1) AS pedido_ref,
+            (SELECT v.numero_control FROM neura.ventas v WHERE v.id = o.venta_id) AS venta_numero,
+            (SELECT count(*) FROM neura.orden_compra_items i JOIN neura.productos pr ON pr.id = i.producto_id
+              WHERE i.orden_id = o.id AND trim(COALESCE(pr.sku, '')) ~* '^([0-9]+|FTX-.*)$')::int AS items_fastrax
        FROM neura.ordenes_compra o WHERE ${where.join(" AND ")}
       ORDER BY o.fecha DESC, o.numero DESC LIMIT 200`,
     args
   );
-  return { rows: rows.map((o) => ({ ...fila(o), cantidad_items: o.cantidad_items, unidades: o.unidades })) };
+  return { rows: rows.map((o) => ({ ...fila(o), cantidad_items: o.cantidad_items, unidades: o.unidades, pedido_ref: o.pedido_ref ?? null, venta_numero: o.venta_numero ?? null, items_fastrax: o.items_fastrax ?? 0 })) };
 }
 
 /**

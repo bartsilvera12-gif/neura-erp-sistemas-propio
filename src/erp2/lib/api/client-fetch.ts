@@ -71,6 +71,16 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
   return (body?.data ?? body) as T;
 }
 
+/** Baja un archivo de la API (PDF, etc.) con la sesión. Si la API contesta un error, lo lanza con su mensaje. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await conSesion((t) => fetch(rutaV2(path), { headers: t ? { Authorization: `Bearer ${t}` } : {} }));
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw errorApi(body?.error?.message || `Error ${res.status}`, res.status);
+  }
+  return res.blob();
+}
+
 /** Error de la API con el código HTTP adjunto (para distinguir, p. ej., un 403 de función apagada). */
 export type ApiError = Error & { status?: number };
 function errorApi(mensaje: string, status: number): ApiError {

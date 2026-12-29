@@ -113,7 +113,7 @@ function menuChildPathActive(path: string, childHref: string, exactMatch?: boole
   if (path === childHref) return true;
   if (exactMatch) return false;
   // Pedidos vive en Comercial aunque su ruta cuelgue de /ventas: que no marque también Finanzas.
-  if (childHref === "/ventas" && path.startsWith("/ventas/pedidos")) return false;
+  if (childHref === "/ventas" && (path.startsWith("/ventas/pedidos") || path.startsWith("/ventas/presupuestos"))) return false;
   return path.startsWith(`${childHref}/`);
 }
 
@@ -194,6 +194,8 @@ const MENU_STRUCTURE: MenuItem[] = [
   { key: "clientes", slug: "clientes", label: "Clientes", href: "/clientes", icon: Users },
   // Bandeja de pedidos (web + sistema): se muestra en Comercial, pero conserva el permiso de Ventas.
   // La key es la de `favDeRuta` para que siga marcada a quien ya la tenía en Favoritos.
+  // Presupuestos de venta: el paso (opcional) anterior al pedido. Mismo permiso que Ventas.
+  { key: favDeRuta("/ventas/presupuestos"), slug: "ventas", label: "Presupuestos", href: "/ventas/presupuestos", icon: FileText },
   { key: favDeRuta("/ventas/pedidos"), slug: "ventas", label: "Pedidos", href: "/ventas/pedidos", icon: ClipboardList },
   { key: "pedidos", slug: "pedidos", label: "Pedidos de venta", href: "/pedidos", icon: ClipboardList },
   // Usa el permiso de Ventas: "pedidos_web" no existe como módulo en la base y así no lo veía nadie.
@@ -412,7 +414,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     id: "comercial",
     title: "Comercial",
     icon: Briefcase,
-    itemKeys: ["clientes", favDeRuta("/ventas/pedidos"), "pedidos", "pedidos_web", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
+    itemKeys: ["clientes", favDeRuta("/ventas/presupuestos"), favDeRuta("/ventas/pedidos"), "pedidos", "pedidos_web", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
   },
   {
     id: "finanzas",

@@ -10,6 +10,7 @@ import type { Pool, PoolClient } from "pg";
 import { ErrorV2, enTransaccion, esUuid } from "@/lib/erp2/server";
 import { createOrden } from "@/lib/ordenes/server/ordenes-pg";
 import { asignarVendedorQueCierra } from "@/lib/neura-market/ventas-comision";
+import { ligarPresupuestoAPedido } from "@/lib/presupuestos/server/presupuestos-pg";
 import { CONFIG_DELIVERY_DEFAULT, fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 
 export type EstadoPedido = "nuevo" | "confirmado" | "pedido_proveedor" | "listo" | "entregado" | "facturado" | "cancelado";
@@ -117,7 +118,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
   const { rows } = await pool.query(`SELECT ${COLS} FROM neura.pedidos_venta p WHERE p.id = $1::uuid AND p.empresa_id = $2::uuid`, [id, empresaId]);
   const pedido = rows[0];
   if (!pedido) throw new ErrorV2("Pedido no encontrado", 404);
-  const [items, eventos, entrega, oc, fastrax] = await Promise.all([
+  const [items, eventos, entrega, oc, fastrax, presupuesto] = await Promise.all([
     pool.query(
       `SELECT i.id, i.producto_id, i.producto_nombre, i.sku, i.cantidad::float AS cantidad,
               i.precio_unitario::float AS precio_unitario, i.subtotal::float AS subtotal, i.apto_delivery_rapido,
@@ -142,6 +143,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
          FROM neura.pedido_fastrax_envios WHERE pedido_id = $1::uuid`,
       [id]
     ),
+    pool.query(`SELECT id, numero FROM neura.presupuestos_venta WHERE pedido_id = $1::uuid LIMIT 1`, [id]),
   ]);
   return {
     ...pedido,
@@ -150,6 +152,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     entrega: entrega.rows[0] ?? null,
     orden_compra: oc.rows[0] ?? null,
     fastrax: fastrax.rows[0] ?? null,
+    presupuesto: presupuesto.rows[0] ?? null,
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
     puede_cobrar: puedeCobrarse(pedido),
     puede_pedir_proveedor:
@@ -258,13 +261,15 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
          metodo_pago, cobrar_al_entregar, observaciones, idempotency_key, created_by, usuario_nombre, vendedor_usuario_id)
        VALUES ($1::uuid, $2, 'erp', 'nuevo', $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, $14::date, $15, $16, $17,
          $18, $19, $20, $21::uuid, $22::uuid, $23,
-         -- Quien lo carga, si es del área de ventas, es su vendedor (comisión de Neura Market).
-         (SELECT u.id FROM neura.usuarios u WHERE u.id = $22::uuid AND u.empresa_id = $1::uuid AND u.area = 'ventas'))
+         -- Vendedor: el del presupuesto del que nace; si no, quien lo carga, si es del área de ventas.
+         COALESCE((SELECT pr.vendedor_usuario_id FROM neura.presupuestos_venta pr WHERE pr.id = $24::uuid AND pr.empresa_id = $1::uuid),
+                  (SELECT u.id FROM neura.usuarios u WHERE u.id = $22::uuid AND u.empresa_id = $1::uuid AND u.area = 'ventas')))
        RETURNING id`,
       [q.empresaId, numero, cliente.id, cliente.nombre, cliente.telefono, cliente.email, cliente.documento, modalidad,
        modalidad === "delivery" ? direccion : null, txt(b.ciudad, 80), zona?.id ?? null, zona?.nombre ?? null, txt(b.referencia, 300),
        fecha, costoEnvio, subtotal, subtotal + costoEnvio, txt(b.metodo_pago, 40), b.cobrar_al_entregar === true,
-       txt(b.observaciones, 1000), idem, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre]
+       txt(b.observaciones, 1000), idem, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre,
+       esUuid(b.presupuesto_id) ? b.presupuesto_id : null]
     );
     const id = rows[0].id;
     for (const it of items) {
@@ -278,6 +283,8 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
       `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, 'nuevo', 'Pedido cargado en el sistema', $2)`,
       [id, q.nombre]
     );
+    // Nace de un presupuesto: queda ligado (si ya se había convertido, no se crea el pedido).
+    if (esUuid(b.presupuesto_id)) await ligarPresupuestoAPedido(c, q, b.presupuesto_id, id, numero);
     return { id, numero };
   });
 }

@@ -4,6 +4,7 @@ import { crearVenta, usrCaja, type VentaInput } from "@/lib/erp2/caja";
 import { registrarComisionVenta } from "@/lib/erp2/comisiones-venta";
 import { marcarPedidoVendido, validarPedidoVendible } from "@/lib/erp2/ordenes";
 import { marcarPedidoFacturado, validarPedidoCobrable } from "@/lib/pedidos/server/pedidos-pg";
+import { marcarPresupuestoVendido, presupuestoParaCaja } from "@/lib/presupuestos/server/presupuestos-pg";
 import { ESTADOS_IMPRIMIBLES, prepararFacturaElectronica } from "@/lib/sifen/preparar-factura-electronica";
 
 export const runtime = "nodejs";
@@ -33,17 +34,22 @@ async function facturaConSifen(pool: Pool, empresaId: string): Promise<boolean> 
  *
  * `pedido_venta_id` (opcional): Ventas → Pedidos → "Cobrar en caja". Igual: se valida antes y,
  * hecha la venta, el pedido queda 'facturado' ligado a ella.
+ *
+ * `presupuesto_venta_id` (opcional): Ventas → Presupuestos → "Cobrar en caja". Se valida antes y,
+ * hecha la venta, el presupuesto queda 'convertido' ligado a ella; la comisión es de su vendedor.
  */
 export async function POST(request: Request) {
   try {
     const c = await ctxV2(request, "ventas");
-    const b = (await request.json().catch(() => null)) as (VentaInput & { orden_compra_id?: string | null; pedido_venta_id?: string | null }) | null;
+    const b = (await request.json().catch(() => null)) as (VentaInput & { orden_compra_id?: string | null; pedido_venta_id?: string | null; presupuesto_venta_id?: string | null }) | null;
     if (!b) throw new ErrorV2("Faltan los datos de la venta");
     const quien = { empresaId: c.empresaId, usuarioId: c.usuarioId, esAdmin: c.esAdmin };
     const ordenId = esUuid(b.orden_compra_id) ? (b.orden_compra_id as string) : null;
     if (ordenId) await validarPedidoVendible(c.pool, quien, ordenId);
     const pedidoVentaId = esUuid(b.pedido_venta_id) ? (b.pedido_venta_id as string) : null;
     if (pedidoVentaId) await validarPedidoCobrable(c.pool, c.empresaId, pedidoVentaId);
+    const presupuestoVentaId = esUuid(b.presupuesto_venta_id) ? (b.presupuesto_venta_id as string) : null;
+    const presu = presupuestoVentaId ? await presupuestoParaCaja(c.pool, c.empresaId, presupuestoVentaId) : null;
     const venta = await crearVenta(c.pool, usrCaja(c), b);
     let aviso_pedido: string | undefined;
     if (ordenId) {
@@ -64,11 +70,20 @@ export async function POST(request: Request) {
         aviso_pedido = "La venta se hizo, pero el pedido no se pudo marcar como facturado: avisá a soporte.";
       }
     }
+    if (presu) {
+      try {
+        await marcarPresupuestoVendido(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre }, presu.id, venta.venta_id, venta.numero_control);
+        aviso_pedido = `El presupuesto #${presu.numero} quedó como vendido.`;
+      } catch (e) {
+        console.error("[POST /caja/venta] marcarPresupuestoVendido", e instanceof Error ? e.message : e);
+        aviso_pedido = "La venta se hizo, pero el presupuesto no se pudo marcar como vendido: avisá a soporte.";
+      }
+    }
     // Comisión del vendedor (3 % de los productos): se gana al cobrar. Si falla, la venta no se toca.
     let comision: { vendedor_nombre: string; monto: number } | null = null;
     if (!venta.reusada) {
       try {
-        comision = await registrarComisionVenta(c.pool, { empresaId: c.empresaId, ventaId: venta.venta_id, pedidoVentaId, cajeroId: c.usuarioId });
+        comision = await registrarComisionVenta(c.pool, { empresaId: c.empresaId, ventaId: venta.venta_id, pedidoVentaId, cajeroId: c.usuarioId, vendedorId: presu?.vendedor_usuario_id ?? null });
         if (comision && aviso_pedido) aviso_pedido += ` Comisión de ${comision.vendedor_nombre}: Gs. ${Math.round(comision.monto).toLocaleString("es-PY")}.`;
       } catch (e) {
         console.error("[POST /caja/venta] registrarComisionVenta", e instanceof Error ? e.message : e);

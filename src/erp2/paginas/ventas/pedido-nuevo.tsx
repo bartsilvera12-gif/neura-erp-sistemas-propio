@@ -3,6 +3,10 @@
 /**
  * /ventas/pedidos/nuevo — carga manual de un pedido (teléfono, mostrador, WhatsApp).
  * La fecha de entrega se sugiere con la regla de delivery y se puede cambiar.
+ *
+ * El mismo formulario arma un presupuesto (/ventas/presupuestos/nuevo, `modo="presupuesto"`):
+ * cliente y productos iguales; el paso 3 pasa a ser validez y condiciones.
+ * Con ?presupuesto=<id> el pedido nace de un presupuesto (cliente y productos ya cargados).
  */
 import Link from "next/link";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
@@ -39,6 +43,12 @@ type Producto = { id: string; nombre: string; sku: string | null; precio_venta: 
 type Cliente = { id: string; nombre: string; telefono: string | null; email: string | null; documento: string | null; ruc: string | null; direccion: string | null; ciudad: string | null };
 type Zona = { id: string; nombre: string; costo: number };
 type Linea = Producto & { cantidad: number; precio: string };
+/** Presupuesto que se edita (?editar=) o del que nace el pedido (?presupuesto=). */
+type PresuCarga = {
+  id: string; numero: number; estado_guardado: string; cliente_id: string | null; cliente_nombre: string; cliente_telefono: string | null;
+  cliente_email: string | null; cliente_documento: string | null; valido_hasta: string; condiciones: string | null; notas_internas: string | null;
+  items: { producto_id: string | null; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; especificaciones: string | null; foto: string | null }[];
+};
 
 function useBusqueda<T>(url: string, q: string) {
   const [res, setRes] = useState<T[]>([]);
@@ -108,7 +118,7 @@ async function copiarTexto(texto: string) {
 }
 
 /** Ficha técnica del producto en un modal: se puede seleccionar con el mouse o copiar entera. */
-function ModalCaracteristicas({ producto, onClose, onAgregar }: { producto: Producto; onClose: () => void; onAgregar?: () => void }) {
+function ModalCaracteristicas({ producto, onClose, onAgregar, destino }: { producto: Producto; onClose: () => void; onAgregar?: () => void; destino: string }) {
   const [copiado, setCopiado] = useState(false);
   /** El navegador no dejó copiar (permiso del portapapeles): se avisa cómo hacerlo a mano. */
   const [fallo, setFallo] = useState(false);
@@ -150,7 +160,7 @@ function ModalCaracteristicas({ producto, onClose, onAgregar }: { producto: Prod
           </button>
           {onAgregar ? (
             <button type="button" onClick={onAgregar} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white" style={{ backgroundColor: TEAL }}>
-              <Plus className="h-4 w-4" /> Agregar al pedido
+              <Plus className="h-4 w-4" /> Agregar al {destino}
             </button>
           ) : (
             <button type="button" onClick={onClose} className="inline-flex min-h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold text-white" style={{ backgroundColor: TEAL }}>Cerrar</button>
@@ -162,6 +172,12 @@ function ModalCaracteristicas({ producto, onClose, onAgregar }: { producto: Prod
 }
 
 export default function PedidoNuevo() {
+  return <FormularioVenta modo="pedido" />;
+}
+
+export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
+  const esPresu = modo === "presupuesto";
+  const destino = esPresu ? "presupuesto" : "pedido";
   const router = useRouter();
   const idem = useRef<string>(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "");
   const [config, setConfig] = useState<ConfigDelivery | null>(null);
@@ -193,6 +209,40 @@ export default function PedidoNuevo() {
   const [obs, setObs] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Solo del presupuesto: hasta cuándo vale, condiciones para el cliente y notas del equipo.
+  const [validoHasta, setValidoHasta] = useState(() => diaLocal(15));
+  const [condiciones, setCondiciones] = useState("");
+  const [notas, setNotas] = useState("");
+  const [presu, setPresu] = useState<{ id: string; numero: number; editar: boolean } | null>(null);
+  const [avisoPresu, setAvisoPresu] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = esPresu ? q.get("editar") : q.get("presupuesto");
+    if (!id) return;
+    apiFetch<PresuCarga>(`/api/presupuestos-venta/${encodeURIComponent(id)}`)
+      .then((p) => {
+        if (p.estado_guardado === "convertido") {
+          setAvisoPresu(`El presupuesto #${p.numero} ya pasó a un pedido o a una venta: no se cargó.`);
+          return;
+        }
+        setPresu({ id: p.id, numero: p.numero, editar: esPresu });
+        setNombre(p.cliente_nombre);
+        setTelefono(p.cliente_telefono ?? "");
+        if (p.cliente_id) setCliente({ id: p.cliente_id, nombre: p.cliente_nombre, telefono: p.cliente_telefono, email: p.cliente_email, documento: p.cliente_documento, ruc: null, direccion: null, ciudad: null });
+        setLineas(p.items.filter((i) => i.producto_id).map((i) => ({
+          id: i.producto_id as string, nombre: i.producto_nombre, sku: i.sku, precio_venta: i.precio_venta, stock_actual: i.stock_actual,
+          apto_delivery_rapido: i.apto_delivery_rapido, foto: i.foto, especificaciones: i.especificaciones, cantidad: i.cantidad, precio: String(i.precio_unitario),
+        })));
+        if (esPresu) {
+          setValidoHasta(p.valido_hasta);
+          setCondiciones(p.condiciones ?? "");
+          setNotas(p.notas_internas ?? "");
+        }
+        const faltan = p.items.filter((i) => !i.producto_id).map((i) => i.producto_nombre);
+        if (faltan.length) setAvisoPresu(`No se cargaron porque ya no están en el inventario: ${faltan.join(", ")}.`);
+      })
+      .catch((e) => setAvisoPresu(`No se pudo cargar el presupuesto: ${e instanceof Error ? e.message : "error"}`));
+  }, [esPresu]);
 
   const clientes = useBusqueda<Cliente>("/api/pedidos/clientes", cliente ? "" : qCliente);
   const productos = useBusqueda<Producto>("/api/pedidos/productos", qProd);
@@ -254,7 +304,7 @@ export default function PedidoNuevo() {
   const botonGuardar = (extra: string) => (
     <button type="button" disabled={guardando} onClick={() => void guardar()}
       className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-60 ${extra}`} style={{ backgroundColor: TEAL }}>
-      {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Guardar pedido
+      {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {esPresu ? (presu?.editar ? "Guardar cambios" : "Guardar presupuesto") : "Guardar pedido"}
     </button>
   );
 
@@ -265,12 +315,32 @@ export default function PedidoNuevo() {
     if (!cliente && !nombre.trim()) return setError("Indicá el cliente o su nombre");
     if (lineas.length === 0) return setError("Agregá al menos un producto");
     if (modalidad === "delivery" && !direccion.trim()) return setError("Indicá la dirección de entrega");
+    if (esPresu && !validoHasta) return setError("Indicá hasta cuándo vale el presupuesto");
     setGuardando(true);
     try {
+      if (esPresu) {
+        const guardado = await apiFetch<{ id: string; numero: number }>(presu?.editar ? `/api/presupuestos-venta/${presu.id}` : "/api/presupuestos-venta", {
+          method: presu?.editar ? "PUT" : "POST",
+          body: JSON.stringify({
+            idempotency_key: idem.current || undefined,
+            cliente_id: cliente?.id ?? null,
+            cliente_nombre: nombre.trim() || null,
+            cliente_telefono: telefono.trim() || null,
+            items: lineas.map((l) => ({ producto_id: l.id, cantidad: l.cantidad, precio_unitario: Number(l.precio) || 0 })),
+            valido_hasta: validoHasta,
+            condiciones,
+            notas_internas: notas,
+          }),
+        });
+        // Abre la ficha recién guardada: ahí están Descargar PDF, WhatsApp, Pasar a pedido y Cobrar.
+        router.push(`/ventas/presupuestos?presupuesto=${guardado.id}`);
+        return;
+      }
       const r = await apiFetch<{ id: string; numero: number }>("/api/pedidos", {
         method: "POST",
         body: JSON.stringify({
           idempotency_key: idem.current || undefined,
+          presupuesto_id: presu && !presu.editar ? presu.id : undefined,
           cliente_id: cliente?.id ?? null,
           cliente_nombre: nombre.trim() || null,
           cliente_telefono: telefono.trim() || null,
@@ -288,7 +358,7 @@ export default function PedidoNuevo() {
       });
       router.push(`/ventas/pedidos?creado=${r.numero}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el pedido");
+      setError(e instanceof Error ? e.message : `No se pudo guardar el ${destino}`);
       setGuardando(false);
     }
   }
@@ -305,10 +375,16 @@ export default function PedidoNuevo() {
   return (
     <div className="mx-auto max-w-7xl pb-28 xl:pb-10">
       <header className="mb-5">
-        <Link href="/ventas/pedidos" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Pedidos</Link>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Nuevo pedido</h1>
-        <p className="text-sm text-slate-500">Elegí el cliente, sumá los productos y definí la entrega.</p>
+        <Link href={esPresu ? "/ventas/presupuestos" : "/ventas/pedidos"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> {esPresu ? "Presupuestos" : "Pedidos"}</Link>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{esPresu ? (presu?.editar ? `Editar presupuesto #${presu.numero}` : "Nuevo presupuesto") : "Nuevo pedido"}</h1>
+        <p className="text-sm text-slate-500">{esPresu ? "Elegí el cliente, sumá los productos y definí hasta cuándo vale. Después lo mandás en PDF o por WhatsApp." : "Elegí el cliente, sumá los productos y definí la entrega."}</p>
       </header>
+      {presu && !presu.editar ? (
+        <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+          Pedido del presupuesto <b>#{presu.numero}</b>: el cliente y los productos ya están cargados con sus precios. Completá la entrega y guardá; el presupuesto queda como pasado a pedido.
+        </p>
+      ) : null}
+      {avisoPresu ? <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{avisoPresu}</p> : null}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-5">
@@ -364,7 +440,7 @@ export default function PedidoNuevo() {
             </div>
           )}
           <div>
-            <label className={LABEL}>Teléfono / WhatsApp{cliente ? " para este pedido" : ""}</label>
+            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}</label>
             <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
           </div>
         </div>
@@ -460,7 +536,7 @@ export default function PedidoNuevo() {
                   <p className="py-2 text-sm font-semibold tabular-nums text-slate-900 2xl:py-0">{gs(l.cantidad * (Number(l.precio) || 0))}</p>
                 </div>
                 <button type="button" onClick={() => setLineas((ls) => ls.filter((x) => x.id !== l.id))}
-                  className="inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg p-2 text-xs font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Quitar del pedido" aria-label="Quitar del pedido">
+                  className="inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg p-2 text-xs font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600" title={`Quitar del ${destino}`} aria-label={`Quitar del ${destino}`}>
                   <Trash2 className="h-4 w-4" /> <span className="sm:hidden">Quitar</span>
                 </button>
               </div>
@@ -474,7 +550,7 @@ export default function PedidoNuevo() {
           <button type="button" onClick={() => buscador.current?.focus()}
             className="mt-4 flex w-full flex-col items-center rounded-xl border border-dashed border-slate-200 px-4 py-7 text-center hover:border-slate-300 hover:bg-slate-50">
             <PackageSearch className="h-8 w-8 text-slate-300" />
-            <span className="mt-2 text-sm font-medium text-slate-600">Todavía no hay productos en el pedido</span>
+            <span className="mt-2 text-sm font-medium text-slate-600">Todavía no hay productos en el {destino}</span>
             <span className="text-xs text-slate-400">Buscalos arriba y tocá el que quieras agregar.</span>
           </button>
         )}
@@ -484,6 +560,28 @@ export default function PedidoNuevo() {
 
       {/* Columna derecha: entrega, pago y resumen siempre a la vista */}
       <aside className="space-y-5 xl:sticky xl:top-4 xl:-m-1 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-1">
+      {esPresu ? (
+      <section className={CARD}>
+        <Paso n={3} titulo="Validez y condiciones" ayuda="Hasta cuándo se respeta el precio y qué tiene que saber el cliente." />
+        <label className={LABEL}>Válido hasta</label>
+        <div className="flex flex-wrap items-center gap-2">
+          {[7, 15, 30].map((d) => (
+            <button key={d} type="button" onClick={() => setValidoHasta(diaLocal(d))} aria-pressed={validoHasta === diaLocal(d)}
+              className={`${CHIP} ${validoHasta === diaLocal(d) ? CHIP_ON : CHIP_OFF}`}>{d} días</button>
+          ))}
+          <input type="date" value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
+        </div>
+        <div className="mt-4">
+          <label className={LABEL}>Condiciones para el cliente (opcional)</label>
+          <textarea value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} className={INPUT} placeholder="Forma de pago, plazo de entrega, garantía…" />
+          <p className="mt-1 text-xs text-slate-400">Sale en el PDF y en el mensaje de WhatsApp.</p>
+        </div>
+        <div className="mt-4">
+          <label className={LABEL}>Notas internas (opcional)</label>
+          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={2} className={INPUT} placeholder="Solo las ve el equipo, no el cliente" />
+        </div>
+      </section>
+      ) : (
       <section className={CARD}>
         <Paso n={3} titulo="Entrega y pago" />
         <div className="grid grid-cols-2 gap-2">
@@ -562,6 +660,7 @@ export default function PedidoNuevo() {
           <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className={INPUT} placeholder="Algo que deba saber quien prepara o entrega" />
         </div>
       </section>
+      )}
 
       {/* Resumen (escritorio) */}
       <section className={`${CARD} hidden xl:block`}>
@@ -571,6 +670,7 @@ export default function PedidoNuevo() {
           <div className="flex justify-between gap-3"><dt className="text-slate-500">Productos</dt><dd className="font-medium text-slate-800">{lineas.length === 0 ? "Ninguno" : `${lineas.length} (${unidades} u.)`}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-slate-500">Subtotal</dt><dd className="tabular-nums text-slate-800">{gs(subtotal)}</dd></div>
           {modalidad === "delivery" ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Envío</dt><dd className="tabular-nums text-slate-800">{gs(envio)}</dd></div> : null}
+          {esPresu && validoHasta ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Válido hasta</dt><dd className="font-medium text-slate-800">{validoHasta.slice(8, 10)}/{validoHasta.slice(5, 7)}/{validoHasta.slice(0, 4)}</dd></div> : null}
         </dl>
         <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-3">
           <span className="text-sm font-semibold text-slate-900">Total</span>
@@ -596,7 +696,7 @@ export default function PedidoNuevo() {
       </div>
 
       {ficha ? (
-        <ModalCaracteristicas producto={ficha.producto} onClose={() => setFicha(null)}
+        <ModalCaracteristicas producto={ficha.producto} destino={destino} onClose={() => setFicha(null)}
           onAgregar={ficha.delBuscador ? () => { agregar(ficha.producto); setFicha(null); } : undefined} />
       ) : null}
     </div>

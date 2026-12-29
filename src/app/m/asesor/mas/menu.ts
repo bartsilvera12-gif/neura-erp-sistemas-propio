@@ -11,6 +11,7 @@ const FAMILIAS: FamiliaMas[] = [
     titulo: "Comercial",
     items: [
       { slug: "clientes", label: "Clientes", href: "/clientes" },
+      { slug: "ventas", label: "Presupuestos", href: "/ventas/presupuestos" },
       { slug: "ventas", label: "Pedidos", href: "/ventas/pedidos" },
       { slug: "pedidos", label: "Pedidos de venta", href: "/pedidos" },
       { slug: "ventas", label: "Pedidos web", href: "/pedidos-web" },

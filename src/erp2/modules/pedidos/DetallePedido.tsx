@@ -3,6 +3,7 @@
 /** Panel de detalle de un pedido: ítems, totales, cliente, entrega, historial y acciones. */
 import { useCallback, useEffect, useState } from "react";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
@@ -26,6 +27,7 @@ type Pedido = {
   orden_compra: { id: string; numero: string; estado: string } | null;
   fastrax: { estado: "pendiente" | "enviado" | "error"; codigo: string; fastrax_pedido_id: number | null; sit_fastrax: number | null; ultimo_error: string | null; solicitado_nombre: string | null; solicitado_at: string; enviado_at: string | null } | null;
   productos_fastrax: number;
+  presupuesto: { id: string; numero: number } | null;
   transiciones: string[];
   puede_pedir_proveedor: boolean;
   puede_cobrar: boolean;
@@ -177,6 +179,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
             <div className="flex flex-wrap items-center gap-2">
               <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${e!.cls}`}>{e!.label}</span>
               {p.origen === "web" ? <span className="inline-flex items-center gap-1 text-xs text-violet-700"><Globe className="h-3.5 w-3.5" /> {p.codigo_web}</span> : null}
+              {p.presupuesto ? <Link href={`/ventas/presupuestos?presupuesto=${p.presupuesto.id}`} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200">Del presupuesto #{p.presupuesto.numero}</Link> : null}
               {p.orden_compra ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Orden de compra {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
             </div>
           </div>

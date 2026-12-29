@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Globe, Loader2, Monitor, Plus, RefreshCw, Search, ShoppingBag, Store, Truck } from "lucide-react";
+import { ChevronRight, FileText, Globe, Loader2, Monitor, Plus, RefreshCw, Search, ShoppingBag, Store, Truck } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { ESTADOS_PEDIDO, estadoPedido, fechaCorta, fechaHora, gs } from "@/erp2/modules/pedidos/comun";
@@ -79,7 +79,10 @@ export default function Pedidos() {
             Los de la web y los cargados acá. {activos > 0 ? <strong className="text-slate-700">{activos} en curso.</strong> : null}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href="/ventas/presupuestos" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">
+            <FileText className="h-4 w-4" /> Presupuestos
+          </Link>
           <Link href="/ventas/deliverys" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">
             <Truck className="h-4 w-4" /> Deliverys
           </Link>

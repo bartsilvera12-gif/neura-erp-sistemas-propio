@@ -454,6 +454,52 @@ function CajaPageContenido() {
       .catch((e) => setPedidoVenta({ error: `No se pudo cargar el pedido: ${(e as Error).message}` }));
   }, [pedidoVentaPre, productos]);
 
+  // ?presupuesto_venta=<id> (Ventas → Presupuestos → "Cobrar en caja"): carga los productos con el
+  // precio del presupuesto y el cliente. Al cobrar, el presupuesto queda "convertido" ligado a la venta.
+  const presuVentaPre = searchParams.get("presupuesto_venta");
+  const [presuVenta, setPresuVenta] = useState<{ id: string; numero: number; cliente: string; vencido: boolean; faltan: string[] } | { error: string } | null>(null);
+  const presuVentaHecho = useRef<string | null>(null);
+  useEffect(() => {
+    if (!presuVentaPre || presuVentaHecho.current === presuVentaPre || productos.length === 0) return;
+    presuVentaHecho.current = presuVentaPre;
+    apiFetch<{
+      id: string; numero: number; cliente_id: string | null; cliente_nombre: string; vencido: boolean;
+      items: { producto_id: string | null; producto_nombre: string; cantidad: number; precio_unitario: number }[];
+    }>(`/api/presupuestos-venta/${encodeURIComponent(presuVentaPre)}/caja`)
+      .then((pre) => {
+        const t = Date.now();
+        const faltan: string[] = [];
+        const lineas: CartLine[] = [];
+        pre.items.forEach((l, i) => {
+          const prod = l.producto_id ? productos.find((x) => x.id === l.producto_id) : undefined;
+          if (!prod) { faltan.push(l.producto_nombre); return; }
+          lineas.push({
+            cart_line_id: `pq_${prod.id}_${t}_${i}`,
+            producto: prod,
+            cantidad: l.cantidad,
+            tipo_iva: prod.tipo_iva,
+            precio_override: l.precio_unitario > 0 ? l.precio_unitario : null,
+            tier_manual: true,
+            tipo_precio: "minorista",
+            descuento_pct: 0,
+          });
+        });
+        setCart(lineas);
+        setUltimo(lineas.length ? lineas[lineas.length - 1].producto : null);
+        if (pre.cliente_id) {
+          apiFetch<{ cliente: Cliente }>(`/api/clientes/${encodeURIComponent(pre.cliente_id)}`)
+            .then(({ cliente: c }) => {
+              if (!c?.id) return;
+              setClientes((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+              setClienteId(c.id);
+            })
+            .catch(() => {});
+        }
+        setPresuVenta({ id: pre.id, numero: pre.numero, cliente: pre.cliente_nombre, vencido: pre.vencido, faltan });
+      })
+      .catch((e) => setPresuVenta({ error: `No se pudo cargar el presupuesto: ${(e as Error).message}` }));
+  }, [presuVentaPre, productos]);
+
   useEffect(() => { if (conPunteroFino()) inputRef.current?.focus(); }, []);
   /** Vuelve al buscador (lector / teclado); en pantallas táctiles solo si se pide (`forzar`). */
   const enfocarBuscador = useCallback((forzar = false) => {
@@ -706,6 +752,12 @@ function CajaPageContenido() {
   const pedidoActivo = pedidoOC && !("error" in pedidoOC) && cart.some((l) => l.cart_line_id.startsWith("oc_")) ? pedidoOC : null;
   /** Pedido de Ventas cargado y con al menos una de sus líneas todavía en el carrito. */
   const pedidoVentaActivo = pedidoVenta && !("error" in pedidoVenta) && cart.some((l) => l.cart_line_id.startsWith("pv_")) ? pedidoVenta : null;
+  /** Presupuesto de Ventas cargado y con al menos una de sus líneas todavía en el carrito. */
+  const presuVentaActivo = presuVenta && !("error" in presuVenta) && cart.some((l) => l.cart_line_id.startsWith("pq_")) ? presuVenta : null;
+  function desvincularPresuVenta() {
+    setPresuVenta(null);
+    router.replace("/caja/nueva", { scroll: false });
+  }
   function desvincularPedidoVenta() {
     setPedidoVenta(null);
     router.replace("/caja/nueva", { scroll: false });
@@ -1157,6 +1209,8 @@ function CajaPageContenido() {
           orden_compra_id: pedidoActivo?.id,
           // Ventas → Pedidos → "Cobrar en caja": al cobrar el pedido queda facturado (lo enlaza el servidor).
           pedido_venta_id: pedidoVentaActivo?.id,
+          // Ventas → Presupuestos → "Cobrar en caja": al cobrar el presupuesto queda convertido (lo enlaza el servidor).
+          presupuesto_venta_id: presuVentaActivo?.id,
           // Receta 69: la venta cierra la cuenta de la mesa (misma transacción en la base).
           mesa_cuenta_id: cuentaMesa?.id,
           mesa_version: cuentaMesa?.version,
@@ -1178,6 +1232,10 @@ function CajaPageContenido() {
         setPedidoOC(null);
         router.replace("/caja/nueva", { scroll: false });
       }
+      if (presuVentaActivo) {
+        setPresuVenta(null);
+        router.replace("/caja/nueva", { scroll: false });
+      }
       if (presuActivo) {
         setVentaPresu(venta.aviso_presupuesto ?? `Presupuesto ${presuActivo.etiqueta} convertido en venta.`);
         setPresu(null);
@@ -1188,7 +1246,8 @@ function CajaPageContenido() {
             ? `${parteMesa.id === "resto" ? "Resto (sin asignar) cobrado" : `Parte de ${parteMesa.nombre} cobrada`}: la cuenta de ${cuentaMesa.mesa.nombre} quedó cerrada.`
             : `${parteMesa.id === "resto" ? "Resto (sin asignar) cobrado" : `Parte de ${parteMesa.nombre} cobrada`} (${cuentaMesa.mesa.nombre}). ${venta.faltan ? `Falta${venta.faltan === 1 ? "" : "n"} ${venta.faltan} parte${venta.faltan === 1 ? "" : "s"}: ${venta.faltan === 1 ? "cargala" : "cargalas"} desde Mesas por cobrar.` : ""}`.trim()
           : cuentaMesa ? `Cuenta de ${cuentaMesa.mesa.nombre} cerrada.` : pedido ? `Pedido ${pedido.etiqueta} cobrado.`
-          : pedidoVentaActivo ? (venta.aviso_pedido ?? `Pedido #${pedidoVentaActivo.numero} cobrado.`) : null);
+          : pedidoVentaActivo ? (venta.aviso_pedido ?? `Pedido #${pedidoVentaActivo.numero} cobrado.`)
+          : presuVentaActivo ? (venta.aviso_pedido ?? `Presupuesto #${presuVentaActivo.numero} cobrado.`) : null);
       }
       // Stock: se descuenta en pantalla lo recién vendido (antes se volvía a bajar TODO el
       // catálogo después de cada venta). La base igual valida el stock al vender.
@@ -1524,6 +1583,27 @@ function CajaPageContenido() {
               {pedidoVenta.faltan.length ? <p className="mt-0.5 text-xs text-amber-800">No se pudieron cargar (no están en el catálogo de esta caja): {pedidoVenta.faltan.join(", ")}.</p> : null}
             </div>
             <button type="button" onClick={desvincularPedidoVenta} aria-label="Quitar el pedido" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        )
+      ) : null}
+
+      {/* Venta desde un presupuesto de Ventas → Presupuestos ("Cobrar en caja"). */}
+      {presuVenta ? (
+        "error" in presuVenta ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+            <span>{presuVenta.error}</span>
+            <button type="button" onClick={desvincularPresuVenta} aria-label="Cerrar" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-rose-400 hover:text-rose-700 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+            <div className="min-w-0">
+              {presuVentaActivo
+                ? <span>Venta del presupuesto <b>#{presuVenta.numero}</b> ({presuVenta.cliente}), con los precios presupuestados. Al cobrar queda como <b>vendido</b>.</span>
+                : <span>Sacaste todas las líneas del presupuesto <b>#{presuVenta.numero}</b>: esta venta no se va a ligar a él.</span>}
+              {presuVenta.vencido ? <p className="mt-0.5 text-xs text-amber-800">Ojo: este presupuesto ya venció. Si igual se respeta el precio, cobralo; si no, corregí los precios acá.</p> : null}
+              {presuVenta.faltan.length ? <p className="mt-0.5 text-xs text-amber-800">No se pudieron cargar (no están en el catálogo de esta caja): {presuVenta.faltan.join(", ")}.</p> : null}
+            </div>
+            <button type="button" onClick={desvincularPresuVenta} aria-label="Quitar el presupuesto" className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-emerald-500 hover:text-emerald-800 lg:h-auto lg:w-auto"><X className="h-4 w-4" /></button>
           </div>
         )
       ) : null}

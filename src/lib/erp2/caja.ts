@@ -877,6 +877,17 @@ export async function anularVenta(pool: Pool, u: UsrCaja, id: string, motivo: st
       `UPDATE neura.comisiones_venta SET estado = 'anulada', anulada_at = now() WHERE venta_id = $1::uuid AND estado = 'vigente'`,
       [id]
     );
+    // El presupuesto que se cobró directo con esta venta vuelve a quedar aceptado, listo para cobrarse de nuevo.
+    const { rows: presus } = await c.query(
+      `UPDATE neura.presupuestos_venta SET estado = 'aceptado', venta_id = NULL, updated_at = now() WHERE venta_id = $1::uuid RETURNING id`,
+      [id]
+    );
+    for (const pr of presus) {
+      await c.query(
+        `INSERT INTO neura.presupuesto_venta_eventos (presupuesto_id, detalle, usuario_nombre) VALUES ($1::uuid, $2, $3)`,
+        [pr.id, `Venta ${v.numero_control} anulada: el presupuesto vuelve a estar aceptado`, u.nombre]
+      );
+    }
     // El pedido que se cobró con esta venta vuelve a estar por cobrar (antes quedaba "facturado").
     const { rows: peds } = await c.query(
       `UPDATE neura.pedidos_venta p

@@ -118,52 +118,15 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
         <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
       ) : (
         <div className="space-y-5">
-          {/* Estado y total, de un vistazo */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3">
+          {/* Estado, de un vistazo (el total va al final, debajo de los productos) */}
+          <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${e!.cls}`}>{e!.label}</span>
               {p.origen === "web" ? <span className="inline-flex items-center gap-1 text-xs text-violet-700"><Globe className="h-3.5 w-3.5" /> {p.codigo_web}</span> : null}
               {p.orden_compra ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Orden de compra {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
             </div>
-            <div className="text-right">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Total</p>
-              <p className="text-xl font-bold tabular-nums text-slate-900">{gs(p.total)}</p>
-            </div>
           </div>
           {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Cancelado: {p.motivo_cancelacion}</p> : null}
-
-          {/* Productos */}
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Productos ({p.items.length})</h3>
-            <div className="overflow-hidden rounded-2xl border border-slate-200">
-              <ul className="divide-y divide-slate-100">
-                {p.items.map((i) => (
-                  <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-                    <FotoProducto src={i.foto} alt={i.producto_nombre} size={64} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug text-slate-800">{i.producto_nombre}</p>
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-                        <span>Código {i.sku ?? "—"}</span>
-                        <span className={`rounded-full px-2 py-0.5 font-semibold ${i.stock_actual >= i.cantidad ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}>
-                          {i.stock_actual > 0 ? `Stock ${i.stock_actual}` : "Sin stock"}
-                        </span>
-                        {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
-                      </p>
-                    </div>
-                    <div className="shrink-0 whitespace-nowrap text-right">
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">{gs(i.subtotal)}</p>
-                      <p className="text-xs tabular-nums text-slate-500">{i.cantidad} × {gs(i.precio_unitario)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div className="space-y-1.5 border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-                <Linea l="Subtotal" v={gs(p.subtotal)} />
-                {p.modalidad === "delivery" ? <Linea l="Envío" v={gs(p.costo_envio)} /> : null}
-                <Linea l="Total" v={gs(p.total)} fuerte />
-              </div>
-            </div>
-          </section>
 
           {/* Cliente */}
           <section>
@@ -246,6 +209,42 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{p.observaciones}</p>
             </section>
           ) : null}
+
+          {/* Productos */}
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Productos ({p.items.length})</h3>
+            <div className="overflow-hidden rounded-2xl border border-slate-200">
+              <ul className="divide-y divide-slate-100">
+                {p.items.map((i) => (
+                  <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                    <FotoProducto src={i.foto} alt={i.producto_nombre} size={64} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium leading-snug text-slate-800">{i.producto_nombre}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                        <span>Código {i.sku ?? "—"}</span>
+                        <span className={`rounded-full px-2 py-0.5 font-semibold ${i.stock_actual >= i.cantidad ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}>
+                          {i.stock_actual > 0 ? `Stock ${i.stock_actual}` : "Sin stock"}
+                        </span>
+                        {i.apto_delivery_rapido ? <span className="inline-flex items-center gap-0.5 text-amber-700"><Bike className="h-3 w-3" /> moto</span> : null}
+                      </p>
+                    </div>
+                    <div className="shrink-0 whitespace-nowrap text-right">
+                      <p className="text-sm font-semibold tabular-nums text-slate-900">{gs(i.subtotal)}</p>
+                      <p className="text-xs tabular-nums text-slate-500">{i.cantidad} × {gs(i.precio_unitario)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="space-y-1.5 border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                <Linea l="Subtotal" v={gs(p.subtotal)} />
+                {p.modalidad === "delivery" ? <Linea l="Envío" v={gs(p.costo_envio)} /> : null}
+                <div className="flex items-baseline justify-between border-t border-slate-200 pt-2">
+                  <span className="text-base font-semibold text-slate-900">Total</span>
+                  <span className="text-2xl font-bold tabular-nums text-slate-900">{gs(p.total)}</span>
+                </div>
+              </div>
+            </div>
+          </section>
 
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</h3>

@@ -175,6 +175,11 @@ export default function PedidoNuevo() {
   return <FormularioVenta modo="pedido" />;
 }
 
+/** Al tocar cualquier parte del campo de fecha se abre el calendario (no solo el iconito). */
+function abrirCalendario(e: React.MouseEvent<HTMLInputElement>) {
+  try { e.currentTarget.showPicker?.(); } catch { /* el navegador no lo permite: queda el campo normal */ }
+}
+
 export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const esPresu = modo === "presupuesto";
   const destino = esPresu ? "presupuesto" : "pedido";
@@ -485,7 +490,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             <button key={d} type="button" onClick={() => setValidoHasta(diaLocal(d))} aria-pressed={validoHasta === diaLocal(d)}
               className={`${CHIP} ${validoHasta === diaLocal(d) ? CHIP_ON : CHIP_OFF}`}>{d} días</button>
           ))}
-          <input type="date" value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
+          <input type="date" onClick={abrirCalendario} value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
@@ -550,7 +555,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
               <button key={texto} type="button" onClick={() => { setFecha(dia); setFechaTocada(true); }} aria-pressed={fechaFinal === dia}
                 className={`${CHIP} ${fechaFinal === dia ? CHIP_ON : CHIP_OFF}`}>{texto}</button>
             ))}
-            <input type="date" value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
+            <input type="date" onClick={abrirCalendario} value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
           </div>
           {modalidad === "delivery" && config?.regla_activa ? (
             <p className="mt-1.5 text-xs text-slate-400">Si todo va en moto y hay stock antes de las {config.hora_corte}, sale hoy.</p>

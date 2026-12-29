@@ -97,7 +97,7 @@ export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPed
                                        WHERE i.pedido_id = p.id) f
                    WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 2) AS fotos,
             e.estado AS entrega_estado, e.repartidor_nombre,
-            fx.estado AS fastrax_estado, fx.fastrax_pedido_id, fx.ultimo_error AS fastrax_error,
+            fx.estado AS fastrax_estado, fx.fastrax_pedido_id, fx.sit_fastrax AS fastrax_sit, fx.ultimo_error AS fastrax_error,
             (p.orden_compra_id IS NULL AND p.venta_id IS NULL AND p.estado IN ('nuevo', 'confirmado', 'listo') AND EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$')) AS falta_pedir_fastrax
        FROM neura.pedidos_venta p
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id

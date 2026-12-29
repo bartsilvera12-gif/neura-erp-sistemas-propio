@@ -19,16 +19,20 @@ type Fila = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
   cliente_telefono: string | null; modalidad: "retiro" | "delivery"; zona_nombre: string | null; fecha_entrega: string | null;
   total: number; items: number; fotos: string[] | null; primer_producto: string | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
-  fastrax_estado: "pendiente" | "enviado" | "error" | null; fastrax_pedido_id: number | null; fastrax_error: string | null; falta_pedir_fastrax: boolean;
+  fastrax_estado: "pendiente" | "enviado" | "error" | null; fastrax_pedido_id: number | null; fastrax_sit: number | null; fastrax_error: string | null; falta_pedir_fastrax: boolean;
 };
 
-/** Cómo está el pedido a Fastrax de esa fila (null si no lleva productos de Fastrax). */
-function fastraxFila(p: Fila): { texto: string; cls: string; ayuda: string } | null {
-  if (p.estado === "cancelado") return null;
-  if (p.fastrax_estado === "enviado") return { texto: `Fastrax: enviado${p.fastrax_pedido_id ? ` Nº ${p.fastrax_pedido_id}` : ""}`, cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", ayuda: "Fastrax recibió el pedido" };
-  if (p.fastrax_estado === "error") return { texto: "Fastrax: no se envió", cls: "bg-rose-50 text-rose-700 ring-rose-200", ayuda: p.fastrax_error ?? "Abrí el pedido y reintentá el envío" };
-  if (p.fastrax_estado === "pendiente") return { texto: "Fastrax: enviando…", cls: "bg-sky-50 text-sky-700 ring-sky-200", ayuda: "Se manda dentro del minuto" };
-  if (p.falta_pedir_fastrax) return { texto: "Fastrax: falta pedir", cls: "bg-amber-50 text-amber-800 ring-amber-200", ayuda: "Tiene productos de Fastrax y todavía no se pidieron: no se puede cobrar" };
+/** Estados del pedido en Fastrax (campo `sit` de su API). */
+const SIT_FASTRAX: Record<number, string> = { 1: "Emitido", 2: "Borrado", 3: "Pagado", 4: "Separando", 5: "Separado", 6: "Expedido", 7: "Entregado", 8: "En garantía", 9: "Devuelto" };
+
+/** Cómo está el envío a Fastrax de esa fila (null si el pedido no lleva productos de Fastrax). */
+function fastraxFila(p: Fila): { texto: string; detalle?: string; cls: string; ayuda: string } | null {
+  const n = p.fastrax_pedido_id ? `Nº ${p.fastrax_pedido_id}` : undefined;
+  if (p.fastrax_estado === "enviado" && p.fastrax_sit === 2) return { texto: "Borrado en Fastrax", detalle: n, cls: "bg-slate-100 text-slate-600 ring-slate-200", ayuda: "El pedido se borró en Fastrax" };
+  if (p.fastrax_estado === "enviado") return { texto: `Enviado${p.fastrax_sit && SIT_FASTRAX[p.fastrax_sit] ? ` · ${SIT_FASTRAX[p.fastrax_sit]}` : ""}`, detalle: n, cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", ayuda: "Fastrax recibió el pedido" };
+  if (p.fastrax_estado === "error") return { texto: "No se envió", detalle: "Abrí el pedido y reintentá", cls: "bg-rose-50 text-rose-700 ring-rose-200", ayuda: p.fastrax_error ?? "Abrí el pedido y reintentá el envío" };
+  if (p.fastrax_estado === "pendiente") return { texto: "Enviando…", cls: "bg-sky-50 text-sky-700 ring-sky-200", ayuda: "Se manda dentro del minuto" };
+  if (p.falta_pedir_fastrax) return { texto: "Falta pedir", detalle: "No se puede cobrar", cls: "bg-amber-50 text-amber-800 ring-amber-200", ayuda: "Tiene productos de Fastrax y todavía no se pidieron: no se puede cobrar" };
   return null;
 }
 type Resp = { pedidos: Fila[]; conteo: Record<string, number> };
@@ -139,7 +143,7 @@ export default function Pedidos() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-sm">
+            <table className="w-full min-w-[1060px] text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Pedido</th>
@@ -147,6 +151,7 @@ export default function Pedidos() {
                   <th className="px-4 py-3">Productos</th>
                   <th className="px-4 py-3">Entrega</th>
                   <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3">Envío a Fastrax</th>
                   <th className="px-4 py-3 text-right">Total</th>
                   <th className="w-8 px-2 py-3" aria-hidden />
                 </tr>
@@ -193,7 +198,14 @@ export default function Pedidos() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5">
                         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${e.cls}`}>{e.label}</span>
-                        {fx ? <p className="mt-1.5"><span title={fx.ayuda} className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${fx.cls}`}>{fx.texto}</span></p> : null}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        {fx ? (
+                          <>
+                            <span title={fx.ayuda} className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${fx.cls}`}>{fx.texto}</span>
+                            {fx.detalle ? <p className="mt-0.5 text-xs text-slate-400">{fx.detalle}</p> : null}
+                          </>
+                        ) : <span className="text-xs text-slate-300" title="Este pedido no lleva productos de Fastrax">No lleva</span>}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">{gs(p.total)}</td>
                       <td className="px-2 py-3.5 text-slate-300 group-hover:text-slate-500"><ChevronRight className="h-4 w-4" /></td>

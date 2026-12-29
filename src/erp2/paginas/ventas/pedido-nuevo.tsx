@@ -408,7 +408,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
       {/* Cliente */}
       <section className={CARD}>
-        <Paso n={1} titulo="Cliente" ayuda="Buscá uno que ya esté cargado, o escribí el nombre y el teléfono si es nuevo." />
+        <Paso n={1} titulo="Cliente y vendedor" ayuda="Buscá uno que ya esté cargado, o escribí el nombre y el teléfono si es nuevo." />
         {cliente ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: TEAL }}>
@@ -449,7 +449,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             ) : null}
           </div>
         )}
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "" : "lg:grid-cols-3"}`}>
           {cliente ? null : (
             <div>
               <label className={LABEL}>Nombre del cliente nuevo</label>
@@ -459,6 +459,19 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           <div>
             <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}</label>
             <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
+          </div>
+          {/* Vendedor (comisión): un vendedor queda fijo con su usuario; solo un administrador elige. */}
+          <div className={cliente ? "" : "sm:col-span-2 lg:col-span-1"}>
+            <label className={LABEL} htmlFor="vendedor-venta">Vendedor{eligeVendedor ? "" : " (tu usuario)"}</label>
+            {eligeVendedor ? (
+              <select id="vendedor-venta" value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} className={INPUT}>
+                <option value="">Sin vendedor (no comisiona)</option>
+                {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+              </select>
+            ) : (
+              <input id="vendedor-venta" value={vendedorNombre ?? "Sin vendedor"} readOnly disabled title="El vendedor es tu usuario y no se puede cambiar"
+                className={`${INPUT} cursor-not-allowed bg-slate-50 font-medium text-slate-700`} />
+            )}
           </div>
         </div>
       </section>
@@ -678,25 +691,6 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         </div>
       </section>
       )}
-
-      {/* Vendedor: a quién le corresponde la comisión. Un vendedor queda fijo con su usuario; solo un administrador elige. */}
-      <section className={`${CARD} flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900">Vendedor</h2>
-          <p className="text-xs text-slate-500">Se lleva la comisión cuando la venta se cobra en caja.</p>
-        </div>
-        {eligeVendedor ? (
-          <select value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} aria-label="Vendedor" className={`${INPUT} w-full sm:w-80`}>
-            <option value="">Sin vendedor (no comisiona)</option>
-            {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-          </select>
-        ) : (
-          <p className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm sm:w-80" title="El vendedor es tu usuario y no se puede cambiar">
-            <span className="min-w-0 truncate font-semibold text-slate-800">{vendedorNombre ?? "Sin vendedor"}</span>
-            <span className="shrink-0 text-xs text-slate-400">{vendedorNombre ? "Tu usuario · fijo" : "no comisiona"}</span>
-          </p>
-        )}
-      </section>
 
       </div>
 

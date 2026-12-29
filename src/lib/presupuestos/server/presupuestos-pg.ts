@@ -159,6 +159,8 @@ async function preparar(c: PoolClient, q: Quien, b: Record<string, unknown>) {
     };
   }
   if (!cliente.nombre) throw new ErrorV2("Indicá el cliente o su nombre");
+  // Cliente nuevo (no elegido de la lista): el teléfono es obligatorio, para poder avisarle.
+  if (!cliente.id && (cliente.telefono ?? "").replace(/\D/g, "").length < 6) throw new ErrorV2("Cargá el teléfono del cliente nuevo");
   const ids = itemsIn.map((i) => i.producto_id).filter(esUuid);
   const { rows: prods } = await c.query(
     `SELECT id, nombre, sku, COALESCE(precio_venta, 0)::float AS precio_venta FROM neura.productos WHERE empresa_id = $1::uuid AND id = ANY($2::uuid[])`,

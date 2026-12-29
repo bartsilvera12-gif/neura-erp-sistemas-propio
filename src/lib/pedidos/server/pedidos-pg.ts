@@ -216,6 +216,8 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
       };
     }
     if (!cliente.nombre) throw new ErrorV2("Indicá el cliente o su nombre");
+    // Cliente nuevo (no elegido de la lista): el teléfono es obligatorio, para poder avisarle.
+    if (!cliente.id && (cliente.telefono ?? "").replace(/\D/g, "").length < 6) throw new ErrorV2("Cargá el teléfono del cliente nuevo");
 
     // Ítems: el producto se valida contra el inventario; el precio es editable.
     const ids = itemsIn.map((i) => i.producto_id).filter(esUuid);

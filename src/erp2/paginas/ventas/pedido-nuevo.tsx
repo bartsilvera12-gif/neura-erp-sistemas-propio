@@ -343,7 +343,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
   async function guardar() {
     setError(null);
-    if (!cliente && !nombre.trim()) return setError("Indicá el cliente o su nombre");
+    if (!cliente && !nombre.trim()) return setError("Elegí un cliente o escribí el nombre del cliente nuevo");
+    if (!cliente && telefono.replace(/\D/g, "").length < 6) { telRef.current?.focus(); return setError("Cargá el teléfono del cliente nuevo"); }
     if (lineas.length === 0) return setError("Agregá al menos un producto");
     if (modalidad === "delivery" && !direccion.trim()) return setError("Indicá la dirección de entrega");
     if (esPresu && !validoHasta) return setError("Indicá hasta cuándo vale el presupuesto");
@@ -425,7 +426,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
       {/* Cliente */}
       <section className={CARD}>
-        <Paso n={1} titulo="Cliente y vendedor" ayuda="Buscá uno que ya esté cargado, o escribí el nombre y el teléfono si es nuevo." />
+        <Paso n={1} titulo="Cliente y vendedor" ayuda="Buscá uno que ya esté cargado. Si es nuevo, el nombre y el teléfono son obligatorios." />
         {cliente ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: TEAL }}>
@@ -469,12 +470,12 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "" : "lg:grid-cols-3"}`}>
           {cliente ? null : (
             <div>
-              <label className={LABEL}>Nombre del cliente nuevo</label>
+              <label className={LABEL}>Nombre del cliente nuevo <span className="text-rose-500">*</span></label>
               <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} placeholder="Nombre y apellido" />
             </div>
           )}
           <div>
-            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}</label>
+            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}{cliente ? null : <span className="text-rose-500"> *</span>}</label>
             <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
           </div>
           {/* Vendedor (comisión): un vendedor queda fijo con su usuario; solo un administrador elige. */}

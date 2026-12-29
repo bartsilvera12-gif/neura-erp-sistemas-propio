@@ -1494,8 +1494,9 @@ function CajaPageContenido() {
       <div className="flex shrink-0 flex-col gap-3 xl:flex-row xl:items-center">
       <div className="flex shrink-0 items-center justify-between gap-3 sm:gap-4 xl:contents">
         <div className="flex min-w-0 items-center gap-1.5 xl:order-1 xl:shrink-0">
-          {/* Volver al panel de Caja: discreto, en la misma línea (no le quita alto al POS). */}
-          <Link href="/caja/panel" aria-label="Volver a Caja" title="Volver a Caja"
+          {/* Volver a donde vino (el pedido, el presupuesto o Finanzas): discreto, en la misma línea (no le quita alto al POS). */}
+          <Link href={pedidoVentaPre ? `/ventas/pedidos?pedido=${encodeURIComponent(pedidoVentaPre)}` : presuVentaPre ? `/ventas/presupuestos?presupuesto=${encodeURIComponent(presuVentaPre)}` : "/panel/finanzas"}
+            aria-label={pedidoVentaPre ? "Volver al pedido" : presuVentaPre ? "Volver al presupuesto" : "Volver"} title={pedidoVentaPre ? "Volver al pedido" : presuVentaPre ? "Volver al presupuesto" : "Volver a Finanzas"}
             className="-ml-1.5 inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 lg:h-8 lg:w-8">
             <ArrowLeft className="h-4 w-4" />
           </Link>

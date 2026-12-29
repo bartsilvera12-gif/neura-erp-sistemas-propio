@@ -470,12 +470,12 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "" : "lg:grid-cols-3"}`}>
           {cliente ? null : (
             <div>
-              <label className={LABEL}>Nombre del cliente nuevo <span className="text-rose-500">*</span></label>
+              <label className={LABEL}>Nombre del cliente nuevo</label>
               <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} placeholder="Nombre y apellido" />
             </div>
           )}
           <div>
-            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}{cliente ? null : <span className="text-rose-500"> *</span>}</label>
+            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}</label>
             <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
           </div>
           {/* Vendedor (comisión): un vendedor queda fijo con su usuario; solo un administrador elige. */}

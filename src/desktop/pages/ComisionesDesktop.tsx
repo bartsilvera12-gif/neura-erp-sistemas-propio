@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, RefreshCw, Search, X } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, ChevronUp, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
@@ -355,6 +355,48 @@ function ConsDetalle({ c, onCobrar, overrideCtx }: { c: ConsCliente; onCobrar?: 
   );
 }
 
+type SortKey = "cliente" | "estado" | "revenue" | "pendiente" | "recurrencia" | "market" | "comision";
+
+/** Encabezado de columna ordenable (triangulito que alterna asc/desc). */
+function SortableTh({
+  k,
+  label,
+  align = "right",
+  color = "",
+  sort,
+  onSort,
+}: {
+  k: SortKey;
+  label: string;
+  align?: "left" | "right";
+  color?: string;
+  sort: { key: SortKey; dir: "asc" | "desc" };
+  onSort: (k: SortKey) => void;
+}) {
+  const active = sort.key === k;
+  const base =
+    align === "right"
+      ? "border-l border-slate-100 px-3 py-2.5 text-right"
+      : "px-3 py-2.5 text-left";
+  return (
+    <th className={`${base} ${color}`}>
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        className={`group inline-flex w-full cursor-pointer items-center gap-1 ${align === "right" ? "justify-end" : "justify-start"} hover:text-slate-600`}
+        title="Ordenar"
+      >
+        <span>{label}</span>
+        {active ? (
+          sort.dir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
+        ) : (
+          <ChevronsUpDown className="h-3 w-3 opacity-30 group-hover:opacity-60" />
+        )}
+      </button>
+    </th>
+  );
+}
+
 function ClientesDelMes({
   lineas,
   cobrar,
@@ -371,6 +413,13 @@ function ClientesDelMes({
   overrideCtx?: OverrideCtx;
 }) {
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "comision", dir: "desc" });
+  const onSort = (key: SortKey) =>
+    setSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "cliente" || key === "estado" ? "asc" : "desc" }
+    );
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const toggle = (k: string) =>
     setAbiertos((s) => {
@@ -393,6 +442,18 @@ function ClientesDelMes({
         r.cobrables.some((f) => (f.numero_factura ?? "").toLowerCase().includes(needle))
     );
   }, [rows, q]);
+  const ordenadas = useMemo(() => {
+    const arr = [...filtradas];
+    const mul = sort.dir === "asc" ? 1 : -1;
+    arr.sort((a, b) => {
+      if (sort.key === "cliente") return mul * a.cliente.localeCompare(b.cliente, "es");
+      if (sort.key === "estado") return mul * (a.estado?.nombre ?? "").localeCompare(b.estado?.nombre ?? "", "es");
+      const av = Number(a[sort.key] ?? 0);
+      const bv = Number(b[sort.key] ?? 0);
+      return mul * (av - bv) || a.cliente.localeCompare(b.cliente, "es");
+    });
+    return arr;
+  }, [filtradas, sort]);
   const tot = useMemo(
     () =>
       filtradas.reduce(
@@ -408,7 +469,6 @@ function ClientesDelMes({
     [filtradas]
   );
 
-  const thNum = "border-l border-slate-100 px-3 py-2.5 text-right";
   const tdNum = "border-l border-slate-100 px-3 py-2.5 text-right";
 
   return (
@@ -429,17 +489,17 @@ function ClientesDelMes({
         <table className="w-full min-w-[920px] text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-[0.05em] text-slate-400">
-              <th className="px-3 py-2.5 text-left">Cliente</th>
-              <th className="px-3 py-2.5 text-left">Estado</th>
-              <th className={`${thNum} text-[#3F8E91]`}>Revenue</th>
-              <th className={`${thNum} text-amber-600`}>Pendiente a cobrar</th>
-              <th className={`${thNum} text-violet-600`}>Recurrencia</th>
-              <th className={`${thNum} text-emerald-600`}>Market&nbsp;3%</th>
-              <th className={`${thNum} text-[#3F8E91]`}>Comisión</th>
+              <SortableTh k="cliente" label="Cliente" align="left" sort={sort} onSort={onSort} />
+              <SortableTh k="estado" label="Estado" align="left" sort={sort} onSort={onSort} />
+              <SortableTh k="revenue" label="Revenue" color="text-[#3F8E91]" sort={sort} onSort={onSort} />
+              <SortableTh k="pendiente" label="Pendiente a cobrar" color="text-amber-600" sort={sort} onSort={onSort} />
+              <SortableTh k="recurrencia" label="Recurrencia" color="text-violet-600" sort={sort} onSort={onSort} />
+              <SortableTh k="market" label="Market 3%" color="text-emerald-600" sort={sort} onSort={onSort} />
+              <SortableTh k="comision" label="Comisión" color="text-[#3F8E91]" sort={sort} onSort={onSort} />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtradas.map((c) => (
+            {ordenadas.map((c) => (
               <Fragment key={c.key}>
                 <tr className="cursor-pointer hover:bg-slate-50/70" onClick={() => toggle(c.key)}>
                   <td className="px-3 py-2.5">
@@ -493,7 +553,7 @@ function ClientesDelMes({
 
       {/* MOBILE: tarjeta por cliente */}
       <div className="divide-y divide-slate-100 md:hidden">
-        {filtradas.map((c) => (
+        {ordenadas.map((c) => (
           <div key={c.key} className="px-4 py-3">
             <button type="button" onClick={() => toggle(c.key)} className="flex w-full items-center justify-between gap-2 text-left">
               <span className="flex min-w-0 items-center gap-2">

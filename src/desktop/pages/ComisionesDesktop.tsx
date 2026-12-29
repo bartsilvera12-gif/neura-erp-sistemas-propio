@@ -2,9 +2,9 @@
 
 import { ChevronDown, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
-import ComisionesNeuraMarket from "@/components/comisiones/ComisionesNeuraMarket";
+import type { NeuraMarketComisionesPayload } from "@/app/api/comisiones/neura-market/route";
 import { leerRespuestaApi } from "@/lib/api/leer-respuesta";
 import { RegistrarPagoModal, type RegistrarPagoFacturaRef } from "@/components/pagos/RegistrarPagoModal";
 
@@ -189,348 +189,335 @@ function formatDate(iso: string | null): string {
 }
 
 /** Tiempo en el estado, igual que el tablero de Proyectos (reloj laboral). */
-function fmtDur(ms: number | null | undefined): string {
-  if (ms == null || !Number.isFinite(ms)) return "—";
-  const horas = ms / 3600_000;
-  if (horas < 1) return `${Math.max(0, Math.round(ms / 60_000))} min`;
-  if (horas < 10) return `${(Math.round(horas * 10) / 10).toString().replace(".", ",")} h`;
-  return `${Math.round(horas)} h`;
-}
 
 function currentMonthInputValue(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-// ── A cobrar (comisionable): saldos pendientes que le faltan cobrar al asesor ─────
-// Vista balance-driven (independiente de los pagos del período): lo que hay que perseguir
-// para que se convierta en comisión. No forma parte del cálculo de comisión del período.
 
-function ACobrarTablaVendedor({
-  v,
-  onCobrar,
-}: {
-  v: ACobrarVendedor;
-  onCobrar?: (f: ACobrarFactura) => void;
-}) {
+// ── CLIENTES DEL MES (cuadro único): una fila por cliente con todas las columnas ─────────────
+// Merge por NOMBRE de cliente de las 4 fuentes: movimientos (revenue+comisión), A cobrar
+// (pendiente), recurrencia (cuota) y Neura Market (3%). El cálculo no cambia: solo presentación.
+type ConsCliente = {
+  key: string;
+  cliente: string;
+  tipo: string | null; // saas | mixto
+  estado: { nombre: string; color: string } | null;
+  revenue: number;
+  comision: number;
+  pendiente: number;
+  recurrencia: number;
+  market: number;
+  lineas: Linea[]; // movimientos (detalle + excluir)
+  cobrables: ACobrarFactura[]; // facturas con saldo (detalle + cobrar)
+  recItems: RecurrenciaItem[]; // suscripciones nuevas (detalle)
+};
+
+function mergeClientesDelMes(
+  lineas: Linea[],
+  cobrar: ACobrarFactura[],
+  recItems: RecurrenciaItem[],
+  marketPorCliente: Map<string, number>
+): ConsCliente[] {
+  const m = new Map<string, ConsCliente>();
+  const g = (nombre: string): ConsCliente => {
+    const key = (nombre || "—").trim().toLowerCase();
+    let r = m.get(key);
+    if (!r) {
+      r = { key, cliente: nombre || "—", tipo: null, estado: null, revenue: 0, comision: 0, pendiente: 0, recurrencia: 0, market: 0, lineas: [], cobrables: [], recItems: [] };
+      m.set(key, r);
+    }
+    return r;
+  };
+  for (const ln of lineas) {
+    const r = g(ln.cliente_label);
+    r.lineas.push(ln);
+    if (ln.comisiona !== false) r.revenue += Number(ln.monto_base) || 0;
+    r.comision += Number(ln.comision_estimada_linea) || 0;
+  }
+  for (const f of cobrar) {
+    const r = g(f.cliente_label);
+    r.cobrables.push(f);
+    r.pendiente += Number(f.saldo_pendiente) || 0;
+    if (!r.estado && f.proyecto) r.estado = { nombre: f.proyecto.estado_nombre, color: f.proyecto.estado_color };
+  }
+  for (const it of recItems) {
+    const r = g(it.cliente);
+    r.recItems.push(it);
+    r.recurrencia += Number(it.monto) || 0;
+    if (!r.tipo) r.tipo = it.tipo_cliente || null;
+    if (!r.estado && it.proyecto) r.estado = { nombre: it.proyecto.estado_nombre, color: it.proyecto.estado_color };
+  }
+  for (const [nombre, com] of marketPorCliente) {
+    const r = g(nombre);
+    r.market += Number(com) || 0;
+  }
+  return [...m.values()].sort(
+    (a, b) => b.comision - a.comision || b.revenue - a.revenue || b.pendiente - a.pendiente || a.cliente.localeCompare(b.cliente)
+  );
+}
+
+/** Map cliente→comisión del Market (Fastrax 3%) para un vendedor; vacío si no hay. */
+function marketClientesDe(market: NeuraMarketComisionesPayload | null, vendedorId: string): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!market) return out;
+  const v = market.por_vendedor.find((x) => x.vendedor_id === vendedorId);
+  if (!v) return out;
+  for (const vt of v.ventas) {
+    const cli = (vt.cliente ?? "").trim();
+    if (!cli) continue;
+    out.set(cli, (out.get(cli) ?? 0) + (Number(vt.comision) || 0));
+  }
+  return out;
+}
+
+const TIPO_CONS_LABEL: Record<string, string> = { saas: "SaaS", mixto: "Mixto" };
+
+function EstadoChip({ estado }: { estado: { nombre: string; color: string } | null }) {
+  if (!estado) return <span className="text-[11px] text-slate-300">—</span>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50/70">
-          <tr>
-            {(
-              [
-                ["Cliente", "left"],
-                ["Fecha", "left"],
-                ["Tipo de proyecto", "left"],
-                ["Estado", "left"],
-                ["Monto suscripción", "right"],
-                ["En estado", "left"],
-                ["Total", "right"],
-                ["Saldo a cobrar", "right"],
-                ["", "right"],
-              ] as [string, "left" | "right"][]
-            ).map(([h, align], i) => (
-              <th
-                key={h || `col-${i}`}
-                className={`whitespace-nowrap px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 ${
-                  align === "right" ? "text-right" : "text-left"
-                }`}
-              >
-                {h}
-              </th>
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
+      style={{ backgroundColor: `${estado.color}18`, color: estado.color }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: estado.color }} />
+      {estado.nombre}
+    </span>
+  );
+}
+
+function ConsMonto({ value, cls }: { value: number; cls: string }) {
+  if (!value) return <span className="text-slate-300">—</span>;
+  return <span className={cls}>₲ {fmtMoney(value)}</span>;
+}
+
+/** Detalle expandible de un cliente: movimientos (Excluir) + por cobrar (Cobrar) + recurrencia. */
+function ConsDetalle({ c, onCobrar, overrideCtx }: { c: ConsCliente; onCobrar?: (f: ACobrarFactura) => void; overrideCtx?: OverrideCtx }) {
+  return (
+    <div className="space-y-3 bg-slate-50/60 px-4 py-3 sm:px-6">
+      {c.lineas.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Movimientos que comisionan</p>
+          <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+            {c.lineas.map((ln, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+                <span className="min-w-[110px] font-semibold text-slate-700">{ln.numero_factura || MOVIMIENTO_LABEL[ln.tipo] || "—"}</span>
+                <span className="flex-1 text-slate-400">{formatDate(ln.fecha)}{ln.tipo_proyecto ? ` · ${ln.tipo_proyecto}` : ""}</span>
+                <span className="tabular-nums text-slate-600">₲ {fmtMoney(ln.monto_base)}</span>
+                <span className="w-24 text-right font-semibold tabular-nums text-[#3F8E91]">₲ {fmtMoney(ln.comision_estimada_linea)}</span>
+                {overrideCtx ? <OverrideActions ln={ln} ctx={overrideCtx} /> : null}
+              </div>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {v.facturas.map((f) => (
-            <tr key={f.factura_id} className="hover:bg-amber-50/40">
-              <td className="max-w-[240px] truncate px-3 py-2 font-medium text-slate-800" title={f.cliente_label}>{f.cliente_label}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatDate(f.fecha)}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-slate-500">{f.proyecto?.tipo_nombre ?? <span className="text-slate-300">—</span>}</td>
-              <td className="whitespace-nowrap px-3 py-2">
-                {f.proyecto ? (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
-                    style={{ backgroundColor: `${f.proyecto.estado_color}18`, color: f.proyecto.estado_color }}
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: f.proyecto.estado_color }} />
-                    {f.proyecto.estado_nombre}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-slate-300" title="La factura no tiene un proyecto asociado">
-                    Sin proyecto
-                  </span>
-                )}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
-                {f.monto_suscripcion ? `₲ ${fmtMoney(f.monto_suscripcion)}` : <span className="text-slate-300">—</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">
-                {f.proyecto ? fmtDur(f.proyecto.tiempo_en_estado_ms) : <span className="text-slate-300">—</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-500">
-                ₲ {fmtMoney(f.monto_total)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-amber-700">
-                ₲ {fmtMoney(f.saldo_pendiente)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right">
+          </div>
+        </div>
+      )}
+      {c.cobrables.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Por cobrar</p>
+          <div className="divide-y divide-slate-100 rounded-lg border border-amber-200/70 bg-white">
+            {c.cobrables.map((f) => (
+              <div key={f.factura_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+                <span className="min-w-[110px] font-semibold text-slate-700">{f.numero_factura || "s/n"}</span>
+                <span className="flex-1 text-slate-400">{formatDate(f.fecha)}{f.proyecto?.tipo_nombre ? ` · ${f.proyecto.tipo_nombre}` : ""}</span>
+                <span className="tabular-nums text-slate-500">Total ₲ {fmtMoney(f.monto_total)}</span>
+                <span className="w-24 text-right font-bold tabular-nums text-amber-700">₲ {fmtMoney(f.saldo_pendiente)}</span>
                 {onCobrar ? (
-                  <button
-                    type="button"
-                    onClick={() => onCobrar(f)}
-                    className="rounded-lg bg-[#4FAEB2] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#3F8E91]"
-                  >
+                  <button type="button" onClick={() => onCobrar(f)} className="rounded-lg bg-[#4FAEB2] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#3F8E91]">
                     Cobrar
                   </button>
                 ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot className="border-t border-slate-200 bg-slate-50/70">
-          <tr>
-            <td className="px-3 py-2 text-xs font-semibold text-slate-600" colSpan={7}>
-              {v.cantidad_facturas} factura{v.cantidad_facturas === 1 ? "" : "s"} comisionable{v.cantidad_facturas === 1 ? "" : "s"} con saldo
-            </td>
-            <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-bold tabular-nums text-amber-800">
-              ₲ {fmtMoney(v.total_a_cobrar)}
-            </td>
-            <td className="px-3 py-2" />
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  );
-}
-
-/** Bloque "A cobrar (comisionable)" dentro de la tarjeta expandida de un asesor (vista admin). */
-function ACobrarBloqueVendedor({
-  aCobrar,
-  onCobrar,
-}: {
-  aCobrar: ACobrarVendedor | null;
-  onCobrar?: (f: ACobrarFactura) => void;
-}) {
-  const facturas = aCobrar?.facturas ?? [];
-  return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/30 p-3">
-      <div className="mb-2">
-        <p className="text-xs font-semibold text-slate-800">A cobrar (comisionable) — cuáles cobrar</p>
-        <p className="text-[11px] text-slate-500">
-          El detalle del &quot;Pendiente de cobro&quot; de arriba: las facturas comisionables con saldo que hay
-          que perseguir (se vuelven comisión al cobrarlas).
-        </p>
-      </div>
-      {aCobrar && facturas.length > 0 ? (
-        <ACobrarTablaVendedor v={aCobrar} onCobrar={onCobrar} />
-      ) : (
-        <p className="rounded-lg border border-slate-200 bg-white px-3 py-4 text-center text-xs text-slate-400">
-          Sin facturas comisionables con saldo pendiente. ¡Todo cobrado!
-        </p>
-      )}
-    </div>
-  );
-}
-
-// ── Recurrencia nueva (verde): qué clientes SaaS/Mixto suman en la recurrencia del mes ───────
-// Espejo verde del bloque amarillo "A cobrar". Métrica SEPARADA del revenue: hoy NO paga comisión,
-// solo da visibilidad de qué recurrencias cerradas en el mes mueven el número de "Recurrencia nueva del mes".
-const TIPO_RECURRENCIA_LABEL: Record<string, string> = { saas: "SaaS", mixto: "Mixto" };
-
-function RecurrenciaTablaVendedor({ items, total }: { items: RecurrenciaItem[]; total: number }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50/70">
-          <tr>
-            {(
-              [
-                ["Cliente", "left"],
-                ["Inicio", "left"],
-                ["Tipo", "left"],
-                ["Plan", "left"],
-                ["Tipo de proyecto", "left"],
-                ["Estado", "left"],
-                ["En estado", "left"],
-                ["Cuota mensual", "right"],
-              ] as [string, "left" | "right"][]
-            ).map(([h, align]) => (
-              <th
-                key={h}
-                className={`whitespace-nowrap px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 ${
-                  align === "right" ? "text-right" : "text-left"
-                }`}
-              >
-                {h}
-              </th>
+              </div>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {items.map((it) => (
-            <tr key={it.suscripcion_id} className="hover:bg-emerald-50/40">
-              <td className="max-w-[240px] truncate px-3 py-2 font-medium text-slate-800" title={it.cliente}>
-                {it.cliente}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatDate(it.fecha)}</td>
-              <td className="whitespace-nowrap px-3 py-2">
-                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                  {TIPO_RECURRENCIA_LABEL[it.tipo_cliente] ?? it.tipo_cliente}
-                </span>
-              </td>
-              <td className="max-w-[180px] truncate px-3 py-2 text-slate-500" title={it.plan ?? ""}>
-                {it.plan ?? <span className="text-slate-300">—</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-slate-500">
-                {it.proyecto?.tipo_nombre ?? <span className="text-slate-300">—</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2">
-                {it.proyecto ? (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
-                    style={{ backgroundColor: `${it.proyecto.estado_color}18`, color: it.proyecto.estado_color }}
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: it.proyecto.estado_color }} />
-                    {it.proyecto.estado_nombre}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-slate-300" title="El cliente no tiene un proyecto asociado">
-                    Sin proyecto
-                  </span>
-                )}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">
-                {it.proyecto ? fmtDur(it.proyecto.tiempo_en_estado_ms) : <span className="text-slate-300">—</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">
-                {it.moneda === "USD" ? "USD" : "₲"} {fmtMoney(it.monto)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot className="border-t border-slate-200 bg-slate-50/70">
-          <tr>
-            <td className="px-3 py-2 text-xs font-semibold text-slate-600" colSpan={7}>
-              {items.length} recurrencia{items.length === 1 ? "" : "s"} nueva{items.length === 1 ? "" : "s"} este mes
-            </td>
-            <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-bold tabular-nums text-emerald-800">
-              ₲ {fmtMoney(total)}
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  );
-}
-
-/** Bloque verde "Recurrencia nueva del mes": qué clientes SaaS/Mixto la componen. */
-function RecurrenciaBloqueVendedor({ items, total }: { items: RecurrenciaItem[]; total: number }) {
-  return (
-    <div className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-3">
-      <div className="mb-2">
-        <p className="text-xs font-semibold text-slate-800">Recurrencia nueva del mes — quiénes suman</p>
-        <p className="text-[11px] text-slate-500">
-          El detalle de la &quot;Recurrencia nueva del mes&quot; de arriba: recurrencias SaaS/Mixto que arrancan este mes
-          (por fecha de inicio de la suscripción, también sobre clientes viejos), con su cuota. Métrica aparte: no suma al
-          revenue ni paga comisión.
-        </p>
-      </div>
-      {items.length > 0 ? (
-        <RecurrenciaTablaVendedor items={items} total={total} />
-      ) : (
-        <p className="rounded-lg border border-slate-200 bg-white px-3 py-4 text-center text-xs text-slate-400">
-          Sin recurrencias nuevas este mes.
-        </p>
+          </div>
+        </div>
+      )}
+      {c.recItems.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Recurrencia nueva (informativo, no paga comisión)</p>
+          <div className="divide-y divide-slate-100 rounded-lg border border-violet-200/70 bg-white">
+            {c.recItems.map((it) => (
+              <div key={it.suscripcion_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+                <span className="min-w-[110px] font-semibold text-slate-700">{it.plan || "Suscripción"}</span>
+                <span className="flex-1 text-slate-400">arranca {formatDate(it.fecha)} · {TIPO_CONS_LABEL[it.tipo_cliente] ?? it.tipo_cliente}</span>
+                <span className="w-24 text-right font-semibold tabular-nums text-violet-700">₲ {fmtMoney(it.monto)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-/**
- * Panel "A cobrar (comisionable)". `sellerView`=true → un solo asesor (tabla plana);
- * admin → agrupado por asesor.
- */
-
-// ── Búsqueda local de movimientos (no altera cálculo ni totales) ─────────────
-
-/**
- * Filtro 100% visual sobre las filas ya cargadas en el preview.
- * Coincide por nombre de cliente, comprobante, tipo de movimiento y fecha.
- * No modifica base, comisión, pendiente ni progreso del vendedor.
- */
-function lineaMatchesQuery(ln: Linea, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  const haystacks = [
-    ln.cliente_label ?? "",
-    ln.numero_factura ?? "",
-    MOVIMIENTO_LABEL[ln.tipo] ?? "",
-    ln.tipo ?? "",
-    formatDate(ln.fecha),
-    ln.fecha ?? "",
-  ];
-  return haystacks.some((h) => h.toLowerCase().includes(needle));
-}
-
-function MovimientosSearch({
-  value,
-  onChange,
-  shown,
-  total,
+function ClientesDelMes({
+  lineas,
+  cobrar,
+  recItems,
+  marketPorCliente,
+  onCobrar,
+  overrideCtx,
 }: {
-  value: string;
-  onChange: (v: string) => void;
-  shown: number;
-  total: number;
+  lineas: Linea[];
+  cobrar: ACobrarFactura[];
+  recItems: RecurrenciaItem[];
+  marketPorCliente: Map<string, number>;
+  onCobrar?: (f: ACobrarFactura) => void;
+  overrideCtx?: OverrideCtx;
 }) {
-  const active = value.trim().length > 0;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="relative w-full sm:max-w-sm">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-        />
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Buscar cliente, comprobante o movimiento…"
-          className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-sm text-slate-800 shadow-sm transition-colors placeholder:text-slate-400 hover:border-[#4FAEB2]/60 focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20"
-        />
-        {active ? (
-          <button
-            type="button"
-            onClick={() => onChange("")}
-            aria-label="Limpiar búsqueda"
-            className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        ) : null}
-      </div>
-      {active ? (
-        <p className="text-xs font-medium tabular-nums text-slate-500">
-          Mostrando {shown} de {total} movimientos
-        </p>
-      ) : null}
-    </div>
-  );
-}
+  const [q, setQ] = useState("");
+  const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
+  const toggle = (k: string) =>
+    setAbiertos((s) => {
+      const n = new Set(s);
+      if (n.has(k)) n.delete(k); else n.add(k);
+      return n;
+    });
 
-function MovimientosEmptyState() {
+  const rows = useMemo(
+    () => mergeClientesDelMes(lineas, cobrar, recItems, marketPorCliente),
+    [lineas, cobrar, recItems, marketPorCliente]
+  );
+  const filtradas = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter(
+      (r) =>
+        r.cliente.toLowerCase().includes(needle) ||
+        r.lineas.some((l) => (l.numero_factura ?? "").toLowerCase().includes(needle)) ||
+        r.cobrables.some((f) => (f.numero_factura ?? "").toLowerCase().includes(needle))
+    );
+  }, [rows, q]);
+  const tot = useMemo(
+    () =>
+      filtradas.reduce(
+        (a, r) => ({
+          revenue: a.revenue + r.revenue,
+          pendiente: a.pendiente + r.pendiente,
+          recurrencia: a.recurrencia + r.recurrencia,
+          market: a.market + r.market,
+          comision: a.comision + r.comision,
+        }),
+        { revenue: 0, pendiente: 0, recurrencia: 0, market: 0, comision: 0 }
+      ),
+    [filtradas]
+  );
+
+  const thNum = "border-l border-slate-100 px-3 py-2.5 text-right";
+  const tdNum = "border-l border-slate-100 px-3 py-2.5 text-right";
+
   return (
-    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-10 text-center">
-      <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400">
-        <Search className="h-4 w-4" aria-hidden="true" />
+    <section className="rounded-2xl border border-[#4FAEB2]/45 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="block h-5 w-1 rounded-full bg-[#4FAEB2]" />
+          <h3 className="text-[13px] font-semibold text-slate-700">Clientes del mes <span className="text-slate-400">· {filtradas.length}</span></h3>
+        </div>
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente o comprobante…" className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#4FAEB2]/60" />
+        </div>
       </div>
-      <p className="text-sm font-semibold text-slate-700">
-        No se encontraron movimientos para esta búsqueda.
-      </p>
-      <p className="mt-1 text-xs text-slate-500">Probá con otro nombre, comprobante o fecha.</p>
-    </div>
+
+      {/* DESKTOP: tabla */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[920px] text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-[0.05em] text-slate-400">
+              <th className="px-3 py-2.5 text-left">Cliente</th>
+              <th className="px-3 py-2.5 text-left">Estado</th>
+              <th className={`${thNum} text-[#3F8E91]`}>Revenue</th>
+              <th className={`${thNum} text-amber-600`}>Pendiente a cobrar</th>
+              <th className={`${thNum} text-violet-600`}>Recurrencia</th>
+              <th className={`${thNum} text-emerald-600`}>Market&nbsp;3%</th>
+              <th className={`${thNum} text-[#3F8E91]`}>Comisión</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filtradas.map((c) => (
+              <Fragment key={c.key}>
+                <tr className="cursor-pointer hover:bg-slate-50/70" onClick={() => toggle(c.key)}>
+                  <td className="px-3 py-2.5">
+                    <span className="flex items-center gap-2">
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${abiertos.has(c.key) ? "rotate-180 text-[#4FAEB2]" : ""}`} />
+                      <span className="max-w-[220px] truncate font-medium text-slate-800" title={c.cliente}>{c.cliente}</span>
+                      {c.tipo ? <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-600">{TIPO_CONS_LABEL[c.tipo] ?? c.tipo}</span> : null}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5"><EstadoChip estado={c.estado} /></td>
+                  <td className={tdNum}><ConsMonto value={c.revenue} cls="font-semibold tabular-nums text-slate-800" /></td>
+                  <td className={tdNum}>
+                    {c.pendiente ? (
+                      <span className="inline-flex flex-col items-end gap-1">
+                        <span className="font-bold tabular-nums text-amber-700">₲ {fmtMoney(c.pendiente)}</span>
+                        {onCobrar && c.cobrables.length === 1 ? (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); onCobrar(c.cobrables[0]); }} className="rounded-md bg-[#4FAEB2] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#3F8E91]">Cobrar</button>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className={tdNum}><ConsMonto value={c.recurrencia} cls="font-semibold tabular-nums text-violet-700" /></td>
+                  <td className={tdNum}><ConsMonto value={c.market} cls="font-semibold tabular-nums text-emerald-700" /></td>
+                  <td className={tdNum}><ConsMonto value={c.comision} cls="font-bold tabular-nums text-[#3F8E91]" /></td>
+                </tr>
+                {abiertos.has(c.key) ? (
+                  <tr>
+                    <td colSpan={7} className="p-0"><ConsDetalle c={c} onCobrar={onCobrar} overrideCtx={overrideCtx} /></td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            ))}
+            {filtradas.length === 0 ? (
+              <tr><td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-400">Sin clientes en el período.</td></tr>
+            ) : null}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-slate-200 bg-slate-50/70 text-xs font-bold text-slate-600">
+              <td className="px-3 py-3" colSpan={2}>{filtradas.length} cliente{filtradas.length === 1 ? "" : "s"} del mes</td>
+              <td className={`${tdNum} text-[15px] tabular-nums text-[#3F8E91]`}>₲ {fmtMoney(tot.revenue)}</td>
+              <td className={`${tdNum} text-[15px] tabular-nums text-amber-700`}>₲ {fmtMoney(tot.pendiente)}</td>
+              <td className={`${tdNum} text-[15px] tabular-nums text-violet-700`}>₲ {fmtMoney(tot.recurrencia)}</td>
+              <td className={`${tdNum} text-[15px] tabular-nums text-emerald-700`}>₲ {fmtMoney(tot.market)}</td>
+              <td className={`${tdNum} text-[15px] tabular-nums text-[#3F8E91]`}>₲ {fmtMoney(tot.comision)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* MOBILE: tarjeta por cliente */}
+      <div className="divide-y divide-slate-100 md:hidden">
+        {filtradas.map((c) => (
+          <div key={c.key} className="px-4 py-3">
+            <button type="button" onClick={() => toggle(c.key)} className="flex w-full items-center justify-between gap-2 text-left">
+              <span className="flex min-w-0 items-center gap-2">
+                <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${abiertos.has(c.key) ? "rotate-180 text-[#4FAEB2]" : ""}`} />
+                <span className="truncate font-semibold text-slate-800">{c.cliente}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-[9px] font-semibold uppercase text-slate-400">Comisión</span>
+                <span className="font-bold tabular-nums text-[#3F8E91]">{c.comision ? `₲ ${fmtMoney(c.comision)}` : "—"}</span>
+              </span>
+            </button>
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div className="flex justify-between"><span className="text-slate-400">Revenue</span><ConsMonto value={c.revenue} cls="font-semibold tabular-nums text-slate-700" /></div>
+              <div className="flex justify-between"><span className="text-slate-400">Pendiente</span><ConsMonto value={c.pendiente} cls="font-semibold tabular-nums text-amber-700" /></div>
+              <div className="flex justify-between"><span className="text-slate-400">Recurrencia</span><ConsMonto value={c.recurrencia} cls="font-semibold tabular-nums text-violet-700" /></div>
+              <div className="flex justify-between"><span className="text-slate-400">Market 3%</span><ConsMonto value={c.market} cls="font-semibold tabular-nums text-emerald-700" /></div>
+            </div>
+            {abiertos.has(c.key) ? <div className="mt-2 -mx-4"><ConsDetalle c={c} onCobrar={onCobrar} overrideCtx={overrideCtx} /></div> : null}
+          </div>
+        ))}
+        {filtradas.length === 0 ? <div className="px-4 py-8 text-center text-sm text-slate-400">Sin clientes en el período.</div> : null}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 bg-slate-50/70 px-4 py-3 text-xs font-bold text-slate-600">
+          <div className="flex justify-between"><span>Revenue</span><span className="tabular-nums text-[#3F8E91]">₲ {fmtMoney(tot.revenue)}</span></div>
+          <div className="flex justify-between"><span>Pendiente</span><span className="tabular-nums text-amber-700">₲ {fmtMoney(tot.pendiente)}</span></div>
+          <div className="flex justify-between"><span>Recurrencia</span><span className="tabular-nums text-violet-700">₲ {fmtMoney(tot.recurrencia)}</span></div>
+          <div className="flex justify-between"><span>Comisión</span><span className="tabular-nums text-[#3F8E91]">₲ {fmtMoney(tot.comision)}</span></div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1104,197 +1091,16 @@ function LineasExcluidasDrawer({
   );
 }
 
-function ExcluidosToggle({
-  mostrar,
-  onToggle,
-  countExcluidos,
-}: {
-  mostrar: boolean;
-  onToggle: () => void;
-  countExcluidos: number;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-        mostrar
-          ? "border-[#4FAEB2] bg-[#4FAEB2]/10 text-[#3F8E91]"
-          : "border-slate-200 bg-white text-slate-600 hover:border-[#4FAEB2]/60"
-      }`}
-    >
-      {mostrar ? "Ver comisionables" : `Mostrar excluidos${countExcluidos ? ` (${countExcluidos})` : ""}`}
-    </button>
-  );
-}
-
-function MovimientosTable({
-  row,
-  overrideCtx,
-  hideExcluidos = false,
-}: {
-  row: VendedorRow;
-  overrideCtx?: OverrideCtx;
-  /** Oculta el toggle "Mostrar excluidos" (el asesor no debe ver las líneas excluidas). */
-  hideExcluidos?: boolean;
-}) {
-  const [query, setQuery] = useState("");
-  const [mostrarExcluidos, setMostrarExcluidos] = useState(false);
-
-  const comisionables = useMemo(() => row.lineas.filter((l) => l.comisiona !== false), [row.lineas]);
-  const excluidas = useMemo(() => row.lineas.filter((l) => l.comisiona === false), [row.lineas]);
-  const base = !hideExcluidos && mostrarExcluidos ? excluidas : comisionables;
-  const lineasFiltradas = useMemo(
-    () => base.filter((ln) => lineaMatchesQuery(ln, query)),
-    [base, query]
-  );
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex-1 min-w-[200px]">
-          <MovimientosSearch value={query} onChange={setQuery} shown={lineasFiltradas.length} total={base.length} />
-        </div>
-        {!hideExcluidos && (
-          <ExcluidosToggle
-            mostrar={mostrarExcluidos}
-            onToggle={() => setMostrarExcluidos((v) => !v)}
-            countExcluidos={excluidas.length}
-          />
-        )}
-      </div>
-
-      {lineasFiltradas.length === 0 ? (
-        <MovimientosEmptyState />
-      ) : mostrarExcluidos ? (
-        // ── Vista de auditoría / excluidos ──
-        <div className="overflow-hidden rounded-xl border border-amber-200">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-amber-50/70">
-                <tr>
-                  {[
-                    { h: "Cliente", right: false },
-                    { h: "Factura", right: false },
-                    { h: "Fecha de pago", right: false },
-                    { h: "Monto pagado", right: true },
-                    { h: "Motivo / origen", right: false },
-                    { h: "Acción", right: true },
-                  ].map(({ h, right }) => (
-                    <th
-                      key={h}
-                      className={`px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-700 whitespace-nowrap ${
-                        right ? "text-right" : "text-left"
-                      }`}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-amber-100/70">
-                {lineasFiltradas.map((ln, i) => (
-                  <tr key={`${ln.pago_id ?? ""}-${ln.factura_id ?? ""}-${i}`} className="hover:bg-amber-50/40">
-                    <td className="px-4 py-3 text-sm font-medium text-slate-800">{ln.cliente_label}</td>
-                    <td className="px-4 py-3 text-xs font-medium text-slate-700">{ln.numero_factura ?? "—"}</td>
-                    <td className="px-4 py-3 text-xs tabular-nums text-slate-600">{formatDate(ln.fecha)}</td>
-                    <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">
-                      {fmtMoney(ln.monto_base)}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {motivoExclusionLabel(ln)}
-                      {ln.override_por ? <span className="block text-[10px] text-slate-400">{ln.override_por}</span> : null}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <OverrideActions ln={ln} ctx={overrideCtx} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
-        // ── Vista principal (solo comisionables) ──
-        <div className="overflow-hidden rounded-xl border border-slate-200">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-sm">
-              <thead className="bg-slate-50/80">
-                <tr>
-                  {[
-                    { h: "Cliente", right: false },
-                    { h: "Fecha alta cliente", right: false },
-                    { h: "Tipo de proyecto", right: false },
-                    { h: "Monto total", right: true },
-                    { h: "Monto pagado", right: true },
-                    { h: "Monto suscripción", right: true },
-                    { h: "Fecha de pago", right: false },
-                    { h: "Comisión (variable)", right: true },
-                    { h: "Acción", right: true },
-                  ].map(({ h, right }) => (
-                    <th
-                      key={h}
-                      className={`px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap ${
-                        right ? "text-right" : "text-left"
-                      }`}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {lineasFiltradas.map((ln, i) => (
-                  <tr
-                    key={`${ln.pago_id ?? ""}-${ln.factura_id ?? ""}-${i}`}
-                    className="transition-colors hover:bg-[#4FAEB2]/[0.04]"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="text-sm font-medium text-slate-800">{ln.cliente_label}</p>
-                      {ln.numero_factura ? (
-                        <p className="text-[10px] text-slate-400">{ln.numero_factura}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-xs tabular-nums text-slate-600">{formatDate(ln.cliente_alta ?? null)}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{ln.tipo_proyecto ?? <span className="text-slate-300">—</span>}</td>
-                    <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-700">
-                      {fmtMoney(ln.factura_monto_total ?? 0)}
-                    </td>
-                    <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">
-                      {fmtMoney(ln.monto_base)}
-                    </td>
-                    <td className="px-4 py-3 text-right text-xs tabular-nums text-slate-600">
-                      {ln.monto_suscripcion ? fmtMoney(ln.monto_suscripcion) : <span className="text-slate-300">—</span>}
-                    </td>
-                    <td className="px-4 py-3 text-xs tabular-nums text-slate-600">{formatDate(ln.fecha)}</td>
-                    <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-[#3F8E91]">
-                      {fmtMoney(ln.comision_estimada_linea)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <OverrideActions ln={ln} ctx={overrideCtx} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
 // ── Vendedor view (vista del vendedor autenticado) ───────────────────────────
 
 function renderVendedorView({
-  meta,
   sellerRow,
   aCobrar,
   onCobrar,
   selectedSellerMonth,
   onMonthChange,
   recurrencia,
+  market,
 }: {
   meta: PreviewMeta | null | undefined;
   sellerRow: VendedorRow | null;
@@ -1303,6 +1109,7 @@ function renderVendedorView({
   selectedSellerMonth: string;
   onMonthChange: (mes: string) => void;
   recurrencia?: RecurrenciaPayload | null;
+  market?: NeuraMarketComisionesPayload | null;
 }) {
   // "Pendiente de cobro" del asesor = su total comisionable a cobrar (mismo número que su lista).
   const sellerACobrarTotal = aCobrar[0]?.total_a_cobrar ?? 0;
@@ -1413,26 +1220,15 @@ function renderVendedorView({
             <TotalsStrip row={sellerRowView} />
           </section>
 
-          <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div>
-              <p className="font-semibold text-slate-900">Mis clientes y movimientos</p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {sellerRowView.cantidad_movimientos} movimientos · Pendiente de cobro ₲ {fmtMoney(sellerACobrarTotal)}
-              </p>
-            </div>
-            {/* Misma tabla que la vista admin, pero solo con sus datos, sin acción de excluir
-                ni botón "Mostrar excluidos" (el asesor no debe ver las líneas excluidas). */}
-            <MovimientosTable row={sellerRowView} hideExcluidos />
-          </section>
-
-          <ACobrarBloqueVendedor aCobrar={aCobrar[0] ?? null} onCobrar={onCobrar} />
-          <RecurrenciaBloqueVendedor
-            items={sellerRowView.recurrencia_items ?? []}
-            total={sellerRowView.recurrencia_mes ?? 0}
+          <ClientesDelMes
+            lineas={(sellerRowView.lineas ?? []).filter((l) => l.comisiona !== false)}
+            cobrar={aCobrar[0]?.facturas ?? []}
+            recItems={sellerRowView.recurrencia_items ?? []}
+            marketPorCliente={marketClientesDe(market ?? null, sellerRowView.vendedor_usuario_id)}
+            onCobrar={onCobrar}
           />
         </>
       )}
-      <ComisionesNeuraMarket mes={selectedSellerMonth} />
     </div>
   );
 }
@@ -1445,13 +1241,13 @@ function renderAdminView({
   rows,
   aCobrar,
   onCobrar,
-  baseLabel,
   selectedMonth,
   onMonthChange,
   onReload,
   overrideCtx,
   onShowExcluidas,
   recurrencia,
+  market,
 }: {
   onShowExcluidas?: () => void;
   meta: PreviewMeta | null | undefined;
@@ -1465,6 +1261,7 @@ function renderAdminView({
   onReload: () => void;
   overrideCtx?: OverrideCtx;
   recurrencia?: RecurrenciaPayload | null;
+  market?: NeuraMarketComisionesPayload | null;
 }) {
   // Recurrencia nueva del mes por vendedor (métrica aparte, NO suma al revenue).
   const recByVend = new Map<string, RecurrenciaVendedor>();
@@ -1733,14 +1530,13 @@ function renderAdminView({
                   <div className="space-y-4 border-t border-slate-100 px-5 pb-5 pt-4">
                     {esModoMatriz(r) ? <MatrizResumen row={r} /> : <ScaleProgress row={r} />}
                     <TotalsStrip row={r} />
-                    <MovimientosTable row={r} overrideCtx={overrideCtx} />
-                    <ACobrarBloqueVendedor
-                      aCobrar={aCobrar.find((a) => a.vendedor_usuario_id === r.vendedor_usuario_id) ?? null}
+                    <ClientesDelMes
+                      lineas={r.lineas ?? []}
+                      cobrar={aCobrar.find((a) => a.vendedor_usuario_id === r.vendedor_usuario_id)?.facturas ?? []}
+                      recItems={r.recurrencia_items ?? []}
+                      marketPorCliente={marketClientesDe(market ?? null, r.vendedor_usuario_id)}
                       onCobrar={onCobrar}
-                    />
-                    <RecurrenciaBloqueVendedor
-                      items={r.recurrencia_items ?? []}
-                      total={r.recurrencia_mes ?? 0}
+                      overrideCtx={overrideCtx}
                     />
                   </div>
                 </details>
@@ -1749,7 +1545,6 @@ function renderAdminView({
           </div>
         )}
       </section>
-      <ComisionesNeuraMarket mes={selectedMonth} />
     </div>
   );
 }
@@ -1792,6 +1587,7 @@ export default function ComisionesPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<PreviewPayload | null>(null);
   const [recurrencia, setRecurrencia] = useState<RecurrenciaPayload | null>(null);
+  const [market, setMarket] = useState<NeuraMarketComisionesPayload | null>(null);
   const [selectedMonth, setSelectedMonth] = useState("");
   const [overrideModal, setOverrideModal] = useState<
     { ln: Linea; decision: "incluir" | "excluir"; periodoYm: string } | null
@@ -1822,6 +1618,14 @@ export default function ComisionesPage() {
         setRecurrencia(rr.ok ? rr.data : null);
       } catch {
         setRecurrencia(null);
+      }
+      // Neura Market (3% por productos Fastrax): se mergea como columna por cliente.
+      try {
+        const resM = await fetchWithSupabaseSession(`/api/comisiones/neura-market${qs}`, { cache: "no-store" });
+        const rm = await leerRespuestaApi<NeuraMarketComisionesPayload>(resM);
+        setMarket(rm.ok ? rm.data : null);
+      } catch {
+        setMarket(null);
       }
       // Sincroniza el selector de mes con el período efectivamente cargado
       // (aplica tanto a la vista de vendedor como a la de administración).
@@ -2023,6 +1827,7 @@ export default function ComisionesPage() {
           selectedSellerMonth: selectedMonthValue,
           onMonthChange,
           recurrencia,
+          market,
         })}
         {cobrarModal}
       </>
@@ -2053,6 +1858,7 @@ export default function ComisionesPage() {
         overrideCtx,
         onShowExcluidas: () => setExcludedDrawerOpen(true),
         recurrencia,
+        market,
       })}
       {cobrarModal}
       {overrideModal ? (

@@ -733,7 +733,11 @@ function TotalsStrip({ row }: { row: VendedorRow }) {
     <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
       <Kpi label="Base comisionable" value={`₲ ${fmtMoney(row.revenue_base)}`} />
       <Kpi label="Pendiente de cobro" value={`₲ ${fmtMoney(row.a_cobrar_total ?? 0)}`} accent="warning" />
-      <Kpi label="Revenue" value={`₲ ${fmtMoney(row.revenue_base)}`} />
+      <Kpi
+        label="Recurrencia lograda"
+        value={`₲ ${fmtMoney(row.recurrencia_mes ?? 0)}`}
+        sub="SaaS/Mixto nuevos del mes · no suma al revenue"
+      />
       <Kpi
         label="Comisión estimada"
         value={`₲ ${fmtMoney(row.comision_estimada)}`}

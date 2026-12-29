@@ -117,7 +117,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
   const { rows } = await pool.query(`SELECT ${COLS} FROM neura.pedidos_venta p WHERE p.id = $1::uuid AND p.empresa_id = $2::uuid`, [id, empresaId]);
   const pedido = rows[0];
   if (!pedido) throw new ErrorV2("Pedido no encontrado", 404);
-  const [items, eventos, entrega, oc] = await Promise.all([
+  const [items, eventos, entrega, oc, fastrax] = await Promise.all([
     pool.query(
       `SELECT i.id, i.producto_id, i.producto_nombre, i.sku, i.cantidad::float AS cantidad,
               i.precio_unitario::float AS precio_unitario, i.subtotal::float AS subtotal, i.apto_delivery_rapido,
@@ -137,6 +137,11 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     pedido.orden_compra_id
       ? pool.query(`SELECT id, numero, estado FROM neura.ordenes_compra WHERE id = $1::uuid`, [pedido.orden_compra_id])
       : Promise.resolve({ rows: [] as unknown[] }),
+    pool.query(
+      `SELECT estado, codigo, fastrax_pedido_id, sit_fastrax, ultimo_error, solicitado_nombre, solicitado_at, enviado_at
+         FROM neura.pedido_fastrax_envios WHERE pedido_id = $1::uuid`,
+      [id]
+    ),
   ]);
   return {
     ...pedido,
@@ -144,10 +149,12 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     eventos: eventos.rows,
     entrega: entrega.rows[0] ?? null,
     orden_compra: oc.rows[0] ?? null,
+    fastrax: fastrax.rows[0] ?? null,
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
     puede_cobrar: puedeCobrarse(pedido),
     puede_pedir_proveedor:
       pedido.estado === "confirmado" && !pedido.orden_compra_id && items.rows.some((i) => esSkuFastrax(i.sku)),
+    productos_fastrax: items.rows.filter((i) => esSkuApiFastrax(i.sku)).length,
   };
 }
 
@@ -364,12 +371,18 @@ export async function editarPedido(pool: Pool, q: Quien, id: string, b: Record<s
 /** Producto de Fastrax = SKU numérico (API) o FTX-… (catálogo anterior). */
 const esSkuFastrax = (sku: unknown) => /^(\d+|FTX-.*)$/i.test(String(sku ?? "").trim());
 
+/** Lo que se puede pedir por la API de Fastrax: solo SKU numérico. */
+const esSkuApiFastrax = (sku: unknown) => /^\d+$/.test(String(sku ?? "").trim());
+
 const hoyPy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Asuncion" });
 
 /**
  * "Pedir a Fastrax": orden de compra borrador tipo pedido_cliente con los ítems de Fastrax del
  * pedido (cantidad completa), al proveedor Fastrax. El pedido pasa a pedido_proveedor.
  * La orden usa el id del pedido como idempotency_key: un doble clic no duplica.
+ *
+ * Además deja el pedido en la cola de envío a Fastrax (`pedido_fastrax_envios`, 'pendiente'):
+ * el worker lo manda de verdad (op 12) dentro del minuto y guarda el número de Fastrax.
  */
 export async function pedirProveedor(pool: Pool, q: Quien, id: string) {
   const pedido = await unPedido(pool, q.empresaId, id);
@@ -416,8 +429,43 @@ export async function pedirProveedor(pool: Pool, q: Quien, id: string) {
   await enTransaccion(pool, async (c) => {
     await c.query(`UPDATE neura.pedidos_venta SET orden_compra_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, [id, orden.id]);
     await cambiarEstadoEnTx(c, q, id, "pedido_proveedor", { detalle: `Orden de compra ${orden.numero} a ${prov[0].nombre}`, forzar: true });
+    if (ftx.some((i) => esSkuApiFastrax(i.sku))) {
+      // Código del pedido en Fastrax: el de la web si vino de ahí; si no, NE-<fecha>-P<número>.
+      const codigo = pedido.codigo_web || `NE-${hoyPy().slice(2).replace(/-/g, "")}-P${pedido.numero}`;
+      await c.query(
+        `INSERT INTO neura.pedido_fastrax_envios (empresa_id, pedido_id, codigo, solicitado_por, solicitado_nombre)
+         VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5) ON CONFLICT (pedido_id) DO NOTHING`,
+        [q.empresaId, id, codigo, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre]
+      );
+      await c.query(
+        `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, 'pedido_proveedor', $2, $3)`,
+        [id, `Pidió enviar el pedido a Fastrax (código ${codigo})`, q.nombre]
+      );
+    }
   });
   return { orden_compra_id: orden.id, numero: orden.numero };
+}
+
+/** Vuelve a poner en la cola un envío a Fastrax que quedó con error. */
+export async function reintentarFastrax(pool: Pool, q: Quien, id: string) {
+  if (!esUuid(id)) throw new ErrorV2("Pedido no encontrado", 404);
+  return enTransaccion(pool, async (c) => {
+    const { rows } = await c.query(
+      `UPDATE neura.pedido_fastrax_envios f SET estado = 'pendiente', intentos = 0, ultimo_error = NULL, solicitado_por = $3::uuid,
+              solicitado_nombre = $4, solicitado_at = now(), updated_at = now()
+         FROM neura.pedidos_venta p
+        WHERE f.pedido_id = $1::uuid AND p.id = f.pedido_id AND p.empresa_id = $2::uuid AND f.estado = 'error' AND p.estado <> 'cancelado'
+        RETURNING f.codigo`,
+      [id, q.empresaId, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre]
+    );
+    if (!rows[0]) throw new ErrorV2("Este pedido no tiene un envío a Fastrax con error para reintentar");
+    await c.query(
+      `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre)
+       SELECT p.id, p.estado, 'Reintentó el envío a Fastrax', $2 FROM neura.pedidos_venta p WHERE p.id = $1::uuid`,
+      [id, q.nombre]
+    );
+    return { ok: true };
+  });
 }
 
 /** Otras formas de pedir lo mismo: el vendedor escribe "laptop" y el catálogo dice "NOTEBOOK". */

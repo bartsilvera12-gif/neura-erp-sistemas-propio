@@ -49,6 +49,15 @@ const todos: Job[] = [
     running: false,
   },
   {
+    // Pedidos que un usuario mandó a Fastrax desde el ERP ("Pedir a Fastrax"). Va siempre
+    // encendido: solo envía lo que alguien pidió enviar, nada automático.
+    name: "pedidos-erp",
+    schedule: process.env.CRON_PEDIDOS_ERP ?? "* * * * *",
+    script: "send-pedidos-erp.ts",
+    args: [],
+    running: false,
+  },
+  {
     name: "pedidos-fastrax",
     schedule: process.env.CRON_PEDIDOS ?? "*/5 * * * *",
     script: "send-pedidos-fastrax.ts",

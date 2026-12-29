@@ -940,7 +940,7 @@ export default function NotificacionesBell() {
                   : n.tipo === "bloqueo_mora"
                   ? "/cobranzas/bloqueos"
                   : n.tipo === "fastrax_control"
-                  ? "/inventario"
+                  ? (n.metadata?.link ?? "/inventario")
                   : n.tipo === "comentario_proyecto" && n.proyecto_id
                   ? // Abre el MODAL del proyecto en el Kanban, directo en la solapa
                     // Comentarios y en la sección del canal (para PM/QA que ven

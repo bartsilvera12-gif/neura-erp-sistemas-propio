@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import { useRouter } from "next/navigation";
-import { CalendarDays, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, Store, Truck, Bike } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
+import { ALTO_MAX_MODAL, CapaModal } from "@/erp2/components/CapaModal";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { ACCION_ESTADO, ESTADOS_ENTREGA, estadoPedido, fechaCorta, fechaHora, gs, mapsUrl, telIntl, type EstadoEntrega } from "./comun";
@@ -23,11 +24,16 @@ type Pedido = {
   items: Item[]; eventos: Evento[];
   entrega: { estado: EstadoEntrega; fecha: string | null; repartidor_nombre: string | null; intentos: number; motivo_no_entrega: string | null; cobrado_monto: number | null; cobrado_metodo: string | null } | null;
   orden_compra: { id: string; numero: string; estado: string } | null;
+  fastrax: { estado: "pendiente" | "enviado" | "error"; codigo: string; fastrax_pedido_id: number | null; sit_fastrax: number | null; ultimo_error: string | null; solicitado_nombre: string | null; solicitado_at: string; enviado_at: string | null } | null;
+  productos_fastrax: number;
   transiciones: string[];
   puede_pedir_proveedor: boolean;
   puede_cobrar: boolean;
   venta_id: string | null;
 };
+
+/** Estados del pedido en Fastrax (campo `sit` de su API). */
+const SIT_FASTRAX: Record<number, string> = { 1: "Emitido", 2: "Borrado", 3: "Pagado", 4: "Separando", 5: "Separado", 6: "Expedido", 7: "Entregado", 8: "En garantía (RMA)", 9: "Devuelto" };
 
 export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
   const router = useRouter();
@@ -37,6 +43,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
   const [cancelando, setCancelando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [editFecha, setEditFecha] = useState<string | null>(null);
+  const [confirmarFtx, setConfirmarFtx] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -47,6 +54,13 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
     }
   }, [id]);
   useEffect(() => { void cargar(); }, [cargar]);
+  // Mientras el envío a Fastrax está en cola, se vuelve a mirar cada 5 s (el worker lo manda dentro del minuto).
+  const enCola = p?.fastrax?.estado === "pendiente";
+  useEffect(() => {
+    if (!enCola) return;
+    const t = setInterval(() => void cargar(), 5000);
+    return () => clearInterval(t);
+  }, [enCola, cargar]);
 
   async function accion(clave: string, fn: () => Promise<unknown>) {
     setOcupado(clave);
@@ -74,6 +88,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
         <>
           <input autoFocus value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo de la cancelación"
             className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
+          {p.fastrax?.estado === "enviado" ? <p className="w-full text-xs font-medium text-rose-700">Ojo: este pedido ya se envió a Fastrax (Nº {p.fastrax.fastrax_pedido_id ?? "—"}). Cancelarlo acá no lo anula en Fastrax.</p> : null}
           <button type="button" onClick={() => setCancelando(false)} className="rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">Volver</button>
           <button type="button" disabled={!motivo.trim() || !!ocupado}
             onClick={() => void cambiar("cancelado", { motivo: motivo.trim() }).then(() => setCancelando(false))}
@@ -86,7 +101,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
           ) : null}
           {p.puede_pedir_proveedor ? (
             <button type="button" disabled={!!ocupado}
-              onClick={() => void accion("ftx", () => apiFetch(`/api/pedidos/${id}/pedir-proveedor`, { method: "POST" }))}
+              onClick={() => setConfirmarFtx(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
               {ocupado === "ftx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />} Pedir a Fastrax
             </button>
@@ -114,6 +129,45 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
   return (
     <Drawer titulo={p ? `Pedido #${p.numero}` : "Pedido"} subtitulo={p ? `${p.origen === "web" ? "Web" : "Sistema"} · ${fechaHora(p.created_at)}` : undefined} onClose={onClose} footer={footer}>
       {error ? <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
+      {confirmarFtx && p ? (
+        <CapaModal z="z-[80]" onClose={() => setConfirmarFtx(false)}>
+          <div className={`flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-xl ${ALTO_MAX_MODAL}`}>
+            <div className="shrink-0 border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-semibold text-slate-900">Pedir a Fastrax el pedido #{p.numero}</h3>
+              <p className="mt-0.5 text-sm text-slate-500">Es un pedido real al proveedor. Revisá los productos antes de enviarlo.</p>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {p.items.filter((i) => /^\d+$/.test((i.sku ?? "").trim())).map((i) => (
+                  <li key={i.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <FotoProducto src={i.foto} alt={i.producto_nombre} size={44} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium leading-snug text-slate-800">{i.producto_nombre}</p>
+                      <p className="text-xs text-slate-400">Código {i.sku} · {i.stock_actual > 0 ? `Fastrax tiene ${i.stock_actual}` : "Fastrax sin stock"}</p>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold tabular-nums text-slate-800">× {i.cantidad}</span>
+                  </li>
+                ))}
+              </ul>
+              {p.items.some((i) => /^\d+$/.test((i.sku ?? "").trim()) && i.stock_actual < i.cantidad) ? (
+                <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Hay productos con menos stock en Fastrax que lo pedido: Fastrax puede rechazar el pedido.</p>
+              ) : null}
+              {p.items.some((i) => !/^\d+$/.test((i.sku ?? "").trim())) ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">Los demás productos del pedido son de stock propio y no se piden a Fastrax.</p>
+              ) : null}
+              <p className="text-sm text-slate-600">Al confirmar: se crea la orden de compra a Fastrax, el pedido pasa a “Pedido al proveedor” y en menos de un minuto vas a ver acá el número de pedido de Fastrax.</p>
+            </div>
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <button type="button" onClick={() => setConfirmarFtx(false)} className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Volver</button>
+              <button type="button" disabled={!!ocupado}
+                onClick={() => { setConfirmarFtx(false); void accion("ftx", () => apiFetch(`/api/pedidos/${id}/pedir-proveedor`, { method: "POST" })); }}
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: TEAL }}>
+                <PackagePlus className="h-4 w-4" /> Sí, enviar a Fastrax
+              </button>
+            </div>
+          </div>
+        </CapaModal>
+      ) : null}
       {!p ? (
         <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
       ) : (
@@ -127,6 +181,49 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
             </div>
           </div>
           {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Cancelado: {p.motivo_cancelacion}</p> : null}
+
+          {/* Pedido a Fastrax: en cola, enviado (con su número y estado) o con error */}
+          {p.fastrax ? (
+            <section className={`rounded-2xl border px-4 py-3 ${p.fastrax.estado === "error" ? "border-rose-200 bg-rose-50" : p.fastrax.estado === "enviado" ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/70"}`}>
+              <div className="flex flex-wrap items-start gap-3">
+                {p.fastrax.estado === "pendiente" ? <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-amber-600" />
+                  : p.fastrax.estado === "enviado" ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                  : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />}
+                <div className="min-w-0 flex-1 text-sm">
+                  {p.fastrax.estado === "pendiente" ? (
+                    <>
+                      <p className="font-semibold text-amber-900">Enviando el pedido a Fastrax…</p>
+                      <p className="text-amber-800">Tarda menos de un minuto. Esta pantalla se actualiza sola.</p>
+                    </>
+                  ) : p.fastrax.estado === "enviado" ? (
+                    <>
+                      <p className="font-semibold text-emerald-900">Pedido Fastrax Nº {p.fastrax.fastrax_pedido_id ?? "—"}</p>
+                      <p className="text-emerald-800">
+                        Estado en Fastrax: <span className="font-semibold">{p.fastrax.sit_fastrax ? (SIT_FASTRAX[p.fastrax.sit_fastrax] ?? p.fastrax.sit_fastrax) : "Emitido"}</span>
+                        {p.fastrax.enviado_at ? ` · enviado el ${fechaHora(p.fastrax.enviado_at)}` : ""}{p.fastrax.solicitado_nombre ? ` por ${p.fastrax.solicitado_nombre}` : ""}
+                      </p>
+                      {p.estado === "cancelado" && p.fastrax.sit_fastrax !== 2 ? (
+                        <p className="mt-1 font-medium text-rose-700">Este pedido está cancelado acá, pero sigue hecho en Fastrax: pedile a Fastrax que lo anule.</p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-rose-800">No se pudo enviar a Fastrax</p>
+                      <p className="text-rose-700">{p.fastrax.ultimo_error ?? "Error sin detalle"}</p>
+                    </>
+                  )}
+                  <p className="mt-0.5 text-xs text-slate-500">Código del pedido en Fastrax: {p.fastrax.codigo}</p>
+                </div>
+                {p.fastrax.estado === "error" && p.estado !== "cancelado" ? (
+                  <button type="button" disabled={!!ocupado}
+                    onClick={() => void accion("ftx-re", () => apiFetch(`/api/pedidos/${id}/reintentar-fastrax`, { method: "POST" }))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50">
+                    {ocupado === "ftx-re" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Reintentar envío
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
           {/* Cliente */}
           <section>

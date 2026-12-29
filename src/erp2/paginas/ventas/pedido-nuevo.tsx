@@ -187,6 +187,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const [eligeVendedor, setEligeVendedor] = useState(false);
   const [vendedorId, setVendedorId] = useState<string | null>(null);
   const vendedorTocado = useRef(false);
+  const vendedorNombre = vendedores.find((v) => v.id === vendedorId)?.nombre ?? null;
 
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [qCliente, setQCliente] = useState("");
@@ -402,7 +403,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
       ) : null}
       {avisoPresu ? <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{avisoPresu}</p> : null}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-5">
 
       {/* Cliente */}
@@ -572,10 +573,6 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         )}
       </section>
 
-      </div>
-
-      {/* Columna derecha: entrega, pago y resumen siempre a la vista */}
-      <aside className="space-y-5 xl:sticky xl:top-4 xl:-m-1 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-1">
       {esPresu ? (
       <section className={CARD}>
         <Paso n={3} titulo="Validez y condiciones" ayuda="Hasta cuándo se respeta el precio y qué tiene que saber el cliente." />
@@ -587,20 +584,22 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           ))}
           <input type="date" value={validoHasta} min={diaLocal(0)} onChange={(e) => setValidoHasta(e.target.value)} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
         </div>
-        <div className="mt-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
           <label className={LABEL}>Condiciones para el cliente (opcional)</label>
           <textarea value={condiciones} onChange={(e) => setCondiciones(e.target.value)} rows={3} className={INPUT} placeholder="Forma de pago, plazo de entrega, garantía…" />
           <p className="mt-1 text-xs text-slate-400">Sale en el PDF y en el mensaje de WhatsApp.</p>
         </div>
-        <div className="mt-4">
+        <div>
           <label className={LABEL}>Notas internas (opcional)</label>
-          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={2} className={INPUT} placeholder="Solo las ve el equipo, no el cliente" />
+          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className={INPUT} placeholder="Solo las ve el equipo, no el cliente" />
+        </div>
         </div>
       </section>
       ) : (
       <section className={CARD}>
         <Paso n={3} titulo="Entrega y pago" />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
           {([["retiro", "Retira en el local", Store], ["delivery", "Delivery", Bike]] as const).map(([m, texto, Icono]) => (
             <button key={m} type="button" onClick={() => setModalidad(m)} aria-pressed={modalidad === m}
               className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${modalidad === m ? "border-transparent text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
@@ -611,13 +610,13 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         </div>
 
         {modalidad === "delivery" ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <CamposCiudadBarrio ciudad={ciudad} barrio={barrio} onCiudad={setCiudad} onBarrio={setBarrio} claseInput={INPUT} claseLabel={LABEL} />
-            <div className="sm:col-span-2 xl:col-span-1">
+            <div>
               <label className={LABEL}>Dirección</label>
               <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} placeholder="Calle y número" />
             </div>
-            <div className="sm:col-span-2 xl:col-span-1">
+            <div>
               <label className={LABEL}>Referencia</label>
               <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={INPUT} placeholder="Portón verde, frente a…" />
             </div>
@@ -640,7 +639,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           </div>
         ) : null}
 
-        <div className="mt-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
           <label className={LABEL}>Fecha de entrega{modalidad === "delivery" && !fechaTocada && sugerida ? " (sugerida)" : ""}</label>
           <div className="flex flex-wrap items-center gap-2">
             {([["Hoy", diaLocal(0)], ["Mañana", diaLocal(1)]] as const).map(([texto, dia]) => (
@@ -654,7 +654,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           ) : null}
         </div>
 
-        <div className="mt-4">
+        <div>
           <p className={LABEL}>Forma de pago</p>
           <div className="flex flex-wrap gap-2">
             {METODOS_PAGO.map((m) => (
@@ -662,6 +662,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
                 className={`${CHIP} ${metodo === m ? CHIP_ON : CHIP_OFF}`}>{m}</button>
             ))}
           </div>
+        </div>
         </div>
 
         {modalidad === "delivery" ? (
@@ -678,18 +679,29 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
       </section>
       )}
 
-      {/* Vendedor: a quién le corresponde la comisión */}
-      {eligeVendedor ? (
-        <section className={CARD}>
-          <label className="mb-1 block text-sm font-semibold text-slate-900" htmlFor="vendedor-venta">Vendedor</label>
-          <p className="mb-2 text-xs text-slate-500">Se lleva la comisión cuando la venta se cobra en caja.</p>
-          <select id="vendedor-venta" value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} className={INPUT}>
+      {/* Vendedor: a quién le corresponde la comisión. Un vendedor queda fijo con su usuario; solo un administrador elige. */}
+      <section className={`${CARD} flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">Vendedor</h2>
+          <p className="text-xs text-slate-500">Se lleva la comisión cuando la venta se cobra en caja.</p>
+        </div>
+        {eligeVendedor ? (
+          <select value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} aria-label="Vendedor" className={`${INPUT} w-full sm:w-80`}>
             <option value="">Sin vendedor (no comisiona)</option>
             {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
           </select>
-        </section>
-      ) : null}
+        ) : (
+          <p className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm sm:w-80" title="El vendedor es tu usuario y no se puede cambiar">
+            <span className="min-w-0 truncate font-semibold text-slate-800">{vendedorNombre ?? "Sin vendedor"}</span>
+            <span className="shrink-0 text-xs text-slate-400">{vendedorNombre ? "Tu usuario · fijo" : "no comisiona"}</span>
+          </p>
+        )}
+      </section>
 
+      </div>
+
+      {/* Columna derecha: solo el resumen y el botón de guardar, siempre a la vista */}
+      <aside className="xl:sticky xl:top-4">
       {/* Resumen (escritorio) */}
       <section className={`${CARD} hidden xl:block`}>
         <h2 className="text-sm font-semibold text-slate-900">Resumen</h2>
@@ -698,6 +710,9 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           <div className="flex justify-between gap-3"><dt className="text-slate-500">Productos</dt><dd className="font-medium text-slate-800">{lineas.length === 0 ? "Ninguno" : `${lineas.length} (${unidades} u.)`}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-slate-500">Subtotal</dt><dd className="tabular-nums text-slate-800">{gs(subtotal)}</dd></div>
           {modalidad === "delivery" ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Envío</dt><dd className="tabular-nums text-slate-800">{gs(envio)}</dd></div> : null}
+          {!esPresu ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Entrega</dt><dd className="text-right font-medium text-slate-800">{modalidad === "delivery" ? "Delivery" : "Retira en el local"}{fechaFinal ? ` · ${fechaFinal.slice(8, 10)}/${fechaFinal.slice(5, 7)}` : ""}</dd></div> : null}
+          {!esPresu ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Pago</dt><dd className="font-medium text-slate-800">{metodo}</dd></div> : null}
+          <div className="flex justify-between gap-3"><dt className="text-slate-500">Vendedor</dt><dd className="truncate text-right font-medium text-slate-800">{vendedorNombre ?? "Sin vendedor"}</dd></div>
           {esPresu && validoHasta ? <div className="flex justify-between gap-3"><dt className="text-slate-500">Válido hasta</dt><dd className="font-medium text-slate-800">{validoHasta.slice(8, 10)}/{validoHasta.slice(5, 7)}/{validoHasta.slice(0, 4)}</dd></div> : null}
         </dl>
         <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import AccionesDirectorioGasto from "@/components/gastos/AccionesDirectorioGasto";
-import AtcAvisoAsesor, { EVENTO_ATC_PIDE_ASESOR } from "@/components/atc-bot/AtcAvisoAsesor";
+import AtcAvisoAsesor, { EVENTO_ATC_PIDE_ASESOR, EVENTO_ATC_AVISOS_VIGENTES } from "@/components/atc-bot/AtcAvisoAsesor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -360,6 +360,12 @@ export default function NotificacionesBell() {
         setItems(j.data.notificaciones);
         setNoLeidas(j.data.no_leidas);
         // Bot de ATC pidió un asesor: ventanita (aunque el ERP esté a la vista). Sigue saliendo hasta que la abran.
+        // Primero, los que ya se leyeron en otra pestaña/equipo dejan de mostrarse acá.
+        window.dispatchEvent(
+          new CustomEvent(EVENTO_ATC_AVISOS_VIGENTES, {
+            detail: { ids: j.data.notificaciones.filter((n) => !n.leida_at && n.metadata?.atc_pide_asesor).map((n) => n.id) },
+          })
+        );
         for (const n of j.data.notificaciones) {
           if (n.leida_at || !n.metadata?.atc_pide_asesor || atcAvisadosRef.current.has(n.id)) continue;
           atcAvisadosRef.current.add(n.id);

@@ -1282,6 +1282,10 @@ export function ConversacionesClient({
    * no es "la del aviso" y volver a abrirla sería una sorpresa.
    */
   const abrioDelAvisoRef = useRef(false);
+  // Al abrir una conversación (por el aviso o a mano), el aviso del bot de ATC de ese chat queda atendido.
+  useEffect(() => {
+    if (selectedId) window.dispatchEvent(new CustomEvent("neura:conversacion-abierta", { detail: { id: selectedId } }));
+  }, [selectedId]);
   useEffect(() => {
     if (abrioDelAvisoRef.current) return;
     const pedida = new URLSearchParams(window.location.search).get("c");

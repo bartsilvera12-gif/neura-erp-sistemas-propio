@@ -7,13 +7,36 @@
  *
  * La dispara la campanita con el evento "neura:atc-pide-asesor".
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { AlertTriangle, Bot } from "lucide-react";
 
 export const EVENTO_ATC_PIDE_ASESOR = "neura:atc-pide-asesor";
+/** La campanita manda, en cada consulta, los ids de avisos de ATC que siguen sin leer. */
+export const EVENTO_ATC_AVISOS_VIGENTES = "neura:atc-avisos-vigentes";
+/** La bandeja avisa qué conversación se abrió (por el aviso o a mano). */
+export const EVENTO_CONVERSACION_ABIERTA = "neura:conversacion-abierta";
+/** Canal entre pestañas del mismo navegador: al abrir el aviso en una, se cierra en todas. */
+const CANAL = "neura-atc-avisos";
+
+function canal(): BroadcastChannel | null {
+  try {
+    return typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CANAL) : null;
+  } catch {
+    return null;
+  }
+}
+
+function marcarLeidas(ids: string[]) {
+  if (!ids.length) return;
+  void fetchWithSupabaseSession("/api/notificaciones/marcar-leidas", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  }).catch(() => {});
+}
 
 export type AvisoAtc = {
   id: string;
@@ -43,6 +66,65 @@ function avisoDelSistema(a: AvisoAtc, abrir: () => void) {
 export default function AtcAvisoAsesor() {
   const router = useRouter();
   const [avisos, setAvisos] = useState<AvisoAtc[]>([]);
+  const avisosRef = useRef<AvisoAtc[]>([]);
+  avisosRef.current = avisos;
+  const canalRef = useRef<BroadcastChannel | null>(null);
+
+  /** Saca avisos de esta pestaña (sin marcar nada). */
+  const quitar = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    setAvisos((prev) => prev.filter((x) => !ids.includes(x.id)));
+  }, []);
+
+  /** Los da por atendidos: los marca leídos, los saca acá y en las otras pestañas. */
+  const atender = useCallback(
+    (ids: string[]) => {
+      if (!ids.length) return;
+      quitar(ids);
+      marcarLeidas(ids);
+      try {
+        canalRef.current?.postMessage({ cerrar: ids });
+      } catch {
+        /* ignore */
+      }
+    },
+    [quitar]
+  );
+
+  useEffect(() => {
+    const c = canal();
+    canalRef.current = c;
+    if (!c) return;
+    c.onmessage = (e: MessageEvent<{ cerrar?: string[] }>) => {
+      if (Array.isArray(e.data?.cerrar)) quitar(e.data.cerrar);
+    };
+    return () => {
+      c.close();
+      canalRef.current = null;
+    };
+  }, [quitar]);
+
+  // Lo que ya se leyó (en otra pestaña, otro equipo o desde la campanita) deja de mostrarse.
+  useEffect(() => {
+    const onVigentes = (e: Event) => {
+      const vigentes = (e as CustomEvent<{ ids?: string[] }>).detail?.ids;
+      if (!Array.isArray(vigentes)) return;
+      quitar(avisosRef.current.filter((a) => !vigentes.includes(a.id)).map((a) => a.id));
+    };
+    window.addEventListener(EVENTO_ATC_AVISOS_VIGENTES, onVigentes);
+    return () => window.removeEventListener(EVENTO_ATC_AVISOS_VIGENTES, onVigentes);
+  }, [quitar]);
+
+  // Abrieron esa conversación en la bandeja (por el aviso o a mano): el aviso queda atendido.
+  useEffect(() => {
+    const onAbierta = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (!id) return;
+      atender(avisosRef.current.filter((a) => a.conversationId === id).map((a) => a.id));
+    };
+    window.addEventListener(EVENTO_CONVERSACION_ABIERTA, onAbierta);
+    return () => window.removeEventListener(EVENTO_CONVERSACION_ABIERTA, onAbierta);
+  }, [atender]);
   const irA = useCallback(
     (id: string | null) => {
       if (id && window.location.pathname === "/dashboard/conversaciones") {
@@ -66,7 +148,6 @@ export default function AtcAvisoAsesor() {
   }, [irA]);
 
   if (!avisos.length || typeof document === "undefined") return null;
-  const cerrar = (id: string) => setAvisos((prev) => prev.filter((x) => x.id !== id));
 
   // Portal al body: el encabezado tiene estilos que encierran a los "fixed".
   return createPortal(
@@ -94,13 +175,8 @@ export default function AtcAvisoAsesor() {
           <button
             type="button"
             onClick={() => {
-              cerrar(a.id);
-              // Queda leída: no vuelve a salir al recargar.
-              void fetchWithSupabaseSession("/api/notificaciones/marcar-leidas", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ids: [a.id] }),
-              }).catch(() => {});
+              // Queda leída y se cierra en todas las pestañas: no vuelve a salir al recargar.
+              atender([a.id]);
               irA(a.conversationId);
             }}
             className={`mt-2.5 w-full rounded-xl py-1.5 text-xs font-semibold text-white ${a.urgente ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600 hover:bg-indigo-700"}`}

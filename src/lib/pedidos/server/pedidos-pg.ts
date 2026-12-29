@@ -162,7 +162,8 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
     puede_cobrar: puedeCobrarse(pedido),
     puede_pedir_proveedor:
-      pedido.estado === "confirmado" && !pedido.orden_compra_id && items.rows.some((i) => esSkuFastrax(i.sku)),
+      // También en "listo": si se marcó listo sin pedir, todavía se puede pedir (vuelve a "Pedido al proveedor").
+      ["confirmado", "listo"].includes(pedido.estado) && !pedido.venta_id && !pedido.orden_compra_id && items.rows.some((i) => esSkuFastrax(i.sku)),
     productos_fastrax: items.rows.filter((i) => esSkuApiFastrax(i.sku)).length,
   };
 }
@@ -400,7 +401,7 @@ const hoyPy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/
  */
 export async function pedirProveedor(pool: Pool, q: Quien, id: string) {
   const pedido = await unPedido(pool, q.empresaId, id);
-  if (pedido.estado !== "confirmado") throw new ErrorV2("Solo se pide al proveedor un pedido confirmado");
+  if (!["confirmado", "listo"].includes(pedido.estado) || pedido.venta_id) throw new ErrorV2("Solo se pide al proveedor un pedido confirmado o listo, todavía sin cobrar");
   if (pedido.orden_compra_id) throw new ErrorV2("Este pedido ya tiene una orden de compra");
   const ftx = (pedido.items as { producto_id: string; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number }[])
     .filter((i) => esSkuFastrax(i.sku));

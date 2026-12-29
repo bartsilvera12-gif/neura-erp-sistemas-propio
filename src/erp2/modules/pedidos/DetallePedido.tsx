@@ -48,6 +48,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
   const [motivo, setMotivo] = useState("");
   const [editFecha, setEditFecha] = useState<string | null>(null);
   const [confirmarFtx, setConfirmarFtx] = useState(false);
+  const [confirmarListo, setConfirmarListo] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -106,11 +107,16 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
           {p.puede_pedir_proveedor ? (
             <button type="button" disabled={!!ocupado}
               onClick={() => setConfirmarFtx(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+              className="order-last inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               {ocupado === "ftx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />} Pedir a Fastrax
             </button>
           ) : null}
-          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => (
+          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => t === "listo" && p.puede_pedir_proveedor ? (
+            <button key={t} type="button" disabled={!!ocupado} onClick={() => setConfirmarListo(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
+              {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Ya tengo los productos
+            </button>
+          ) : (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {ACCION_ESTADO[t] ?? t}
@@ -133,6 +139,26 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
   return (
     <Drawer titulo={p ? `Pedido #${p.numero}` : "Pedido"} subtitulo={p ? `${p.origen === "web" ? "Web" : "Sistema"} · ${fechaHora(p.created_at)}` : undefined} onClose={onClose} footer={footer}>
       {error ? <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
+      {confirmarListo && p ? (
+        <CapaModal z="z-[80]" onClose={() => setConfirmarListo(false)}>
+          <div className={`flex w-full max-w-md flex-col rounded-2xl bg-white shadow-xl ${ALTO_MAX_MODAL}`}>
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900"><AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" /> Este pedido todavía no se pidió a Fastrax</h3>
+              <p className="text-sm text-slate-600">Tiene productos de Fastrax. Marcalo listo solo si ya los tenés en el local (por ejemplo, porque los compraste por el sitio de Fastrax).</p>
+              <p className="text-sm text-slate-500">Si después hace falta, vas a poder pedirlos a Fastrax desde acá mientras el pedido no esté cobrado.</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <button type="button" onClick={() => setConfirmarListo(false)} className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Volver</button>
+              <button type="button" disabled={!!ocupado} onClick={() => { setConfirmarListo(false); void cambiar("listo"); }}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">Sí, ya los tengo: marcar listo</button>
+              <button type="button" disabled={!!ocupado} onClick={() => { setConfirmarListo(false); setConfirmarFtx(true); }}
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: TEAL }}>
+                <PackagePlus className="h-4 w-4" /> Pedir a Fastrax
+              </button>
+            </div>
+          </div>
+        </CapaModal>
+      ) : null}
       {confirmarFtx && p ? (
         <CapaModal z="z-[80]" onClose={() => setConfirmarFtx(false)}>
           <div className={`flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-xl ${ALTO_MAX_MODAL}`}>
@@ -147,14 +173,14 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                     <FotoProducto src={i.foto} alt={i.producto_nombre} size={44} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium leading-snug text-slate-800">{i.producto_nombre}</p>
-                      <p className="text-xs text-slate-400">Código {i.sku} · {i.stock_actual > 0 ? `Fastrax tiene ${i.stock_actual}` : "Fastrax sin stock"}</p>
+                      <p className="text-xs text-slate-400">Código {i.sku} · {i.stock_actual > 0 ? `Fastrax Asunción tiene ${i.stock_actual}` : "sin stock en Fastrax Asunción"}</p>
                     </div>
                     <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold tabular-nums text-slate-800">× {i.cantidad}</span>
                   </li>
                 ))}
               </ul>
               {p.items.some((i) => /^\d+$/.test((i.sku ?? "").trim()) && i.stock_actual < i.cantidad) ? (
-                <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Hay productos con menos stock en Fastrax que lo pedido: Fastrax puede rechazar el pedido.</p>
+                <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Hay productos con menos stock en Fastrax Asunción que lo pedido (el de la otra sucursal no lo vemos): Fastrax puede rechazar el pedido.</p>
               ) : null}
               {p.items.some((i) => !/^\d+$/.test((i.sku ?? "").trim())) ? (
                 <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">Los demás productos del pedido son de stock propio y no se piden a Fastrax.</p>

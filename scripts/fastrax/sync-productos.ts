@@ -220,7 +220,9 @@ async function main() {
             publicado_web          = EXCLUDED.publicado_web,
             especificaciones       = COALESCE(NULLIF(btrim(neura.productos.especificaciones), ''), EXCLUDED.especificaciones),
             marca                  = EXCLUDED.marca,
-            categoria_principal_id = EXCLUDED.categoria_principal_id,
+            -- Si Fastrax no trae categoría web, se conserva la que el producto ya tenía
+            -- (p. ej. una puesta a mano): no se pisa con vacío.
+            categoria_principal_id = COALESCE(EXCLUDED.categoria_principal_id, neura.productos.categoria_principal_id),
             descripcion_web        = EXCLUDED.descripcion_web,
             updated_at             = now()
          RETURNING (xmax = 0) AS inserted`,

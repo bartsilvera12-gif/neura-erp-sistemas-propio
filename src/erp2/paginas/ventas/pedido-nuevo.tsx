@@ -24,8 +24,9 @@ const CARD = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const CHIP = "inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-sm font-medium transition";
 const CHIP_ON = "border-[var(--brand)] bg-[var(--brand)]/10 text-slate-900 ring-1 ring-[var(--brand)]";
 const CHIP_OFF = "border-slate-200 bg-white text-slate-600 hover:border-slate-300";
-/** Columnas de la lista de productos del pedido (a partir de tablet). */
-const COLS_LINEA = "md:grid-cols-[minmax(0,1fr)_8.5rem_9.5rem_7.5rem_2.25rem]";
+/** Columnas de la lista de productos del pedido: en tabla solo cuando hay ancho de sobra. */
+const COLS_LINEA = "2xl:grid-cols-[minmax(0,1fr)_8.5rem_9.5rem_7.5rem_2.25rem]";
+const ETIQUETA_LINEA = "mb-1 block text-[11px] font-medium text-slate-400 2xl:hidden";
 
 /** Día del calendario local, corrido `mas` días, en formato AAAA-MM-DD. */
 function diaLocal(mas: number) {
@@ -415,12 +416,12 @@ export default function PedidoNuevo() {
 
         {lineas.length > 0 ? (
           <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
-            <div className={`hidden bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid ${COLS_LINEA}`}>
+            <div className={`hidden bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 2xl:grid ${COLS_LINEA}`}>
               <span>Producto</span><span className="text-center">Cantidad</span><span className="text-right">Precio unitario</span><span className="text-right">Subtotal</span><span />
             </div>
             {lineas.map((l) => (
-              <div key={l.id} className={`grid gap-3 border-t border-slate-100 px-4 py-3 first:border-t-0 md:items-center md:border-t ${COLS_LINEA}`}>
-                <div className="flex min-w-0 items-center gap-3">
+              <div key={l.id} className={`grid grid-cols-2 items-end gap-x-4 gap-y-3 border-t border-slate-100 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] 2xl:items-center ${COLS_LINEA}`}>
+                <div className="col-span-full flex min-w-0 items-center gap-3 2xl:col-span-1">
                   <FotoProducto src={l.foto} alt={l.nombre} size={56} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium leading-snug text-slate-800">{l.nombre}</p>
@@ -437,8 +438,8 @@ export default function PedidoNuevo() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 md:justify-center">
-                  <span className="text-xs font-medium text-slate-400 md:hidden">Cantidad</span>
+                <div className="2xl:flex 2xl:justify-center">
+                  <span className={ETIQUETA_LINEA}>Cantidad</span>
                   <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white">
                     <button type="button" onClick={() => setLinea(l.id, { cantidad: Math.max(1, l.cantidad - 1) })} aria-label="Restar una unidad" className="rounded-l-xl p-2.5 text-slate-500 hover:bg-slate-100"><Minus className="h-4 w-4" /></button>
                     <input value={l.cantidad} inputMode="numeric" aria-label="Cantidad" onFocus={(e) => e.target.select()} onChange={(e) => setLinea(l.id, { cantidad: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) })}
@@ -446,21 +447,21 @@ export default function PedidoNuevo() {
                     <button type="button" onClick={() => setLinea(l.id, { cantidad: l.cantidad + 1 })} aria-label="Sumar una unidad" className="rounded-r-xl p-2.5 text-slate-500 hover:bg-slate-100"><Plus className="h-4 w-4" /></button>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-slate-400 md:hidden">Precio unitario</span>
-                  <div className="relative w-36 md:w-full">
+                <div>
+                  <span className={ETIQUETA_LINEA}>Precio unitario</span>
+                  <div className="relative w-full sm:max-w-[11rem] 2xl:max-w-none">
                     <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">Gs.</span>
                     <input value={miles(l.precio)} inputMode="numeric" aria-label="Precio unitario" onFocus={(e) => e.target.select()} onChange={(e) => setLinea(l.id, { precio: e.target.value.replace(/[^\d]/g, "") })}
                       className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-2.5 text-right text-sm tabular-nums outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15" />
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 md:justify-end">
-                  <span className="text-xs font-medium text-slate-400 md:hidden">Subtotal</span>
-                  <p className="text-sm font-semibold tabular-nums text-slate-900">{gs(l.cantidad * (Number(l.precio) || 0))}</p>
+                <div className="sm:text-right">
+                  <span className={ETIQUETA_LINEA}>Subtotal</span>
+                  <p className="py-2 text-sm font-semibold tabular-nums text-slate-900 2xl:py-0">{gs(l.cantidad * (Number(l.precio) || 0))}</p>
                 </div>
                 <button type="button" onClick={() => setLineas((ls) => ls.filter((x) => x.id !== l.id))}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg p-2 text-xs font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Quitar del pedido" aria-label="Quitar del pedido">
-                  <Trash2 className="h-4 w-4" /> <span className="md:hidden">Quitar</span>
+                  className="inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg p-2 text-xs font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Quitar del pedido" aria-label="Quitar del pedido">
+                  <Trash2 className="h-4 w-4" /> <span className="sm:hidden">Quitar</span>
                 </button>
               </div>
             ))}

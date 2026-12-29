@@ -8,22 +8,21 @@ RUN apk add --no-cache tzdata curl \
 
 WORKDIR /app
 
+# Las dependencias se instalan en /app (la raíz), no en dropshipping-worker/: los scripts
+# viven en /app/scripts/fastrax y Node busca node_modules hacia arriba desde ahí. Así
+# también `npx tsx` (que el scheduler lanza con cwd=/app) encuentra el tsx instalado.
+COPY dropshipping-worker/package.json package.json
+RUN npm install --omit=dev --no-audit --no-fund
+
 # Copiamos SOLO lo necesario del repo ERP: el código del cliente Fastrax y los scripts.
-COPY dropshipping-worker/package.json dropshipping-worker/package.json
 COPY src/lib/fastrax src/lib/fastrax
 COPY scripts/fastrax scripts/fastrax
 COPY dropshipping-worker/scheduler.ts dropshipping-worker/scheduler.ts
 COPY dropshipping-worker/tsconfig.json dropshipping-worker/tsconfig.json
 
-# Instalamos deps del worker (incluye tsx para ejecutar los .ts directo)
-WORKDIR /app/dropshipping-worker
-RUN npm install --omit=dev --no-audit --no-fund
-
-# Variables de entorno se inyectan por Coolify (ver .env.example).
-# Expone un endpoint healthcheck simple via /tmp/health
-HEALTHCHECK --interval=5m --timeout=10s --start-period=30s --retries=3 \
+# Variables de entorno se inyectan por Coolify (ver README).
+# El scheduler toca /tmp/worker-alive cada minuto (ver latido() en scheduler.ts).
+HEALTHCHECK --interval=5m --timeout=10s --start-period=60s --retries=3 \
   CMD test -f /tmp/worker-alive && find /tmp/worker-alive -mmin -5 | grep -q . || exit 1
 
-# El scheduler toca /tmp/worker-alive cada minuto (ver latido() en scheduler.ts).
-
-CMD ["npm", "run", "start"]
+CMD ["npx", "tsx", "dropshipping-worker/scheduler.ts"]

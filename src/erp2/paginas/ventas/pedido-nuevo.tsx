@@ -295,6 +295,15 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
     if (c.ciudad && !ciudad) setCiudad(c.ciudad);
   }
 
+  /** Al quitar el cliente se vacían también sus datos (nombre, teléfono y la dirección que vino de su ficha). */
+  function quitarCliente() {
+    if (cliente?.direccion && direccion === cliente.direccion) setDireccion("");
+    if (cliente?.ciudad && ciudad === cliente.ciudad) setCiudad("");
+    setCliente(null);
+    setNombre("");
+    setTelefono("");
+  }
+
   /** Lo escrito en el buscador pasa a ser el nombre de un cliente nuevo. */
   function usarComoNuevo() {
     setNombre(qCliente.trim());
@@ -426,7 +435,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
               <p className="truncate text-sm font-semibold text-slate-900">{cliente.nombre}</p>
               <p className="truncate text-xs text-slate-500">{[cliente.ruc ?? cliente.documento, cliente.telefono, cliente.email].filter(Boolean).join(" · ") || "Sin datos de contacto"}</p>
             </div>
-            <button type="button" onClick={() => setCliente(null)}
+            <button type="button" onClick={quitarCliente}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900">
               <X className="h-3.5 w-3.5" /> Cambiar cliente
             </button>

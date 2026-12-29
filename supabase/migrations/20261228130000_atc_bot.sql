@@ -31,3 +31,9 @@ values ('9fd29108-4b0f-4faf-9eee-c509f6227d47', false,
 on conflict (empresa_id) do nothing;
 
 notify pgrst, 'reload schema';
+
+-- Quienes reciben siempre el aviso de "necesita un asesor" (Juliana Contreras).
+alter table neura.atc_bot_config add column if not exists avisar_tambien uuid[] not null default '{}';
+update neura.atc_bot_config set avisar_tambien = array['84b2e1ba-8794-4f08-8b72-0bff414711fd'::uuid]
+  where empresa_id = '9fd29108-4b0f-4faf-9eee-c509f6227d47' and avisar_tambien = '{}';
+notify pgrst, 'reload schema';

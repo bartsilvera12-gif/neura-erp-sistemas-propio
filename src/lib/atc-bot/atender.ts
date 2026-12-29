@@ -168,7 +168,12 @@ async function avisarAsesores(
     .eq("queue_id", cfg.queue_id);
   const filas = (agentes ?? []) as { id: string; usuario_id: string; is_active: boolean | null }[];
   const asignado = filas.find((a) => a.id === conv.assigned_agent_id);
-  const usuarios = asignado ? [asignado.usuario_id] : filas.filter((a) => a.is_active !== false).map((a) => a.usuario_id);
+  const usuarios = [
+    ...new Set([
+      ...(asignado ? [asignado.usuario_id] : filas.filter((a) => a.is_active !== false).map((a) => a.usuario_id)),
+      ...cfg.avisar_tambien,
+    ]),
+  ];
   if (!usuarios.length) return;
   const esCapacitacion = /capacitaci/i.test(d.motivo);
   const esCampana = /campa/i.test(d.motivo);

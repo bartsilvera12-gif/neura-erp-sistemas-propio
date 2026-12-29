@@ -20,6 +20,8 @@ export type AtcBotConfig = {
   solo_fuera_de_horario: boolean;
   instrucciones: string | null;
   usuario_bot_id: string | null;
+  /** Usuarios que reciben SIEMPRE el aviso de "necesita un asesor" (además del asesor del chat). */
+  avisar_tambien: string[];
   updated_at: string | null;
 };
 
@@ -30,6 +32,7 @@ const VACIA = (empresaId: string): AtcBotConfig => ({
   solo_fuera_de_horario: false,
   instrucciones: null,
   usuario_bot_id: null,
+  avisar_tambien: [],
   updated_at: null,
 });
 
@@ -46,6 +49,7 @@ export async function leerConfigAtcBot(sb: AppSupabaseClient, empresaId: string)
       solo_fuera_de_horario: r.solo_fuera_de_horario === true,
       instrucciones: r.instrucciones ?? null,
       usuario_bot_id: r.usuario_bot_id ?? null,
+      avisar_tambien: Array.isArray(r.avisar_tambien) ? r.avisar_tambien.filter((x): x is string => typeof x === "string") : [],
       updated_at: r.updated_at ?? null,
     };
   } catch {

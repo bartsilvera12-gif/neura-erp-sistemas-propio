@@ -20,6 +20,7 @@ import { clienteConfig } from "@/erp2/cliente.config";
 import { fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 import { gs, METODOS_PAGO } from "@/erp2/modules/pedidos/comun";
 import { CamposCiudadBarrio } from "@/erp2/modules/geo/CamposCiudadBarrio";
+import { Selector } from "@/erp2/components/Selector";
 
 const TEAL = clienteConfig.color;
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15";
@@ -469,10 +470,9 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           <div className={cliente ? "" : "sm:col-span-2 lg:col-span-1"}>
             <label className={LABEL} htmlFor="vendedor-venta">Vendedor{eligeVendedor ? "" : " (tu usuario)"}</label>
             {eligeVendedor ? (
-              <select id="vendedor-venta" value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} className={INPUT}>
-                <option value="">Sin vendedor (no comisiona)</option>
-                {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-              </select>
+              <Selector id="vendedor-venta" etiqueta="Vendedor" valor={vendedorId ?? ""}
+                onChange={(v) => { vendedorTocado.current = true; setVendedorId(v || null); }}
+                opciones={[{ valor: "", texto: "Sin vendedor", detalle: "La venta no comisiona" }, ...vendedores.map((v) => ({ valor: v.id, texto: v.nombre }))]} />
             ) : (
               <input id="vendedor-venta" value={vendedorNombre ?? "Sin vendedor"} readOnly disabled title="El vendedor es tu usuario y no se puede cambiar"
                 className={`${INPUT} cursor-not-allowed bg-slate-50 font-medium text-slate-700`} />
@@ -531,10 +531,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             {zonas.length ? (
               <div>
                 <label className={LABEL}>Zona de delivery</label>
-                <select value={zonaId} onChange={(e) => { setZonaId(e.target.value); setCostoEnvio(""); }} className={INPUT}>
-                  <option value="">Elegí la zona</option>
-                  {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {gs(z.costo)}</option>)}
-                </select>
+                <Selector etiqueta="Zona de delivery" vacio="Elegí la zona" valor={zonaId} onChange={(v) => { setZonaId(v); setCostoEnvio(""); }}
+                  opciones={zonas.map((z) => ({ valor: z.id, texto: z.nombre, detalle: `Envío ${gs(z.costo)}` }))} />
               </div>
             ) : null}
             <div>

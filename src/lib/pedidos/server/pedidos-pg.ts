@@ -556,12 +556,13 @@ export async function buscarProductos(pool: Pool, empresaId: string, q: string) 
 // Al cobrar, el pedido queda "facturado" y ligado a su venta.
 
 /**
- * Se cobra desde "listo" o "entregado", sea retiro o delivery. Un delivery se puede cobrar
+ * Se cobra desde que está confirmado (sin pasar antes por "enviar a caja"), sea retiro o delivery.
+ * La lista de Caja muestra solo los que se mandaron a caja (listo) o ya se entregaron. Un delivery se puede cobrar
  * antes de enviarlo (cobro adelantado) o después de entregado (cobró el repartidor).
  */
 function puedeCobrarse(p: { estado: string; modalidad: string; venta_id: string | null }) {
   if (p.venta_id) return false;
-  return p.estado === "entregado" || p.estado === "listo";
+  return ["confirmado", "pedido_proveedor", "listo", "entregado"].includes(p.estado);
 }
 
 /**
@@ -595,7 +596,7 @@ export async function pedidoParaCaja(pool: Pool, empresaId: string, id: string) 
   if (!puedeCobrarse(p)) {
     throw new ErrorV2(
       p.venta_id ? `El pedido #${p.numero} ya está cobrado.`
-        : `El pedido #${p.numero} se cobra cuando está listo.`
+        : `El pedido #${p.numero} se cobra cuando está confirmado.`
     );
   }
   let envio: { producto_id: string; monto: number } | null = null;
@@ -645,6 +646,7 @@ export async function marcarPedidoFacturado(pool: Pool, q: Quien, id: string, ve
       );
       return;
     }
-    await cambiarEstadoEnTx(c, q, id, "facturado", { forzar: true, detalle: `Cobrado en caja: venta ${numeroVenta}` });
+    // Retiro: al cobrarlo el cliente se lo lleva, queda entregado y cobrado sin más pasos.
+    await cambiarEstadoEnTx(c, q, id, "facturado", { forzar: true, detalle: `Cobrado en caja: venta ${numeroVenta}${rows[0]?.modalidad === "retiro" && rows[0].estado !== "entregado" ? ". Entregado al cliente." : ""}` });
   });
 }

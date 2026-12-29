@@ -7,9 +7,9 @@ export const ESTADOS_PEDIDO: { key: EstadoPedido; label: string; cls: string }[]
   { key: "nuevo", label: "Nuevo", cls: "bg-sky-50 text-sky-700 ring-sky-200" },
   { key: "confirmado", label: "Confirmado", cls: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
   { key: "pedido_proveedor", label: "Pedido al proveedor", cls: "bg-amber-50 text-amber-800 ring-amber-200" },
-  { key: "listo", label: "Listo", cls: "bg-teal-50 text-teal-700 ring-teal-200" },
-  { key: "entregado", label: "Entregado", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  { key: "facturado", label: "Facturado", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
+  { key: "listo", label: "En caja / listo para enviar", cls: "bg-teal-50 text-teal-700 ring-teal-200" },
+  { key: "entregado", label: "Entregado, falta cobrar", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  { key: "facturado", label: "Entregado y cobrado", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
   { key: "cancelado", label: "Cancelado", cls: "bg-rose-50 text-rose-700 ring-rose-200" },
 ];
 
@@ -27,7 +27,13 @@ const EVENTOS_PAGO: { key: string; label: string; cls: string }[] = [
   { key: "pago_anulado", label: "Pago anulado", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
   { key: "borrador", label: "Borrador", cls: "bg-slate-100 text-slate-600 ring-slate-200" },
 ];
-export const estadoPedido = (e: string) => [...ESTADOS_PEDIDO, ...EVENTOS_PAGO].find((x) => x.key === e) ?? { key: e, label: e, cls: "bg-slate-100 text-slate-700 ring-slate-200" };
+/** Con la modalidad, "listo" se lee como lo que es: en caja (retiro) o listo para enviar (delivery). */
+export const estadoPedido = (e: string, modalidad?: string | null) => {
+  const x = [...ESTADOS_PEDIDO, ...EVENTOS_PAGO].find((y) => y.key === e) ?? { key: e, label: e, cls: "bg-slate-100 text-slate-700 ring-slate-200" };
+  if (e === "listo" && modalidad === "retiro") return { ...x, label: "En caja" };
+  if (e === "listo" && modalidad === "delivery") return { ...x, label: "Listo para enviar" };
+  return x;
+};
 
 /** Texto del botón para pasar a cada estado. */
 export const ACCION_ESTADO: Record<string, string> = {

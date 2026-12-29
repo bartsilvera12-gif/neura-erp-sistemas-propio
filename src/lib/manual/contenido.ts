@@ -1022,8 +1022,7 @@ export const GUIAS: Guia[] = [
       ], consejo: "La comisión es de quien armó el presupuesto y se gana cuando la venta se cobra en caja." },
       { texto: "En el pedido:", pasos: [
         { t: "Confirmalo. Si tiene productos de Fastrax aparece Pedir a Fastrax.", d: "Es un pedido real al proveedor: en menos de un minuto se ve el número de pedido de Fastrax.", marca: "Pedir a Fastrax" },
-        { t: "Si el cliente retira en el local, tocá Enviar a caja: el pedido aparece en Caja para cobrarlo.", d: "Si va por delivery, el botón dice Marcar listo: se puede cobrar en caja antes de enviarlo o después de entregado.", marca: "Enviar a caja" },
-        { t: "Tocá Cobrar en caja para hacer la venta.", marca: "Cobrar en caja" },
+        { t: "Tocá Cobrar en caja para hacer la venta: el pedido queda entregado y cobrado.", d: "Si no cobrás vos, tocá Enviar a caja y el pedido le aparece al cajero. Con delivery se puede cobrar antes de enviarlo o después de entregado.", marca: "Cobrar en caja" },
       ], ojo: "Si se anula la venta, el pedido vuelve a quedar por cobrar y la comisión se anula." },
     ],
   },
@@ -1032,7 +1031,7 @@ export const GUIAS: Guia[] = [
     resumen: "Pedidos de la web y los cargados a mano, hasta la entrega.",
     bloques: [
       { img: "ventas-pedidos", alt: "Lista de pedidos", pasos: [
-        { t: "Las pestañas son los pasos del pedido.", d: "Nuevo, Confirmado, Pedido al proveedor, Listo, Entregado, Facturado y Cancelado." },
+        { t: "Las pestañas son los pasos del pedido.", d: "Nuevo, Confirmado, Pedido al proveedor, En caja / listo para enviar, Entregado (falta cobrar), Entregado y cobrado, y Cancelado." },
         { t: "Buscá por cliente, teléfono, número o código web.", marca: "Buscar por cliente, teléfono, número o código web" },
         { t: "El filtro separa los que entraron por la web de los cargados en el sistema.", marca: "Web y sistema" },
         { t: "Para cargar uno, tocá Nuevo pedido.", marca: "Nuevo pedido" },

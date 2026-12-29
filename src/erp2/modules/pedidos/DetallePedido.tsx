@@ -84,7 +84,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
   const cambiar = (estado: string, extra: Record<string, unknown> = {}) =>
     accion(estado, () => apiFetch(`/api/pedidos/${id}/estado`, { method: "POST", body: JSON.stringify({ estado, ...extra }) }));
 
-  const e = p ? estadoPedido(p.estado) : null;
+  const e = p ? estadoPedido(p.estado, p.modalidad) : null;
   const tel = telIntl(p?.cliente_telefono);
 
   const footer = p ? (
@@ -116,13 +116,18 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Ya tengo los productos
             </button>
-          ) : (
+          ) : t === "listo" && p.puede_cobrar ? (
+            <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)} title={p.modalidad === "retiro" ? "Lo deja en la lista de Caja para que lo cobre el cajero" : "Listo para que salga el repartidor"}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
+              {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {p.modalidad === "retiro" ? "Enviar a caja" : "Marcar listo"}
+            </button>
+          ) : t === "entregado" && p.modalidad === "retiro" ? null : (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : t === "listo" && p.modalidad === "retiro" ? <Receipt className="h-4 w-4" /> : null} {t === "listo" && p.modalidad === "retiro" ? "Enviar a caja" : ACCION_ESTADO[t] ?? t}
             </button>
           ))}
-          {p.puede_cobrar ? (
+          {p.puede_cobrar && !(p.puede_pedir_proveedor && p.estado === "confirmado") ? (
             <button type="button" disabled={!!ocupado} onClick={() => router.push(`/caja/nueva?pedido_venta=${encodeURIComponent(p.id)}`)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               <Receipt className="h-4 w-4" /> Cobrar en caja
@@ -387,7 +392,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               <span className="min-w-0">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Historial</span>
                 <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{p.eventos.length}</span>
-                {p.eventos.length ? <span className="mt-0.5 block truncate text-xs text-slate-400">Último: {estadoPedido(p.eventos[p.eventos.length - 1].estado).label} · {fechaHora(p.eventos[p.eventos.length - 1].created_at)}</span> : null}
+                {p.eventos.length ? <span className="mt-0.5 block truncate text-xs text-slate-400">Último: {estadoPedido(p.eventos[p.eventos.length - 1].estado, p.modalidad).label} · {fechaHora(p.eventos[p.eventos.length - 1].created_at)}</span> : null}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
                 <span className="group-open:hidden">Ver</span><span className="hidden group-open:inline">Ocultar</span>
@@ -398,7 +403,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {p.eventos.map((ev) => (
                 <li key={ev.id} className="relative text-sm">
                   <span className="absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white" style={{ backgroundColor: TEAL }} />
-                  <p><span className="font-medium text-slate-800">{estadoPedido(ev.estado).label}</span>{ev.detalle ? <span className="text-slate-600"> — {ev.detalle}</span> : null}</p>
+                  <p><span className="font-medium text-slate-800">{estadoPedido(ev.estado, p.modalidad).label}</span>{ev.detalle ? <span className="text-slate-600"> — {ev.detalle}</span> : null}</p>
                   <p className="text-xs text-slate-400">{fechaHora(ev.created_at)}{ev.usuario_nombre ? ` · ${ev.usuario_nombre}` : ""}</p>
                 </li>
               ))}

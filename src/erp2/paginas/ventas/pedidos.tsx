@@ -142,7 +142,7 @@ export default function Pedidos() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.pedidos.map((p) => {
-                  const e = estadoPedido(p.estado);
+                  const e = estadoPedido(p.estado, p.modalidad);
                   return (
                     <tr key={p.id} onClick={() => setAbierto(p.id)} className="group cursor-pointer align-middle hover:bg-slate-50">
                       <td className="whitespace-nowrap px-4 py-3.5">

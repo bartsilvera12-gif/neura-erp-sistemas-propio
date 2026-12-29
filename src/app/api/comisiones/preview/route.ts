@@ -20,6 +20,12 @@ import {
 } from "@/lib/comisiones/comision-preview-calculator";
 import { requireComisionesModuleAccess } from "@/lib/comisiones/comisiones-auth";
 import {
+  comisionPorMatriz,
+  type MatrizCelda,
+  type MatrizConfig,
+} from "@/lib/comisiones/comision-matriz-calculator";
+import { recurrenciaPorVendedorDelMes } from "@/lib/comisiones/recurrencia-mes";
+import {
   resolverComisionable,
   type OrigenComisionable,
   type OverrideDecision,
@@ -796,6 +802,51 @@ export async function GET(request: Request) {
     const idsVendedores = [...porVendor.keys()];
     const nombres = await cargarNombresUsuarios(catalog, idsVendedores);
 
+    // ── Matriz de comisiones 2D (modelo "sin sueldo base"): Comisión = Revenue × %(celda),
+    //    celda = cruce del tramo de Revenue × tramo de Recurrencia del asesor. Gate por mins.
+    //    Drift-safe: si las tablas no existen (otro tenant) o no está activa, se usa la escala.
+    let matrizConfig: MatrizConfig = { activo: false, revenue_min: 15000000, recurrencia_min: 500000 };
+    let matrizCeldas: MatrizCelda[] = [];
+    try {
+      const { data: cfg } = await sb
+        .from("comision_matriz_config")
+        .select("activo, revenue_min, recurrencia_min")
+        .eq("empresa_id", empresaId)
+        .maybeSingle();
+      if (cfg) {
+        const c = cfg as Record<string, unknown>;
+        matrizConfig = {
+          activo: Boolean(c.activo),
+          revenue_min: Number(c.revenue_min) || 15000000,
+          recurrencia_min: Number(c.recurrencia_min) || 500000,
+        };
+      }
+      if (matrizConfig.activo) {
+        const { data: cel } = await sb
+          .from("comision_matriz")
+          .select("revenue_desde, recurrencia_desde, porcentaje")
+          .eq("empresa_id", empresaId);
+        matrizCeldas = ((cel ?? []) as Record<string, unknown>[]).map((x) => ({
+          revenue_desde: Number(x.revenue_desde) || 0,
+          recurrencia_desde: Number(x.recurrencia_desde) || 0,
+          porcentaje: Number(x.porcentaje) || 0,
+        }));
+      }
+    } catch {
+      matrizConfig = { ...matrizConfig, activo: false };
+    }
+    const usarMatriz = matrizConfig.activo && matrizCeldas.length > 0;
+
+    // Recurrencia por vendedor del período (entrada de la columna de la matriz). Solo si aplica.
+    let recurrenciaPorVendedor = new Map<string, number>();
+    if (usarMatriz) {
+      try {
+        recurrenciaPorVendedor = await recurrenciaPorVendedorDelMes(sb, empresaId, periodoYm);
+      } catch {
+        recurrenciaPorVendedor = new Map<string, number>();
+      }
+    }
+
     const porVendedorOut: Record<string, unknown>[] = [];
     let revenueTotal = 0;
     let comisionTotal = 0;
@@ -816,12 +867,29 @@ export async function GET(request: Request) {
       lineasIncluidasManualTotal += agg.lineasIncluidasManual;
       const tier: TierResult | null = sinEscalas ? null : resolverTramo(agg.revenueComisionable, escalas);
       const pct = tier?.porcentaje ?? 0;
-      // Variable = base × % del tramo. Premio fijo = del tramo (no se reparte).
-      // Total = variable + premio_fijo. Si no hay tier, comisionPorTramo devuelve 0.
-      const comisionVariable = sinEscalas || !tier ? 0 : (agg.revenueComisionable * pct) / 100;
-      const premioFijoAplicado = sinEscalas || !tier ? 0 : tier.premioFijo;
-      const comisionVen = sinEscalas ? 0 : comisionPorTramo(agg.revenueComisionable, tier);
       const progresoEscala = calcularProgresoEscala(agg.revenueComisionable, escalas);
+
+      // Recurrencia del asesor (entrada de la matriz) + resolución por matriz si está activa.
+      const recurrenciaVen = recurrenciaPorVendedor.get(agg.vendorId) ?? 0;
+      const matrizRes = usarMatriz
+        ? comisionPorMatriz(agg.revenueComisionable, recurrenciaVen, matrizCeldas, matrizConfig)
+        : null;
+
+      // Comisión del asesor:
+      //  - MATRIZ (sin sueldo base): todo es "variable" = revenue × %(celda), premio fijo 0.
+      //  - ESCALA (modelo anterior): variable = base × % del tramo + premio fijo del tramo.
+      let comisionVariable: number;
+      let premioFijoAplicado: number;
+      let comisionVen: number;
+      if (matrizRes) {
+        comisionVariable = matrizRes.comision;
+        premioFijoAplicado = 0;
+        comisionVen = matrizRes.comision;
+      } else {
+        comisionVariable = sinEscalas || !tier ? 0 : (agg.revenueComisionable * pct) / 100;
+        premioFijoAplicado = sinEscalas || !tier ? 0 : tier.premioFijo;
+        comisionVen = sinEscalas ? 0 : comisionPorTramo(agg.revenueComisionable, tier);
+      }
       comisionTotal += comisionVen;
       comisionVariableTotal += comisionVariable;
       premioFijoTotal += premioFijoAplicado;
@@ -860,6 +928,12 @@ export async function GET(request: Request) {
         porcentaje_tramo: pct,
         premio_fijo_tramo: tier?.premioFijo ?? 0,
         ...progresoEscala,
+        // Matriz 2D (null cuando el modelo activo es por escala).
+        recurrencia_base: usarMatriz ? Math.round(recurrenciaVen * 100) / 100 : null,
+        matriz_porcentaje: matrizRes ? matrizRes.porcentaje : null,
+        matriz_aplica: matrizRes ? matrizRes.aplica : null,
+        matriz_revenue_tramo: matrizRes ? matrizRes.revenue_tramo : null,
+        matriz_recurrencia_tramo: matrizRes ? matrizRes.recurrencia_tramo : null,
         comision_variable: Math.round(comisionVariable * 100) / 100,
         premio_fijo_aplicado: Math.round(premioFijoAplicado * 100) / 100,
         comision_estimada: Math.round(comisionVen * 100) / 100,
@@ -1080,6 +1154,10 @@ export async function GET(request: Request) {
           politica_nombre: String(politica.nombre ?? ""),
           base_calculo: baseCalculo,
           sin_escalas: sinEscalas,
+          // Qué modelo calcula la comisión en este período.
+          modo_calculo: usarMatriz ? "matriz" : "escalas",
+          matriz_revenue_min: usarMatriz ? matrizConfig.revenue_min : null,
+          matriz_recurrencia_min: usarMatriz ? matrizConfig.recurrencia_min : null,
           alcance: soloVendedor ? "solo_vendedor_autenticado" : "empresa",
           viewer_role: auth.rol ?? null,
           viewer_scope: soloVendedor ? "vendedor" : "admin",

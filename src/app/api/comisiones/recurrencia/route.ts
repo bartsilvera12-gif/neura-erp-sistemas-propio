@@ -16,13 +16,14 @@ const NO_STORE = { "Cache-Control": "no-store, no-cache, must-revalidate, max-ag
  * GET /api/comisiones/recurrencia?mes=YYYY-MM
  *
  * RECURRENCIA NUEVA del mes por asesor (Paso 1: SOLO LECTURA).
- * = suma de la cuota (suscripciones.precio) de los CLIENTES SaaS/Mixto NUEVOS del mes
- *   (por `clientes.created_at`, ciclo 01→fin de mes = la venta), atribuida al VENDEDOR
- *   del cliente (`clientes.vendedor_usuario_id`).
+ * = suma de la cuota (suscripciones.precio) de las SUSCRIPCIONES vigentes CREADAS este mes
+ *   (por `suscripciones.created_at`, ciclo 01→fin de mes = cuándo se cerró la recurrencia),
+ *   cuyo cliente sea SaaS/Mixto, atribuida al VENDEDOR del cliente
+ *   (`clientes.vendedor_usuario_id`).
  *
- * OJO: se cuenta por alta del CLIENTE, no por `suscripciones.created_at` — una suscripción
- * puede crearse después (backfill/lote) para un cliente vendido en un mes anterior, y eso
- * NO es recurrencia nueva de este mes.
+ * OJO: se cuenta por la fecha de la SUSCRIPCIÓN (cuándo el asesor cerró la recurrencia),
+ * NO por el alta del cliente. Así los upsells / recurrencias nuevas sobre clientes viejos
+ * también suman en el mes en que se cerraron (antes quedaban invisibles).
  *
  * MÉTRICA SEPARADA: NO suma al revenue del asesor ni toca el cálculo de comisión
  * (`/api/comisiones/preview`). Es solo para VER/MEDIR cuánta recurrencia genera cada asesor.
@@ -57,7 +58,7 @@ type ItemRecurrencia = {
   plan: string | null;
   monto: number;
   moneda: string;
-  fecha: string | null; // created_at (fecha de venta)
+  fecha: string | null; // fecha de la suscripción (cuándo se cerró la recurrencia)
   proyecto: ItemProyecto | null; // proyecto del cliente (estado/tipo/tiempo), null si no tiene
 };
 type VendedorRecurrencia = {
@@ -88,50 +89,68 @@ export async function GET(request: Request) {
     const verTodo = esRolAdminEmpresaOGlobal(auth.rol);
     const soloVendedorId = verTodo ? null : auth.usuarioCatalogId;
 
-    // 1) CLIENTES SaaS/Mixto NUEVOS del mes (la venta = alta del cliente).
-    const { data: cliData, error: cliErr } = await sb
-      .from("clientes")
-      .select("id, empresa, nombre_contacto, tipo_servicio_cliente, vendedor_usuario_id, created_at")
+    // 1) SUSCRIPCIONES vigentes CREADAS este mes = la recurrencia cerrada en el mes.
+    //    Se cuenta por `suscripciones.created_at` (cuándo el asesor cerró la recurrencia),
+    //    NO por el alta del cliente → los upsells sobre clientes viejos también suman.
+    const { data: suscData, error: suscErr } = await sb
+      .from("suscripciones")
+      .select("id, cliente_id, plan_id, precio, moneda, estado, created_at")
       .eq("empresa_id", empresaId)
-      .in("tipo_servicio_cliente", ["saas", "mixto"])
       .gte("created_at", desde)
       .lt("created_at", hasta);
-    if (cliErr) return NextResponse.json(errorResponse(cliErr.message), { status: 400, headers: NO_STORE });
-    const cli = new Map<string, { nombre: string; tipo: string; vendedor: string | null; fecha: string | null }>();
-    for (const c of (cliData ?? []) as Record<string, unknown>[]) {
-      const id = String(c.id ?? "");
-      const v = c.vendedor_usuario_id;
-      if (soloVendedorId && (typeof v !== "string" || v.trim() !== soloVendedorId)) continue; // scope
-      cli.set(id, {
-        nombre: nombreClienteDisplay(c, id.slice(0, 8)),
-        tipo: String(c.tipo_servicio_cliente ?? "").trim().toLowerCase(),
-        vendedor: typeof v === "string" && v.trim() ? v.trim() : null,
-        fecha: c.created_at != null ? String(c.created_at).slice(0, 10) : null,
+    if (suscErr) return NextResponse.json(errorResponse(suscErr.message), { status: 400, headers: NO_STORE });
+
+    type SubRow = { precio: number; moneda: string; plan_id: string; fecha: string | null };
+    const subsPorCliente = new Map<string, SubRow[]>();
+    const clienteIdsConSub = new Set<string>();
+    for (const s of (suscData ?? []) as Record<string, unknown>[]) {
+      if (ESTADOS_SUSC_NO_VIGENTE.has(String(s.estado ?? "").trim().toLowerCase())) continue;
+      const precio = Number(s.precio) || 0;
+      if (precio <= 0) continue; // suscripción sin cuota → no suma recurrencia
+      const cid = s.cliente_id ? String(s.cliente_id) : "";
+      if (!cid) continue;
+      clienteIdsConSub.add(cid);
+      const arr = subsPorCliente.get(cid) ?? [];
+      arr.push({
+        precio,
+        moneda: String(s.moneda ?? "GS").toUpperCase() === "USD" ? "USD" : "GS",
+        plan_id: s.plan_id ? String(s.plan_id) : "",
+        fecha: s.created_at != null ? String(s.created_at).slice(0, 10) : null,
       });
+      subsPorCliente.set(cid, arr);
+    }
+
+    // 2) Clientes SaaS/Mixto de ESAS suscripciones (+ scope por vendedor).
+    const cli = new Map<string, { nombre: string; tipo: string; vendedor: string | null }>();
+    const clienteIdsArr = [...clienteIdsConSub];
+    if (clienteIdsArr.length > 0) {
+      const { data: cliData, error: cliErr } = await sb
+        .from("clientes")
+        .select("id, empresa, nombre_contacto, tipo_servicio_cliente, vendedor_usuario_id")
+        .eq("empresa_id", empresaId)
+        .in("id", clienteIdsArr)
+        .in("tipo_servicio_cliente", ["saas", "mixto"]);
+      if (cliErr) return NextResponse.json(errorResponse(cliErr.message), { status: 400, headers: NO_STORE });
+      for (const c of (cliData ?? []) as Record<string, unknown>[]) {
+        const id = String(c.id ?? "");
+        const v = c.vendedor_usuario_id;
+        if (soloVendedorId && (typeof v !== "string" || v.trim() !== soloVendedorId)) continue; // scope
+        cli.set(id, {
+          nombre: nombreClienteDisplay(c, id.slice(0, 8)),
+          tipo: String(c.tipo_servicio_cliente ?? "").trim().toLowerCase(),
+          vendedor: typeof v === "string" && v.trim() ? v.trim() : null,
+        });
+      }
     }
     const clienteIds = [...cli.keys()];
 
-    // 2) Suscripciones de ESOS clientes (vigentes) → cuota. Sumadas por cliente.
-    const subsPorCliente = new Map<string, { precio: number; moneda: string; plan_id: string }[]>();
-    if (clienteIds.length > 0) {
-      const { data: suscData, error: suscErr } = await sb
-        .from("suscripciones")
-        .select("cliente_id, plan_id, precio, moneda, estado")
-        .eq("empresa_id", empresaId)
-        .in("cliente_id", clienteIds);
-      if (suscErr) return NextResponse.json(errorResponse(suscErr.message), { status: 400, headers: NO_STORE });
-      for (const s of (suscData ?? []) as Record<string, unknown>[]) {
-        if (ESTADOS_SUSC_NO_VIGENTE.has(String(s.estado ?? "").trim().toLowerCase())) continue;
-        const cid = s.cliente_id ? String(s.cliente_id) : "";
-        if (!cli.has(cid)) continue;
-        const arr = subsPorCliente.get(cid) ?? [];
-        arr.push({ precio: Number(s.precio) || 0, moneda: String(s.moneda ?? "GS").toUpperCase() === "USD" ? "USD" : "GS", plan_id: s.plan_id ? String(s.plan_id) : "" });
-        subsPorCliente.set(cid, arr);
-      }
-    }
-
-    // 3) Nombres de plan (para el drill-down).
-    const planIds = [...new Set([...subsPorCliente.values()].flat().map((s) => s.plan_id).filter(Boolean))];
+    // 3) Nombres de plan (para el drill-down). Solo de clientes en scope.
+    const planIds = [...new Set(
+      [...subsPorCliente.entries()]
+        .filter(([cid]) => cli.has(cid))
+        .flatMap(([, arr]) => arr.map((s) => s.plan_id))
+        .filter(Boolean)
+    )];
     const planNombre = new Map<string, string>();
     if (planIds.length > 0) {
       const { data: planData } = await sb.from("planes").select("id, nombre").in("id", planIds);
@@ -166,14 +185,15 @@ export async function GET(request: Request) {
       }
     }
 
-    // 4) Agregar por vendedor (un item por CLIENTE nuevo, con su cuota total).
+    // 4) Agregar por vendedor (un item por CLIENTE, con la cuota de las subs del mes).
     const porVendedor = new Map<string, VendedorRecurrencia>();
     for (const [cid, c] of cli.entries()) {
       const subs = subsPorCliente.get(cid) ?? [];
       const monto = subs.reduce((s, x) => s + x.precio, 0);
-      if (monto <= 0) continue; // cliente nuevo sin cuota vigente → no suma recurrencia
+      if (monto <= 0) continue; // sin cuota vigente creada en el mes → no suma recurrencia
       const moneda = subs.some((x) => x.moneda === "USD") ? "USD" : "GS";
       const plan = subs.map((x) => (x.plan_id ? planNombre.get(x.plan_id) : null)).filter(Boolean).join(" + ") || null;
+      const fecha = subs.map((x) => x.fecha).filter(Boolean).sort().at(-1) ?? null; // recurrencia más reciente del mes
 
       const vendId = c.vendedor;
       const key = vendId ?? "__sin_vendedor__";
@@ -187,7 +207,7 @@ export async function GET(request: Request) {
         plan,
         monto,
         moneda,
-        fecha: c.fecha,
+        fecha,
         proyecto: proyPorCliente.get(cid) ?? null,
       });
       porVendedor.set(key, entry);

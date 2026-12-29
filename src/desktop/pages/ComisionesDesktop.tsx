@@ -75,6 +75,12 @@ type VendedorRow = {
   comision_variable?: number;
   premio_fijo_aplicado?: number;
   comision_estimada: number;
+  // Matriz 2D (no-null solo cuando el modo activo es "matriz").
+  recurrencia_base?: number | null;
+  matriz_porcentaje?: number | null;
+  matriz_aplica?: boolean | null;
+  matriz_revenue_tramo?: number | null;
+  matriz_recurrencia_tramo?: number | null;
   lineas: Linea[];
 };
 
@@ -89,6 +95,10 @@ type PreviewMeta = {
   politica_nombre?: string;
   base_calculo?: string;
   sin_escalas?: boolean;
+  /** "matriz" = comisión por la matriz 2D; "escalas" = modelo anterior. */
+  modo_calculo?: "matriz" | "escalas";
+  matriz_revenue_min?: number | null;
+  matriz_recurrencia_min?: number | null;
   alcance?: string;
   viewer_role?: string | null;
   viewer_scope?: "admin" | "vendedor";
@@ -326,7 +336,7 @@ function ACobrarBloqueVendedor({
 
 // ── Recurrencia nueva (verde): qué clientes SaaS/Mixto suman en la recurrencia del mes ───────
 // Espejo verde del bloque amarillo "A cobrar". Métrica SEPARADA del revenue: hoy NO paga comisión,
-// solo da visibilidad de qué altas nuevas están moviendo el número de "Recurrencia nueva del mes".
+// solo da visibilidad de qué recurrencias cerradas en el mes mueven el número de "Recurrencia nueva del mes".
 const TIPO_RECURRENCIA_LABEL: Record<string, string> = { saas: "SaaS", mixto: "Mixto" };
 
 function RecurrenciaTablaVendedor({ items, total }: { items: RecurrenciaItem[]; total: number }) {
@@ -338,7 +348,7 @@ function RecurrenciaTablaVendedor({ items, total }: { items: RecurrenciaItem[]; 
             {(
               [
                 ["Cliente", "left"],
-                ["Alta", "left"],
+                ["Cerrada", "left"],
                 ["Tipo", "left"],
                 ["Plan", "left"],
                 ["Tipo de proyecto", "left"],
@@ -403,7 +413,7 @@ function RecurrenciaTablaVendedor({ items, total }: { items: RecurrenciaItem[]; 
         <tfoot className="border-t border-slate-200 bg-slate-50/70">
           <tr>
             <td className="px-3 py-2 text-xs font-semibold text-slate-600" colSpan={7}>
-              {items.length} cliente{items.length === 1 ? "" : "s"} nuevo{items.length === 1 ? "" : "s"} SaaS/Mixto este mes
+              {items.length} recurrencia{items.length === 1 ? "" : "s"} nueva{items.length === 1 ? "" : "s"} este mes
             </td>
             <td className="whitespace-nowrap px-3 py-2 text-right text-sm font-bold tabular-nums text-emerald-800">
               ₲ {fmtMoney(total)}
@@ -422,15 +432,16 @@ function RecurrenciaBloqueVendedor({ items, total }: { items: RecurrenciaItem[];
       <div className="mb-2">
         <p className="text-xs font-semibold text-slate-800">Recurrencia nueva del mes — quiénes suman</p>
         <p className="text-[11px] text-slate-500">
-          El detalle de la &quot;Recurrencia nueva del mes&quot; de arriba: clientes SaaS/Mixto dados de alta este mes,
-          con su cuota de suscripción. Métrica aparte: no suma al revenue ni paga comisión.
+          El detalle de la &quot;Recurrencia nueva del mes&quot; de arriba: recurrencias SaaS/Mixto cerradas este mes
+          (suscripción creada en el mes, también sobre clientes viejos), con su cuota. Métrica aparte: no suma al
+          revenue ni paga comisión.
         </p>
       </div>
       {items.length > 0 ? (
         <RecurrenciaTablaVendedor items={items} total={total} />
       ) : (
         <p className="rounded-lg border border-slate-200 bg-white px-3 py-4 text-center text-xs text-slate-400">
-          Sin clientes nuevos SaaS/Mixto este mes.
+          Sin recurrencias nuevas este mes.
         </p>
       )}
     </div>
@@ -698,6 +709,71 @@ function MiniScaleSummary({ row }: { row: VendedorRow }) {
           style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
         />
       </div>
+    </div>
+  );
+}
+
+// ── Matriz 2D: resumen cuando el modelo activo es la matriz ───────────────────
+/** Modo matriz por fila: el preview deja matriz_porcentaje no-null solo en ese modo. */
+function esModoMatriz(row: VendedorRow): boolean {
+  return row.matriz_porcentaje != null;
+}
+
+function MatrizResumen({ row }: { row: VendedorRow }) {
+  const aplica = row.matriz_aplica !== false;
+  const pct = row.matriz_porcentaje ?? 0;
+  const rec = row.recurrencia_base ?? 0;
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">
+            {aplica ? `Comisión por matriz · ${fmtPct(pct)}` : "No alcanza el mínimo para comisionar"}
+          </p>
+          <p className="text-xs text-slate-500">
+            {aplica
+              ? `Revenue × ${fmtPct(pct)} = ₲ ${fmtMoney(row.comision_estimada)}`
+              : "La matriz paga solo con Revenue y Recurrencia sobre el mínimo (si no, comisión 0)."}
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-100 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-violet-500" />
+          Matriz
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Revenue</p>
+          <p className="font-semibold tabular-nums text-slate-800">₲ {fmtMoney(row.revenue_base)}</p>
+          {row.matriz_revenue_tramo != null ? (
+            <p className="text-[10px] text-slate-400">tramo ₲ {fmtMoney(row.matriz_revenue_tramo)}</p>
+          ) : null}
+        </div>
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Recurrencia</p>
+          <p className="font-semibold tabular-nums text-violet-700">₲ {fmtMoney(rec)}</p>
+          {row.matriz_recurrencia_tramo != null ? (
+            <p className="text-[10px] text-slate-400">tramo ₲ {fmtMoney(row.matriz_recurrencia_tramo)}</p>
+          ) : null}
+        </div>
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">% celda</p>
+          <p className="font-semibold tabular-nums text-slate-800">{fmtPct(pct)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MatrizMiniResumen({ row }: { row: VendedorRow }) {
+  const aplica = row.matriz_aplica !== false;
+  const pct = row.matriz_porcentaje ?? 0;
+  return (
+    <div className="min-w-[200px] text-left sm:text-right">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Matriz</p>
+      <p className="mt-0.5 text-xs font-medium text-slate-700">
+        {aplica ? `${fmtPct(pct)} · Rec ₲ ${fmtMoney(row.recurrencia_base ?? 0)}` : "No alcanza el mínimo"}
+      </p>
     </div>
   );
 }
@@ -1329,7 +1405,11 @@ function renderVendedorView({
               </span>
             </div>
 
-            <ScaleProgress row={sellerRowView} />
+            {esModoMatriz(sellerRowView) ? (
+              <MatrizResumen row={sellerRowView} />
+            ) : (
+              <ScaleProgress row={sellerRowView} />
+            )}
             <TotalsStrip row={sellerRowView} />
           </section>
 
@@ -1646,12 +1726,12 @@ function renderAdminView({
                           ₲ {fmtMoney(r.a_cobrar_total ?? 0)}
                         </p>
                       </div>
-                      <MiniScaleSummary row={r} />
+                      {esModoMatriz(r) ? <MatrizMiniResumen row={r} /> : <MiniScaleSummary row={r} />}
                       <ChevronDown className="h-5 w-5 shrink-0 text-[#4FAEB2] transition-transform group-open:rotate-180" />
                     </div>
                   </summary>
                   <div className="space-y-4 border-t border-slate-100 px-5 pb-5 pt-4">
-                    <ScaleProgress row={r} />
+                    {esModoMatriz(r) ? <MatrizResumen row={r} /> : <ScaleProgress row={r} />}
                     <TotalsStrip row={r} />
                     <MovimientosTable row={r} overrideCtx={overrideCtx} />
                     <ACobrarBloqueVendedor

@@ -120,11 +120,16 @@ export default function Pedidos() {
           <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por cliente, teléfono, número o código web"
             className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-400" />
         </div>
-        <select value={origen} onChange={(e) => setOrigen(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
-          <option value="">Web y sistema</option>
-          <option value="web">Solo web</option>
-          <option value="erp">Solo sistema</option>
-        </select>
+        {/* De dónde vino el pedido: tres botones a la vista (sin desplegable). */}
+        <div role="group" aria-label="Origen del pedido" className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          {([["", "Todos", null], ["web", "Web", Globe], ["erp", "Sistema", Monitor]] as const).map(([valor, texto, Icono]) => (
+            <button key={valor} type="button" aria-pressed={origen === valor} onClick={() => setOrigen(valor)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${origen === valor ? "text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
+              style={origen === valor ? { backgroundColor: TEAL } : undefined}>
+              {Icono ? <Icono className="h-3.5 w-3.5" /> : null} {texto}
+            </button>
+          ))}
+        </div>
         <button type="button" onClick={() => void cargar()} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 hover:border-slate-300" title="Actualizar">
           <RefreshCw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
         </button>

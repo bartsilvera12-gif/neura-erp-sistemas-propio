@@ -27,6 +27,8 @@ const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 te
 const LABEL = "mb-1 block text-xs font-medium text-slate-500";
 const CARD = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const CHIP = "inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-sm font-medium transition";
+/** Botón de opción de alto fijo (entrega, fecha, forma de pago): todos alineados. */
+const OPCION = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3 py-2 text-sm font-medium transition";
 const CHIP_ON = "border-[var(--brand)] bg-[var(--brand)]/10 text-slate-900 ring-1 ring-[var(--brand)]";
 const CHIP_OFF = "border-slate-200 bg-white text-slate-600 hover:border-slate-300";
 /** Columnas de la lista de productos del pedido: en tabla solo cuando hay ancho de sobra. */
@@ -507,14 +509,32 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
       ) : (
       <section className={CARD}>
         <Paso n={2} titulo="Entrega y pago" />
-        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+        <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <p className={LABEL}>¿Cómo se entrega?</p>
+          <div className="grid grid-cols-2 gap-2">
           {([["retiro", "Retira en el local", Store], ["delivery", "Delivery", Bike]] as const).map(([m, texto, Icono]) => (
             <button key={m} type="button" onClick={() => setModalidad(m)} aria-pressed={modalidad === m}
-              className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${modalidad === m ? "border-transparent text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition ${modalidad === m ? "border-transparent text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
               style={modalidad === m ? { backgroundColor: TEAL } : undefined}>
               <Icono className="h-4 w-4 shrink-0" /> {texto}
             </button>
           ))}
+          </div>
+        </div>
+        <div>
+          <label className={LABEL}>Fecha de entrega{modalidad === "delivery" && !fechaTocada && sugerida ? " (sugerida)" : ""}</label>
+          <div className="flex items-stretch gap-2">
+            {([["Hoy", diaLocal(0)], ["Mañana", diaLocal(1)]] as const).map(([texto, dia]) => (
+              <button key={texto} type="button" onClick={() => { setFecha(dia); setFechaTocada(true); }} aria-pressed={fechaFinal === dia}
+                className={`${OPCION} shrink-0 px-4 ${fechaFinal === dia ? CHIP_ON : CHIP_OFF}`}>{texto}</button>
+            ))}
+            <input type="date" onClick={abrirCalendario} value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-h-11 min-w-0 flex-1 py-2`} />
+          </div>
+          {modalidad === "delivery" && config?.regla_activa ? (
+            <p className="mt-1.5 text-xs text-slate-400">Si todo va en moto y hay stock antes de las {config.hora_corte}, sale hoy.</p>
+          ) : null}
+        </div>
         </div>
 
         {modalidad === "delivery" ? (
@@ -545,30 +565,14 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           </div>
         ) : null}
 
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div>
-          <label className={LABEL}>Fecha de entrega{modalidad === "delivery" && !fechaTocada && sugerida ? " (sugerida)" : ""}</label>
-          <div className="flex flex-wrap items-center gap-2">
-            {([["Hoy", diaLocal(0)], ["Mañana", diaLocal(1)]] as const).map(([texto, dia]) => (
-              <button key={texto} type="button" onClick={() => { setFecha(dia); setFechaTocada(true); }} aria-pressed={fechaFinal === dia}
-                className={`${CHIP} ${fechaFinal === dia ? CHIP_ON : CHIP_OFF}`}>{texto}</button>
-            ))}
-            <input type="date" onClick={abrirCalendario} value={fechaFinal} onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} aria-label="Otra fecha" className={`${INPUT} min-w-[9.5rem] flex-1 py-2`} />
-          </div>
-          {modalidad === "delivery" && config?.regla_activa ? (
-            <p className="mt-1.5 text-xs text-slate-400">Si todo va en moto y hay stock antes de las {config.hora_corte}, sale hoy.</p>
-          ) : null}
-        </div>
-
-        <div>
+        <div className="mt-4">
           <p className={LABEL}>Forma de pago</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {METODOS_PAGO.map((m) => (
               <button key={m} type="button" onClick={() => setMetodo(m)} aria-pressed={metodo === m}
-                className={`${CHIP} ${metodo === m ? CHIP_ON : CHIP_OFF}`}>{m}</button>
+                className={`${OPCION} ${metodo === m ? CHIP_ON : CHIP_OFF}`}>{m}</button>
             ))}
           </div>
-        </div>
         </div>
 
         {modalidad === "delivery" ? (

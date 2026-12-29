@@ -497,6 +497,31 @@ function puedeCobrarse(p: { estado: string; modalidad: string; venta_id: string 
   return p.estado === "entregado" || (p.estado === "listo" && p.modalidad === "retiro");
 }
 
+/**
+ * Pedidos que ya se pueden cobrar y todavía no tienen venta (Caja → "Pedidos por cobrar").
+ * Misma regla que `puedeCobrarse`. `pagado_web`: el cliente ya pagó por la web (falta facturar).
+ */
+export async function listarPorCobrar(pool: Pool, empresaId: string) {
+  const { rows } = await pool.query(
+    `SELECT p.id, p.numero, p.origen, p.codigo_web, p.estado, p.modalidad, p.cliente_nombre, p.total::float AS total,
+            p.metodo_pago, p.cobrar_al_entregar, u.nombre AS vendedor_nombre, p.updated_at,
+            (SELECT count(*)::int FROM neura.pedido_venta_items i WHERE i.pedido_id = p.id) AS items,
+            (SELECT i.producto_nombre FROM neura.pedido_venta_items i WHERE i.pedido_id = p.id ORDER BY i.orden, i.producto_nombre LIMIT 1) AS primer_producto,
+            e.cobrado_monto::float AS cobrado_entrega,
+            EXISTS (SELECT 1 FROM neura.pedido_venta_eventos ev WHERE ev.pedido_id = p.id AND ev.estado = 'pagado'
+                       AND NOT EXISTS (SELECT 1 FROM neura.pedido_venta_eventos a WHERE a.pedido_id = p.id AND a.estado = 'pago_anulado' AND a.created_at > ev.created_at)) AS pagado_web
+       FROM neura.pedidos_venta p
+       LEFT JOIN neura.usuarios u ON u.id = p.vendedor_usuario_id
+       LEFT JOIN neura.entregas e ON e.pedido_id = p.id
+      WHERE p.empresa_id = $1::uuid AND p.venta_id IS NULL
+        AND (p.estado = 'entregado' OR (p.estado = 'listo' AND p.modalidad = 'retiro'))
+      ORDER BY p.updated_at
+      LIMIT 100`,
+    [empresaId]
+  );
+  return { rows };
+}
+
 /** Lo que Caja carga en el carrito. Falla si el pedido no se puede cobrar. */
 export async function pedidoParaCaja(pool: Pool, empresaId: string, id: string) {
   const p = await unPedido(pool, empresaId, id);

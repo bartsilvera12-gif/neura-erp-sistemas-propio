@@ -36,7 +36,8 @@ export async function GET(request: Request) {
            FROM neura.productos p
            LEFT JOIN neura.inventario_stock_ubicacion s ON s.producto_id = p.id AND s.ubicacion_id = $2::uuid AND s.empresa_id = p.empresa_id
           WHERE p.empresa_id = $1::uuid AND COALESCE(p.activo, true)
-          ORDER BY lower(p.nombre) LIMIT 3000`,
+          -- Hay más de 3.000 productos: los que tienen stock (o no lo controlan) entran siempre.
+          ORDER BY (COALESCE(s.stock_actual, 0) > 0 OR COALESCE(p.sku, '') = 'ENVIO') DESC, lower(p.nombre) LIMIT 3000`,
         [c.empresaId, dep]
       );
       return ok(rows);

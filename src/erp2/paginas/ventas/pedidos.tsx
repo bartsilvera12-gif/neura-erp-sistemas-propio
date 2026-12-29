@@ -31,6 +31,11 @@ export default function Pedidos() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
+  // ?pedido=<id> (desde Caja → "Pedidos por cobrar"): abre ese pedido al entrar.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("pedido");
+    if (id) setAbierto(id);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setBuscar(texto.trim()), 300);

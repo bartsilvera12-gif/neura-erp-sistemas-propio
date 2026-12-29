@@ -872,6 +872,23 @@ export async function anularVenta(pool: Pool, u: UsrCaja, id: string, motivo: st
       `UPDATE neura.ventas SET estado = 'anulada', anulada_at = now(), anulada_por = $2::uuid, anulada_motivo = $3, pendiente_cobro = false, updated_at = now() WHERE id = $1::uuid`,
       [id, u.usuarioId, motivoTxt]
     );
+    // El pedido que se cobró con esta venta vuelve a estar por cobrar (antes quedaba "facturado").
+    const { rows: peds } = await c.query(
+      `UPDATE neura.pedidos_venta p
+          SET venta_id = NULL, updated_at = now(),
+              estado = CASE WHEN p.modalidad = 'delivery'
+                              OR EXISTS (SELECT 1 FROM neura.pedido_venta_eventos e WHERE e.pedido_id = p.id AND e.estado = 'entregado')
+                            THEN 'entregado' ELSE 'listo' END
+        WHERE p.venta_id = $1::uuid AND p.empresa_id = $2::uuid AND p.estado = 'facturado'
+        RETURNING p.id, p.estado`,
+      [id, u.empresaId]
+    );
+    for (const p of peds) {
+      await c.query(
+        `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, $2, $3, $4)`,
+        [p.id, p.estado, `Venta ${v.numero_control} anulada: el pedido vuelve a estar por cobrar`, u.nombre]
+      );
+    }
     return { id };
   });
 }

@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, ShoppingBag, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Receipt, Search, ShoppingBag, X } from "lucide-react";
 import { BarraFiltros, EncabezadoPagina } from "@/erp2/components/EncabezadoPagina";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -51,10 +51,91 @@ export default function CajaDashboard() {
     <div className="space-y-4 pb-10 sm:space-y-6">
       <EncabezadoPagina volver={{ href: "/caja/panel", label: "Caja" }} kicker="Caja" titulo="Órdenes de venta" subtitulo="Todas las ventas de las cajas, con su forma de pago" />
 
+      <PedidosPorCobrar />
+
       <PedidosPorVender />
 
       <Ordenes cajas={datos} onAnulada={() => { invalidarCajas(); setRecargaCajas((n) => n + 1); }} />
     </div>
+  );
+}
+
+// ── Pedidos por cobrar ────────────────────────────────────────────────────────
+// Pedidos de Ventas → Pedidos que ya están listos para retirar o entregados y todavía no
+// pasaron por caja. "Cobrar" abre la Caja con el cliente, los productos y los precios del
+// pedido; al cobrar, el pedido queda facturado y la comisión va a su vendedor.
+
+type PedidoPorCobrar = {
+  id: string;
+  numero: number | null;
+  origen: string;
+  codigo_web: string | null;
+  estado: string;
+  modalidad: string;
+  cliente_nombre: string | null;
+  total: number;
+  vendedor_nombre: string | null;
+  items: number;
+  primer_producto: string | null;
+  cobrado_entrega: number | null;
+  pagado_web: boolean;
+};
+
+function PedidosPorCobrar() {
+  const [rows, setRows] = useState<PedidoPorCobrar[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () => apiFetch<{ rows: PedidoPorCobrar[] }>("/api/v2/pedidos/por-cobrar")
+      .then((d) => { if (vivo) setRows(d.rows ?? []); })
+      .catch(() => {});
+    void cargar();
+    // Al volver a la pestaña trae los pedidos que quedaron listos mientras tanto.
+    window.addEventListener("focus", cargar);
+    return () => { vivo = false; window.removeEventListener("focus", cargar); };
+  }, []);
+  if (rows.length === 0) return null;
+  const totalGs = rows.reduce((s, p) => s + (Number(p.total) || 0), 0);
+  return (
+    <section className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 border-b border-amber-100 bg-amber-50/70 px-4 py-3">
+        <span className="grid h-7 min-w-7 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-white">{rows.length}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-slate-800">Pedidos por cobrar</h2>
+          <p className="text-xs text-slate-500">Pedidos listos para retirar o ya entregados que todavía no pasaron por caja. Tocá Cobrar para abrir la caja con todo cargado.</p>
+        </div>
+        <p className="text-right text-xs text-slate-500">Total por cobrar<br /><span className="text-sm font-bold tabular-nums text-slate-900">{formatGs(totalGs)}</span></p>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {rows.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-slate-800">
+                <Link href={`/ventas/pedidos?pedido=${p.id}`} className="font-mono hover:underline">Pedido #{p.numero ?? "—"}</Link>
+                <span className="font-normal text-slate-500"> · {p.cliente_nombre || "Sin cliente"}</span>
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {p.primer_producto ?? "Sin productos"}{p.items > 1 ? ` +${p.items - 1} más` : ""}
+                {` · ${p.modalidad === "delivery" ? "Delivery entregado" : p.estado === "entregado" ? "Retirado" : "Listo para retirar"}`}
+                {p.origen === "web" ? " · Pedido web" : ""}
+              </p>
+              <p className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-medium">
+                <span className={`rounded-full px-2 py-0.5 ${p.vendedor_nombre ? "bg-slate-100 text-slate-600" : "bg-rose-50 text-rose-700"}`}>
+                  {p.vendedor_nombre ? `Vendedor: ${p.vendedor_nombre}` : "Sin vendedor: no comisiona"}
+                </span>
+                {p.pagado_web ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Ya pagó por la web: solo falta facturar</span> : null}
+                {p.cobrado_entrega ? <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">El repartidor cobró {formatGs(p.cobrado_entrega)}</span> : null}
+              </p>
+            </div>
+            <p className="text-sm font-bold tabular-nums text-slate-900">{formatGs(p.total)}</p>
+            <Link href={`/caja/nueva?pedido_venta=${p.id}`}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white hover:brightness-95 sm:min-h-0"
+              style={{ backgroundColor: TEAL }}>
+              <Receipt className="h-4 w-4" /> Cobrar
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

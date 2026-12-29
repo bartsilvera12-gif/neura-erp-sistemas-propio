@@ -32,7 +32,9 @@ export async function GET(request: Request) {
       const dep = sp.get("deposito") ?? "";
       if (!esUuid(dep)) throw new ErrorV2("Falta el depósito de la caja");
       const { rows } = await c.pool.query(
-        `SELECT ${COLS.replace("COALESCE(p.stock_actual, 0)::float AS stock_actual", "COALESCE(s.stock_actual, 0)::float AS stock_actual")}
+        `SELECT ${COLS.replace("COALESCE(p.stock_actual, 0)::float AS stock_actual", "COALESCE(s.stock_actual, 0)::float AS stock_actual")
+            // La foto: la propia, la portada (Fastrax) o la subida al Storage, igual que en Pedidos.
+            .replace("p.imagen_url, p.imagen_path", "COALESCE(NULLIF(p.imagen_url, ''), NULLIF(p.foto_portada_url, ''), CASE WHEN NULLIF(p.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || p.imagen_path END) AS imagen_url, p.imagen_path")}
            FROM neura.productos p
            LEFT JOIN neura.inventario_stock_ubicacion s ON s.producto_id = p.id AND s.ubicacion_id = $2::uuid AND s.empresa_id = p.empresa_id
           WHERE p.empresa_id = $1::uuid AND COALESCE(p.activo, true)

@@ -802,6 +802,23 @@ export async function GET(request: Request) {
     const idsVendedores = [...porVendor.keys()];
     const nombres = await cargarNombresUsuarios(catalog, idsVendedores);
 
+    // Salario base por vendedor (para la card "Comisión + salario base").
+    // Drift-safe: si la columna no existe en el tenant, queda en 0.
+    const salariosBase = new Map<string, number>();
+    try {
+      for (let i = 0; i < idsVendedores.length; i += 50) {
+        const { data: sb } = await catalog
+          .from("usuarios")
+          .select("id, salario_base")
+          .in("id", idsVendedores.slice(i, i + 50));
+        for (const u of (sb ?? []) as { id: string; salario_base: number | null }[]) {
+          salariosBase.set(u.id, u.salario_base == null ? 0 : Number(u.salario_base) || 0);
+        }
+      }
+    } catch {
+      // columna salario_base ausente en el tenant → se asume 0
+    }
+
     // ── Matriz de comisiones 2D (modelo "sin sueldo base"): Comisión = Revenue × %(celda),
     //    celda = cruce del tramo de Revenue × tramo de Recurrencia del asesor. Gate por mins.
     //    Drift-safe: si las tablas no existen (otro tenant) o no está activa, se usa la escala.
@@ -916,6 +933,7 @@ export async function GET(request: Request) {
       porVendedorOut.push({
         vendedor_usuario_id: agg.vendorId,
         vendedor_nombre: nombres.get(agg.vendorId) ?? agg.vendorId.slice(0, 8),
+        salario_base: salariosBase.get(agg.vendorId) ?? 0,
         cantidad_movimientos: agg.lines.length,
         revenue_base: Math.round(agg.revenueComisionable * 100) / 100,
         revenue_cobrado_total: roundMoney(agg.cobradoTotal),

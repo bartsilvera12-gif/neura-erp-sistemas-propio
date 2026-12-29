@@ -46,6 +46,7 @@ type Linea = {
 type VendedorRow = {
   vendedor_usuario_id: string;
   vendedor_nombre: string;
+  salario_base?: number;
   cantidad_movimientos: number;
   revenue_base: number;
   revenue_cobrado_total?: number;
@@ -452,10 +453,10 @@ function ClientesDelMes({
                   <td className={tdNum}><ConsMonto value={c.revenue} cls="font-semibold tabular-nums text-slate-800" /></td>
                   <td className={tdNum}>
                     {c.pendiente ? (
-                      <span className="inline-flex flex-col items-end gap-1">
+                      <span className="inline-flex flex-row-reverse items-center gap-2">
                         <span className="font-bold tabular-nums text-amber-700">₲ {fmtMoney(c.pendiente)}</span>
                         {onCobrar && c.cobrables.length === 1 ? (
-                          <button type="button" onClick={(e) => { e.stopPropagation(); onCobrar(c.cobrables[0]); }} className="rounded-md bg-[#4FAEB2] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#3F8E91]">Cobrar</button>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); onCobrar(c.cobrables[0]); }} className="shrink-0 rounded-md bg-[#4FAEB2] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#3F8E91]">Cobrar</button>
                         ) : null}
                       </span>
                     ) : (
@@ -710,52 +711,6 @@ function esModoMatriz(row: VendedorRow): boolean {
   return row.matriz_porcentaje != null;
 }
 
-function MatrizResumen({ row }: { row: VendedorRow }) {
-  const aplica = row.matriz_aplica !== false;
-  const pct = row.matriz_porcentaje ?? 0;
-  const rec = row.recurrencia_base ?? 0;
-  return (
-    <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-slate-900">
-            {aplica ? `Comisión por matriz · ${fmtPct(pct)}` : "No alcanza el mínimo para comisionar"}
-          </p>
-          <p className="text-xs text-slate-500">
-            {aplica
-              ? `Revenue × ${fmtPct(pct)} = ₲ ${fmtMoney(row.comision_estimada)}`
-              : "La matriz paga solo con Revenue y Recurrencia sobre el mínimo (si no, comisión 0)."}
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-100 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-violet-500" />
-          Matriz
-        </span>
-      </div>
-      <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Revenue</p>
-          <p className="font-semibold tabular-nums text-slate-800">₲ {fmtMoney(row.revenue_base)}</p>
-          {row.matriz_revenue_tramo != null ? (
-            <p className="text-[10px] text-slate-400">tramo ₲ {fmtMoney(row.matriz_revenue_tramo)}</p>
-          ) : null}
-        </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Recurrencia</p>
-          <p className="font-semibold tabular-nums text-violet-700">₲ {fmtMoney(rec)}</p>
-          {row.matriz_recurrencia_tramo != null ? (
-            <p className="text-[10px] text-slate-400">tramo ₲ {fmtMoney(row.matriz_recurrencia_tramo)}</p>
-          ) : null}
-        </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">% celda</p>
-          <p className="font-semibold tabular-nums text-slate-800">{fmtPct(pct)}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function MatrizMiniResumen({ row }: { row: VendedorRow }) {
   const aplica = row.matriz_aplica !== false;
   const pct = row.matriz_porcentaje ?? 0;
@@ -772,9 +727,13 @@ function MatrizMiniResumen({ row }: { row: VendedorRow }) {
 function TotalsStrip({ row }: { row: VendedorRow }) {
   const premio = row.premio_fijo_aplicado ?? 0;
   const variable = row.comision_variable ?? row.comision_estimada;
+  const salarioBase = row.salario_base ?? 0;
+  const comisionMasSalario = row.comision_estimada + salarioBase;
   return (
-    <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
       <Kpi label="Base comisionable" value={`₲ ${fmtMoney(row.revenue_base)}`} />
+      <Kpi label="Pendiente de cobro" value={`₲ ${fmtMoney(row.a_cobrar_total ?? 0)}`} accent="warning" />
+      <Kpi label="Revenue" value={`₲ ${fmtMoney(row.revenue_base)}`} />
       <Kpi
         label="Comisión estimada"
         value={`₲ ${fmtMoney(row.comision_estimada)}`}
@@ -785,11 +744,15 @@ function TotalsStrip({ row }: { row: VendedorRow }) {
             : undefined
         }
       />
-      <Kpi label="Pendiente de cobro" value={`₲ ${fmtMoney(row.a_cobrar_total ?? 0)}`} accent="warning" />
       <Kpi
-        label="Recurrencia nueva del mes"
-        value={`₲ ${fmtMoney(row.recurrencia_mes ?? 0)}`}
-        sub="SaaS/Mixto nuevos · no suma al revenue"
+        label="Comisión + salario base"
+        value={`₲ ${fmtMoney(comisionMasSalario)}`}
+        accent="success"
+        sub={
+          salarioBase > 0
+            ? `Salario ₲ ${fmtMoney(salarioBase)} + comisión ₲ ${fmtMoney(row.comision_estimada)}`
+            : "Sin salario base cargado"
+        }
       />
     </div>
   );
@@ -1216,11 +1179,7 @@ function renderVendedorView({
               </span>
             </div>
 
-            {esModoMatriz(sellerRowView) ? (
-              <MatrizResumen row={sellerRowView} />
-            ) : (
-              <ScaleProgress row={sellerRowView} />
-            )}
+            {!esModoMatriz(sellerRowView) && <ScaleProgress row={sellerRowView} />}
             <TotalsStrip row={sellerRowView} />
           </section>
 
@@ -1532,7 +1491,7 @@ function renderAdminView({
                     </div>
                   </summary>
                   <div className="space-y-4 border-t border-slate-100 px-5 pb-5 pt-4">
-                    {esModoMatriz(r) ? <MatrizResumen row={r} /> : <ScaleProgress row={r} />}
+                    {!esModoMatriz(r) && <ScaleProgress row={r} />}
                     <TotalsStrip row={r} />
                     <ClientesDelMes
                       lineas={r.lineas ?? []}

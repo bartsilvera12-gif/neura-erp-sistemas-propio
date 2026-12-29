@@ -446,6 +446,8 @@ function CajaPageContenido() {
               if (!c?.id) return;
               setClientes((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
               setClienteId(c.id);
+              // Regla: si el cliente tiene RUC, se factura.
+              if (rucFacturaEstado(c).estado === "ok") setTipoDocumento("factura");
             })
             .catch(() => {});
         }
@@ -492,6 +494,8 @@ function CajaPageContenido() {
               if (!c?.id) return;
               setClientes((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
               setClienteId(c.id);
+              // Regla: si el cliente tiene RUC, se factura.
+              if (rucFacturaEstado(c).estado === "ok") setTipoDocumento("factura");
             })
             .catch(() => {});
         }

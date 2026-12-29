@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, ListChecks, Loader2, Minus, PackageSearch, Plus, Search, Store, Trash2, UserPlus, UserRound, X, Bike } from "lucide-react";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
+import { rucFacturaEstado } from "@/erp2/modules/empresa/tipos";
 import { Especificaciones, filasEspecificaciones } from "@/erp2/components/Especificaciones";
 import { ALTO_MAX_MODAL, CapaModal } from "@/erp2/components/CapaModal";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -209,6 +210,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const [qCliente, setQCliente] = useState("");
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
+  /** Cédula o RUC: viaja con la venta hasta la caja, para facturar. */
+  const [documento, setDocumento] = useState("");
   const [qProd, setQProd] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
   /** Producto con la ficha abierta en el modal (del buscador o ya cargado en el pedido). */
@@ -250,6 +253,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           setVendedorId(p.vendedor_usuario_id);
           setNombre(p.cliente_nombre);
           setTelefono(p.cliente_telefono ?? "");
+        setDocumento(p.cliente_documento ?? "");
+          setDocumento(p.cliente_documento ?? "");
           if (p.cliente_id) setCliente({ id: p.cliente_id, nombre: p.cliente_nombre, telefono: p.cliente_telefono, email: p.cliente_email, documento: p.cliente_documento, ruc: null, direccion: null, ciudad: null });
           setLineas(p.items.filter((i) => i.producto_id).map((i) => ({
             id: i.producto_id as string, nombre: i.producto_nombre, sku: i.sku, precio_venta: i.precio_venta, stock_actual: i.stock_actual,
@@ -282,6 +287,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         setVendedorId(p.vendedor_usuario_id);
         setNombre(p.cliente_nombre);
         setTelefono(p.cliente_telefono ?? "");
+        setDocumento(p.cliente_documento ?? "");
         if (p.cliente_id) setCliente({ id: p.cliente_id, nombre: p.cliente_nombre, telefono: p.cliente_telefono, email: p.cliente_email, documento: p.cliente_documento, ruc: null, direccion: null, ciudad: null });
         setLineas(p.items.filter((i) => i.producto_id).map((i) => ({
           id: i.producto_id as string, nombre: i.producto_nombre, sku: i.sku, precio_venta: i.precio_venta, stock_actual: i.stock_actual,
@@ -297,6 +303,10 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
       })
       .catch((e) => setAvisoPresu(`No se pudo cargar el presupuesto: ${e instanceof Error ? e.message : "error"}`));
   }, [esPresu]);
+
+  // RUC con el dígito verificador mal: se avisa acá, antes de llegar a la caja.
+  const estadoDoc = rucFacturaEstado({ documento: documento.trim() });
+  const avisoDoc = estadoDoc.estado === "invalido" ? (estadoDoc.dv !== null ? `Ese RUC debería terminar en -${estadoDoc.dv}.` : "Ese RUC no es válido.") : null;
 
   const clientes = useBusqueda<Cliente>("/api/pedidos/clientes", cliente ? "" : qCliente);
   const productos = useBusqueda<Producto>("/api/pedidos/productos", qProd);
@@ -329,6 +339,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
     setQCliente("");
     setNombre(c.nombre);
     setTelefono(c.telefono ?? "");
+    setDocumento(c.ruc ?? c.documento ?? "");
     if (c.direccion && !direccion) setDireccion(c.direccion);
     if (c.ciudad && !ciudad) setCiudad(c.ciudad);
   }
@@ -340,6 +351,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
     setCliente(null);
     setNombre("");
     setTelefono("");
+    setDocumento("");
   }
 
   /** Lo escrito en el buscador pasa a ser el nombre de un cliente nuevo. */
@@ -396,6 +408,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             cliente_id: cliente?.id ?? null,
             cliente_nombre: nombre.trim() || null,
             cliente_telefono: telefono.trim() || null,
+            cliente_documento: documento.trim() || null,
             items: lineas.map((l) => ({ producto_id: l.id, cantidad: l.cantidad, precio_unitario: Number(l.precio) || 0 })),
             valido_hasta: validoHasta,
             vendedor_id: eligeVendedor ? vendedorId : undefined,
@@ -416,6 +429,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           cliente_id: cliente?.id ?? null,
           cliente_nombre: nombre.trim() || null,
           cliente_telefono: telefono.trim() || null,
+            cliente_documento: documento.trim() || null,
           items: lineas.map((l) => ({ producto_id: l.id, cantidad: l.cantidad, precio_unitario: Number(l.precio) || 0 })),
           modalidad,
           zona_id: modalidad === "delivery" ? zonaId || null : null,
@@ -505,7 +519,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             ) : null}
           </div>
         )}
-        <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "" : "lg:grid-cols-3"}`}>
+        <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
           {cliente ? null : (
             <div>
               <label className={LABEL}>Nombre del cliente <span className="text-rose-500">*</span></label>
@@ -516,8 +530,13 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}{cliente ? null : <span className="text-rose-500"> *</span>}</label>
             <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
           </div>
+          <div>
+            <label className={LABEL} htmlFor="documento-venta">Cédula o RUC</label>
+            <input id="documento-venta" value={documento} onChange={(e) => setDocumento(e.target.value)} className={INPUT} placeholder="4123456 o 80012345-6" />
+            {avisoDoc ? <p className="mt-1 text-xs text-amber-700">{avisoDoc}</p> : <p className="mt-1 text-xs text-slate-400">Con RUC se le factura en caja.</p>}
+          </div>
           {/* Vendedor (comisión): un vendedor queda fijo con su usuario; solo un administrador elige. */}
-          <div className={cliente ? "" : "sm:col-span-2 lg:col-span-1"}>
+          <div>
             <label className={LABEL} htmlFor="vendedor-venta">Vendedor{eligeVendedor ? "" : " (tu usuario)"}</label>
             {eligeVendedor ? (
               <Selector id="vendedor-venta" etiqueta="Vendedor" valor={vendedorId ?? ""}

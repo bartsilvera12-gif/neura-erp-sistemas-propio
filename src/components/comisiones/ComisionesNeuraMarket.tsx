@@ -9,7 +9,7 @@ const fmtFecha = (iso: string) =>
   new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", timeZone: "America/Asuncion" });
 
 /**
- * Comisión del 3% por ventas de productos de Fastrax (Neura Market y pedidos del ERP).
+ * Comisión del 3%: ventas cobradas en caja (todos los productos) y pedidos de Neura Market (productos de Fastrax).
  * Admin ve a todos; el vendedor, solo lo suyo (lo resuelve la API).
  */
 export default function ComisionesNeuraMarket({ mes }: { mes: string }) {
@@ -51,10 +51,10 @@ export default function ComisionesNeuraMarket({ mes }: { mes: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4FAEB2]">Neura Market</p>
-          <h2 className="mt-0.5 text-base font-semibold text-slate-900">Comisión por productos de Fastrax</h2>
+          <h2 className="mt-0.5 text-base font-semibold text-slate-900">Comisión por ventas</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            {pct}% del total de productos (sin envío). Cada venta entra sola cuando se cierra (entregada o
-            facturada) o cuando el cliente paga. Sale del margen; no se suma al precio.
+            {pct}% del total de productos (sin envío). Cada venta entra sola cuando se cobra en caja; los
+            pedidos web, cuando se cierran o el cliente paga. Sale del margen; no se suma al precio.
           </p>
         </div>
         {data ? (
@@ -135,7 +135,7 @@ function FilaVendedor({
         ? v.ventas.map((s) => (
             <tr key={`${s.origen}-${s.ref_id}`} className="bg-slate-50/60 text-xs text-slate-600">
               <td className="py-1.5 pl-8 pr-3">
-                {fmtFecha(s.fecha)} · {s.origen === "web" ? "Pedido web" : "Pedido de venta"} {s.codigo}
+                {fmtFecha(s.fecha)} · {s.origen === "web" ? "Pedido web" : s.origen === "caja" ? "Venta en caja" : "Pedido de venta"} {s.codigo}
                 {s.cliente ? ` · ${s.cliente}` : ""}
               </td>
               <td />

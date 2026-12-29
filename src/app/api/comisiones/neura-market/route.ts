@@ -9,7 +9,7 @@ import { SQL_VENTAS_COMISION } from "@/lib/neura-market/ventas-comision";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export type VentaMarketComision = {
-  origen: "web" | "erp";
+  origen: "web" | "erp" | "caja";
   ref_id: string;
   codigo: string;
   fecha: string;
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
       const base = Number(r.base) || 0;
       const comision = vid ? Math.round(base * pct) : 0;
       v.ventas.push({
-        origen: r.origen === "erp" ? "erp" : "web",
+        origen: r.origen === "erp" ? "erp" : r.origen === "caja" ? "caja" : "web",
         ref_id: String(r.ref_id),
         codigo: String(r.codigo ?? ""),
         fecha: new Date(String(r.fecha)).toISOString(),

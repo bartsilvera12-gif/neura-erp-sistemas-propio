@@ -1,4 +1,5 @@
 import { ctxV2, fallo, ok } from "@/lib/erp2/server";
+import { asegurarClienteDeVenta } from "@/lib/pedidos/server/cliente-venta";
 import { pedidoParaCaja } from "@/lib/pedidos/server/pedidos-pg";
 
 export const runtime = "nodejs";
@@ -9,6 +10,8 @@ export async function GET(request: Request, { params }: P) {
   try {
     const c = await ctxV2(request, "ventas");
     const { id } = await params;
+    // El cliente cargado a mano pasa a Clientes (o se completa su cédula/RUC) para poder facturarle.
+    await asegurarClienteDeVenta(c.pool, c.empresaId, "pedidos_venta", id).catch((e) => console.error("[caja] cliente de la venta:", e));
     return ok(await pedidoParaCaja(c.pool, c.empresaId, id));
   } catch (err) {
     return fallo(err, "GET /pedidos/[id]/caja");

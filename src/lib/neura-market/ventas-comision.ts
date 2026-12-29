@@ -1,5 +1,9 @@
 /**
- * Ventas de Neura Market que comisionan, y quién las vendió.
+ * Ventas que comisionan (Neura Market y caja), y quién las vendió.
+ *
+ * Venta cobrada en caja (`neura.comisiones_venta`): 3 % de todos los productos, sin el envío.
+ * Pedido web o del ERP que se cerró sin pasar por caja: 3 % de sus productos de Fastrax.
+ * Un pedido cobrado en caja cuenta una sola vez, por su venta de caja.
  *
  * Una venta entra a Comisiones sola cuando se cierra (entregada o facturada) o cuando el
  * cliente la paga. El pago se lee del historial del pedido (evento "pagado"), NO de
@@ -36,6 +40,18 @@ WITH ev AS (
    WHERE p.estado <> 'Cancelado'
      AND COALESCE(pv.estado, '') NOT IN ('cancelado', 'anulado')
      AND (p.estado = 'Entregado' OR pv.estado IN ('entregado', 'facturado') OR ev.pagado)
+     -- Si se cobró en caja, comisiona por la venta de caja (abajo), no dos veces.
+     AND NOT EXISTS (SELECT 1 FROM neura.comisiones_venta cv WHERE cv.pedido_id = pv.id AND cv.estado = 'vigente')
+), caja AS (
+  -- Ventas cobradas en caja: 3 % de todos los productos (sin envío), para el vendedor de la venta.
+  SELECT 'caja'::text, cv.venta_id::text, ve.numero_control::text, cv.created_at,
+         COALESCE(pc.cliente_nombre, NULLIF(cl.razon_social, ''), cl.nombre)::text,
+         cv.vendedor_usuario_id, cv.base
+    FROM neura.comisiones_venta cv
+    JOIN neura.ventas ve ON ve.id = cv.venta_id
+    LEFT JOIN neura.pedidos_venta pc ON pc.id = cv.pedido_id
+    LEFT JOIN neura.clientes cl ON cl.id = ve.cliente_id
+   WHERE cv.empresa_id = $1::uuid AND cv.estado = 'vigente'
 ), erp AS (
   SELECT 'erp'::text, pv.id::text, COALESCE(pv.numero_pv, pv.numero::text),
          COALESCE(ev.cerrado_at, pv.cerrado_at, pv.fecha::timestamp AT TIME ZONE 'America/Asuncion', pv.created_at),
@@ -50,9 +66,10 @@ WITH ev AS (
     FROM neura.pedidos_venta pv
     LEFT JOIN ev ON ev.pedido_id = pv.id
    WHERE pv.empresa_id = $1::uuid AND pv.origen = 'erp' AND pv.estado IN ('entregado', 'facturado')
+     AND NOT EXISTS (SELECT 1 FROM neura.comisiones_venta cv WHERE cv.pedido_id = pv.id AND cv.estado = 'vigente')
 )
 SELECT v.*, u.nombre AS vendedor_nombre
-  FROM (SELECT * FROM web UNION ALL SELECT * FROM erp) v
+  FROM (SELECT * FROM web UNION ALL SELECT * FROM caja UNION ALL SELECT * FROM erp) v
   LEFT JOIN neura.usuarios u ON u.id = v.vendedor
  WHERE v.base > 0
    AND (v.fecha AT TIME ZONE 'America/Asuncion') >= $2::date

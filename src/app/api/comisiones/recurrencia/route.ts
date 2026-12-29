@@ -16,14 +16,14 @@ const NO_STORE = { "Cache-Control": "no-store, no-cache, must-revalidate, max-ag
  * GET /api/comisiones/recurrencia?mes=YYYY-MM
  *
  * RECURRENCIA NUEVA del mes por asesor (Paso 1: SOLO LECTURA).
- * = suma de la cuota (suscripciones.precio) de las SUSCRIPCIONES vigentes CREADAS este mes
- *   (por `suscripciones.created_at`, ciclo 01→fin de mes = cuándo se cerró la recurrencia),
+ * = suma de la cuota (suscripciones.precio) de las SUSCRIPCIONES vigentes que ARRANCAN este mes
+ *   (por `suscripciones.fecha_inicio`, ciclo 01→fin de mes = inicio real de la recurrencia),
  *   cuyo cliente sea SaaS/Mixto, atribuida al VENDEDOR del cliente
  *   (`clientes.vendedor_usuario_id`).
  *
- * OJO: se cuenta por la fecha de la SUSCRIPCIÓN (cuándo el asesor cerró la recurrencia),
- * NO por el alta del cliente. Así los upsells / recurrencias nuevas sobre clientes viejos
- * también suman en el mes en que se cerraron (antes quedaban invisibles).
+ * OJO: se cuenta por `fecha_inicio`, NO por `created_at` (que se re-escribe en cambios de precio /
+ * backfills: un cliente que paga desde julio podía figurar "creado" en diciembre y colarse) ni por
+ * el alta del cliente. Así los upsells/altas que arrancan este mes suman; los viejos no.
  *
  * MÉTRICA SEPARADA: NO suma al revenue del asesor ni toca el cálculo de comisión
  * (`/api/comisiones/preview`). Es solo para VER/MEDIR cuánta recurrencia genera cada asesor.
@@ -58,7 +58,7 @@ type ItemRecurrencia = {
   plan: string | null;
   monto: number;
   moneda: string;
-  fecha: string | null; // fecha de la suscripción (cuándo se cerró la recurrencia)
+  fecha: string | null; // fecha_inicio de la suscripción (cuándo arranca la recurrencia)
   proyecto: ItemProyecto | null; // proyecto del cliente (estado/tipo/tiempo), null si no tiene
 };
 type VendedorRecurrencia = {
@@ -89,15 +89,16 @@ export async function GET(request: Request) {
     const verTodo = esRolAdminEmpresaOGlobal(auth.rol);
     const soloVendedorId = verTodo ? null : auth.usuarioCatalogId;
 
-    // 1) SUSCRIPCIONES vigentes CREADAS este mes = la recurrencia cerrada en el mes.
-    //    Se cuenta por `suscripciones.created_at` (cuándo el asesor cerró la recurrencia),
-    //    NO por el alta del cliente → los upsells sobre clientes viejos también suman.
+    // 1) SUSCRIPCIONES vigentes que ARRANCAN este mes (fecha_inicio) = la recurrencia nueva del mes.
+    //    Se cuenta por `suscripciones.fecha_inicio` (inicio real de la recurrencia), NO por
+    //    `created_at` (que se re-escribe en cambios de precio/backfills: un cliente que paga desde
+    //    julio podía figurar "creado" en diciembre y colarse) ni por el alta del cliente.
     const { data: suscData, error: suscErr } = await sb
       .from("suscripciones")
-      .select("id, cliente_id, plan_id, precio, moneda, estado, created_at")
+      .select("id, cliente_id, plan_id, precio, moneda, estado, fecha_inicio")
       .eq("empresa_id", empresaId)
-      .gte("created_at", desde)
-      .lt("created_at", hasta);
+      .gte("fecha_inicio", desde)
+      .lt("fecha_inicio", hasta);
     if (suscErr) return NextResponse.json(errorResponse(suscErr.message), { status: 400, headers: NO_STORE });
 
     type SubRow = { precio: number; moneda: string; plan_id: string; fecha: string | null };
@@ -115,7 +116,7 @@ export async function GET(request: Request) {
         precio,
         moneda: String(s.moneda ?? "GS").toUpperCase() === "USD" ? "USD" : "GS",
         plan_id: s.plan_id ? String(s.plan_id) : "",
-        fecha: s.created_at != null ? String(s.created_at).slice(0, 10) : null,
+        fecha: s.fecha_inicio != null ? String(s.fecha_inicio).slice(0, 10) : null,
       });
       subsPorCliente.set(cid, arr);
     }

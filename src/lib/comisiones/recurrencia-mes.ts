@@ -3,13 +3,14 @@ import "server-only";
 /**
  * Recurrencia NUEVA del mes por vendedor (para el gate/columna de la matriz de comisiones).
  *
- * = suma de la cuota (`suscripciones.precio`) de las SUSCRIPCIONES vigentes CREADAS en el mes
- *   (por `suscripciones.created_at` = cuándo se cerró la recurrencia), cuyo cliente sea
- *   SaaS/Mixto, atribuida al VENDEDOR del cliente (`clientes.vendedor_usuario_id`).
+ * = suma de la cuota (`suscripciones.precio`) de las SUSCRIPCIONES vigentes que ARRANCAN en el mes
+ *   (por `suscripciones.fecha_inicio` = cuándo empieza a facturarse la recurrencia), cuyo cliente
+ *   sea SaaS/Mixto, atribuida al VENDEDOR del cliente (`clientes.vendedor_usuario_id`).
  *
- * OJO: se cuenta por la fecha de la SUSCRIPCIÓN (cuándo el asesor cerró la recurrencia), NO por
- * el alta del cliente → los upsells / recurrencias nuevas sobre clientes viejos también suman en
- * el mes en que se cerraron (antes quedaban invisibles).
+ * OJO: se cuenta por `fecha_inicio` (inicio real de la recurrencia), NO por `created_at` ni por el
+ * alta del cliente. `created_at` se re-escribe en cambios de precio / backfills (un cliente que
+ * paga desde julio podía figurar "creado" en diciembre y colarse). `fecha_inicio` es el dato
+ * económico: los upsells/altas que arrancan este mes suman; los clientes viejos no.
  *
  * Métrica SEPARADA del revenue. Acá se usa solo como ENTRADA de la matriz (columna de recurrencia).
  */
@@ -37,13 +38,13 @@ export async function recurrenciaPorVendedorDelMes(
   const out = new Map<string, number>();
   const { desde, hasta } = rangoMes(ym);
 
-  // 1) Suscripciones vigentes creadas en el mes = la recurrencia cerrada en el mes.
+  // 1) Suscripciones vigentes que ARRANCAN en el mes (fecha_inicio) = la recurrencia nueva del mes.
   const { data: suscData, error: suscErr } = await sb
     .from("suscripciones")
-    .select("cliente_id, precio, estado, created_at")
+    .select("cliente_id, precio, estado, fecha_inicio")
     .eq("empresa_id", empresaId)
-    .gte("created_at", desde)
-    .lt("created_at", hasta);
+    .gte("fecha_inicio", desde)
+    .lt("fecha_inicio", hasta);
   if (suscErr) throw new Error(suscErr.message);
 
   const precioPorCliente = new Map<string, number>();

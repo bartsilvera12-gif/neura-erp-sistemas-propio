@@ -348,7 +348,7 @@ function RecurrenciaTablaVendedor({ items, total }: { items: RecurrenciaItem[]; 
             {(
               [
                 ["Cliente", "left"],
-                ["Cerrada", "left"],
+                ["Inicio", "left"],
                 ["Tipo", "left"],
                 ["Plan", "left"],
                 ["Tipo de proyecto", "left"],
@@ -432,8 +432,8 @@ function RecurrenciaBloqueVendedor({ items, total }: { items: RecurrenciaItem[];
       <div className="mb-2">
         <p className="text-xs font-semibold text-slate-800">Recurrencia nueva del mes — quiénes suman</p>
         <p className="text-[11px] text-slate-500">
-          El detalle de la &quot;Recurrencia nueva del mes&quot; de arriba: recurrencias SaaS/Mixto cerradas este mes
-          (suscripción creada en el mes, también sobre clientes viejos), con su cuota. Métrica aparte: no suma al
+          El detalle de la &quot;Recurrencia nueva del mes&quot; de arriba: recurrencias SaaS/Mixto que arrancan este mes
+          (por fecha de inicio de la suscripción, también sobre clientes viejos), con su cuota. Métrica aparte: no suma al
           revenue ni paga comisión.
         </p>
       </div>

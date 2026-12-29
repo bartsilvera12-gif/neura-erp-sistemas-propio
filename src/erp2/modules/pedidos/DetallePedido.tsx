@@ -151,7 +151,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
     <Drawer titulo={p ? `Pedido #${p.numero}` : "Pedido"} subtitulo={p ? `${p.origen === "web" ? "Web" : "Sistema"} · ${fechaHora(p.created_at)}` : undefined} onClose={onClose} footer={footer}>
       {error ? <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
       {confirmarListo && p ? (
-        <CapaModal z="z-[80]" onClose={() => setConfirmarListo(false)}>
+        <CapaModal z="z-[120]" onClose={() => setConfirmarListo(false)}>
           <div className={`flex w-full max-w-md flex-col rounded-2xl bg-white shadow-xl ${ALTO_MAX_MODAL}`}>
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4">
               <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900"><AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" /> Este pedido todavía no se pidió a Fastrax</h3>
@@ -171,7 +171,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
         </CapaModal>
       ) : null}
       {confirmarFtx && p ? (
-        <CapaModal z="z-[80]" onClose={() => setConfirmarFtx(false)}>
+        <CapaModal z="z-[120]" onClose={() => setConfirmarFtx(false)}>
           <div className={`flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-xl ${ALTO_MAX_MODAL}`}>
             <div className="shrink-0 border-b border-slate-100 px-5 py-4">
               <h3 className="text-base font-semibold text-slate-900">Pedir a Fastrax el pedido #{p.numero}</h3>

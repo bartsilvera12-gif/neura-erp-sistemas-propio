@@ -1002,6 +1002,32 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
+    id: "ventas-presupuestos", grupo: "Caja y ventas", ruta: "/ventas/presupuestos", titulo: "Armar un presupuesto y convertirlo en venta",
+    resumen: "Del presupuesto al pedido y al cobro en caja, con la comisión del vendedor.",
+    bloques: [
+      { texto: "El presupuesto es opcional: si el cliente ya decidió, cargá el pedido directo.", pasos: [
+        { t: "Entrá a Comercial → Presupuestos y tocá Nuevo presupuesto.", marca: "Nuevo presupuesto" },
+        { t: "Elegí el cliente (o escribí su nombre y teléfono si es nuevo) y buscá los productos.", d: "El precio de cada producto se puede cambiar en la línea." },
+        { t: "Definí hasta cuándo vale y, si hace falta, las condiciones para el cliente.", marca: "Válido hasta" },
+        { t: "Tocá Guardar presupuesto: se abre su ficha.", marca: "Guardar presupuesto" },
+      ] },
+      { texto: "En la ficha del presupuesto:", pasos: [
+        { t: "Descargar PDF baja el presupuesto para mandárselo al cliente.", marca: "Descargar PDF" },
+        { t: "Enviar por WhatsApp abre el chat con el mensaje ya escrito.", d: "El PDF se adjunta a mano en el chat.", marca: "Enviar por WhatsApp" },
+        { t: "Cuando el cliente confirme, tocá El cliente aceptó.", marca: "El cliente aceptó" },
+        { t: "Pasar a pedido: si hay que prepararlo, pedirlo a Fastrax o entregarlo.", marca: "Pasar a pedido" },
+        { t: "Cobrar en caja: si el cliente paga y se lo lleva en el momento.", marca: "Cobrar en caja" },
+        { t: "Si no avanzó, tocá El cliente no lo quiso y escribí el motivo.", marca: "El cliente no lo quiso" },
+      ], consejo: "La comisión es de quien armó el presupuesto y se gana cuando la venta se cobra en caja." },
+      { texto: "En el pedido:", pasos: [
+        { t: "Confirmalo. Si tiene productos de Fastrax aparece Pedir a Fastrax.", d: "Es un pedido real al proveedor: en menos de un minuto se ve el número de pedido de Fastrax.", marca: "Pedir a Fastrax" },
+        { t: "Marcalo listo (y entregado, si va por delivery).", marca: "Marcar listo" },
+        { t: "Tocá Cobrar en caja para hacer la venta.", marca: "Cobrar en caja" },
+      ], ojo: "Si se anula la venta, el pedido vuelve a quedar por cobrar y la comisión se anula." },
+      { texto: "Seguimiento de ventas muestra todo el recorrido en una pantalla: presupuestos por cerrar, pedidos en curso, lo que falta cobrar y lo vendido en el mes." },
+    ],
+  },
+  {
     id: "ventas-pedidos", grupo: "Caja y ventas", ruta: "/ventas/pedidos", titulo: "Cargar y seguir un pedido",
     resumen: "Pedidos de la web y los cargados a mano, hasta la entrega.",
     bloques: [

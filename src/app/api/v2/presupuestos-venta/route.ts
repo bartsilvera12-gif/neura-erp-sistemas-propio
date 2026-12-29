@@ -19,6 +19,7 @@ export async function POST(request: Request) {
   try {
     const c = await ctxV2(request, "ventas");
     const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!c.esAdmin) delete b.vendedor_id; // el vendedor lo elige solo un administrador
     return ok(await crearPresupuesto(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre }, b), 201);
   } catch (err) {
     return fallo(err, "POST /presupuestos-venta");

@@ -13,6 +13,7 @@ const FAMILIAS: FamiliaMas[] = [
       { slug: "clientes", label: "Clientes", href: "/clientes" },
       { slug: "ventas", label: "Presupuestos", href: "/ventas/presupuestos" },
       { slug: "ventas", label: "Pedidos", href: "/ventas/pedidos" },
+      { slug: "ventas", label: "Seguimiento de ventas", href: "/ventas/seguimiento" },
       { slug: "pedidos", label: "Pedidos de venta", href: "/pedidos" },
       { slug: "ventas", label: "Pedidos web", href: "/pedidos-web" },
       { slug: "crm", label: "CRM Funnel", href: "/crm" },

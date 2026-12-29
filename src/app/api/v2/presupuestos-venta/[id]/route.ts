@@ -21,6 +21,7 @@ export async function PUT(request: Request, { params }: P) {
     const c = await ctxV2(request, "ventas");
     const { id } = await params;
     const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!c.esAdmin) delete b.vendedor_id; // el vendedor lo elige solo un administrador
     return ok(await actualizarPresupuesto(c.pool, { empresaId: c.empresaId, usuarioId: c.usuarioId, nombre: c.nombre }, id, b));
   } catch (err) {
     return fallo(err, "PUT /presupuestos-venta/[id]");

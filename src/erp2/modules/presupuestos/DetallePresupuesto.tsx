@@ -148,6 +148,11 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
                 : p.pedido ? `Pasó al pedido #${p.pedido.numero} (${estadoPedido(p.pedido.estado).label.toLowerCase()}). El seguimiento sigue en el pedido.`
                 : "Ya se convirtió."}
             </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Vendedor: <span className="font-medium text-slate-800">{p.vendedor_nombre ?? "sin vendedor"}</span>
+              {p.comision ? <span className="font-medium text-emerald-700"> · comisión ganada {gs(p.comision.monto)}</span>
+                : p.vendedor_nombre && p.estado !== "rechazado" ? <span className="text-slate-400"> · gana la comisión cuando se cobre en caja</span> : null}
+            </p>
             {p.estado === "pendiente" ? (
               <button type="button" disabled={!!ocupado} onClick={() => void accion("aceptar", { accion: "aceptar" })}
                 className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">

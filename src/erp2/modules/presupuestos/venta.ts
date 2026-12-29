@@ -26,6 +26,7 @@ export type PresupuestoVenta = {
   eventos: { id: string; detalle: string; usuario_nombre: string | null; created_at: string }[];
   pedido: { id: string; numero: number; estado: string } | null;
   venta: { id: string; numero_control: string; estado: string } | null;
+  comision: { vendedor_nombre: string; monto: number; base: number } | null;
 };
 
 /** "Vence en 3 días" · "Vence hoy" · "Venció hace 2 días". */

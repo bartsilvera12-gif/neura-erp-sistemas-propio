@@ -72,7 +72,7 @@ export async function unPresupuesto(pool: Pool | PoolClient, empresaId: string, 
   const { rows } = await pool.query(`SELECT ${COLS} FROM neura.presupuestos_venta p WHERE p.id = $1::uuid AND p.empresa_id = $2::uuid`, [id, empresaId]);
   const p = rows[0];
   if (!p) throw new ErrorV2("Presupuesto no encontrado", 404);
-  const [items, eventos, pedido, venta] = await Promise.all([
+  const [items, eventos, pedido, venta, comision] = await Promise.all([
     pool.query(
       `SELECT i.id, i.producto_id, i.producto_nombre, i.sku, i.cantidad::float AS cantidad, i.precio_unitario::float AS precio_unitario,
               i.subtotal::float AS subtotal, COALESCE(pr.precio_venta, 0)::float AS precio_venta, COALESCE(pr.stock_actual, 0)::float AS stock_actual,
@@ -85,8 +85,53 @@ export async function unPresupuesto(pool: Pool | PoolClient, empresaId: string, 
     pool.query(`SELECT id, detalle, usuario_nombre, created_at FROM neura.presupuesto_venta_eventos WHERE presupuesto_id = $1::uuid ORDER BY created_at`, [id]),
     p.pedido_id ? pool.query(`SELECT id, numero, estado FROM neura.pedidos_venta WHERE id = $1::uuid`, [p.pedido_id]) : Promise.resolve({ rows: [] as unknown[] }),
     p.venta_id ? pool.query(`SELECT id, numero_control, estado FROM neura.ventas WHERE id = $1::uuid`, [p.venta_id]) : Promise.resolve({ rows: [] as unknown[] }),
+    // Comisión ya ganada: la de su venta directa o la de la venta de su pedido.
+    pool.query(
+      `SELECT cv.vendedor_nombre, cv.monto::float AS monto, cv.base::float AS base
+         FROM neura.comisiones_venta cv
+        WHERE cv.estado = 'vigente' AND cv.venta_id = COALESCE($1::uuid, (SELECT pv.venta_id FROM neura.pedidos_venta pv WHERE pv.id = $2::uuid))`,
+      [p.venta_id, p.pedido_id]
+    ),
   ]);
-  return { ...p, items: items.rows, eventos: eventos.rows, pedido: pedido.rows[0] ?? null, venta: venta.rows[0] ?? null };
+  return { ...p, items: items.rows, eventos: eventos.rows, pedido: pedido.rows[0] ?? null, venta: venta.rows[0] ?? null, comision: comision.rows[0] ?? null };
+}
+
+/** Vendedores que se pueden elegir al cargar (área de ventas, activos). */
+export async function listarVendedores(pool: Pool, empresaId: string) {
+  const { rows } = await pool.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM neura.usuarios WHERE empresa_id = $1::uuid AND area = 'ventas' AND COALESCE(estado, 'activo') = 'activo' ORDER BY nombre`,
+    [empresaId]
+  );
+  return rows;
+}
+
+/**
+ * Vendedor de un presupuesto o un pedido nuevo.
+ *  - `b.vendedor_id` viene solo si lo eligió un administrador (la ruta lo quita a los demás):
+ *    un usuario de ventas, o null = sin vendedor (no comisiona).
+ *  - Si no viene: el del presupuesto del que nace; si no, quien lo carga, si es del área de ventas.
+ */
+export async function resolverVendedor(c: Pool | PoolClient, q: Quien, b: Record<string, unknown>): Promise<{ id: string; nombre: string } | null> {
+  const buscar = async (id: unknown) => {
+    if (!esUuid(id)) return null;
+    const { rows } = await c.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM neura.usuarios WHERE id = $1::uuid AND empresa_id = $2::uuid AND area = 'ventas'`,
+      [id, q.empresaId]
+    );
+    return rows[0] ?? null;
+  };
+  if (b.vendedor_id !== undefined) {
+    if (b.vendedor_id === null || b.vendedor_id === "") return null;
+    const v = await buscar(b.vendedor_id);
+    if (!v) throw new ErrorV2("El vendedor elegido no es del área de ventas");
+    return v;
+  }
+  if (esUuid(b.presupuesto_id)) {
+    const { rows } = await c.query(`SELECT vendedor_usuario_id FROM neura.presupuestos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid`, [b.presupuesto_id, q.empresaId]);
+    const v = await buscar(rows[0]?.vendedor_usuario_id);
+    if (v) return v;
+  }
+  return buscar(q.usuarioId);
 }
 
 type ItemListo = { producto_id: string; producto_nombre: string; sku: string | null; cantidad: number; precio: number; subtotal: number; orden: number };
@@ -157,17 +202,16 @@ export async function crearPresupuesto(pool: Pool, q: Quien, b: Record<string, u
   }
   return enTransaccion(pool, async (c) => {
     const d = await preparar(c, q, b);
+    const vendedor = await resolverVendedor(c, q, b);
     const numero = await siguienteNumero(c, q.empresaId);
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO neura.presupuestos_venta (empresa_id, numero, cliente_id, cliente_nombre, cliente_telefono, cliente_email, cliente_documento,
          valido_hasta, subtotal, total, condiciones, notas_internas, idempotency_key, created_by, usuario_nombre, vendedor_usuario_id, vendedor_nombre)
-       SELECT $1::uuid, $2, $3::uuid, $4, $5, $6, $7, COALESCE($8::date, ${HOY} + ${VALIDEZ_DIAS}), $9, $9, $10, $11, $12::uuid, $13::uuid, $14, v.id, v.nombre
-         FROM (SELECT 1) uno
-         LEFT JOIN neura.usuarios v ON v.id = $13::uuid AND v.empresa_id = $1::uuid AND v.area = 'ventas'
+       VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7, COALESCE($8::date, ${HOY} + ${VALIDEZ_DIAS}), $9, $9, $10, $11, $12::uuid, $13::uuid, $14, $15::uuid, $16)
        RETURNING id`,
       [q.empresaId, numero, d.cliente.id, d.cliente.nombre, d.cliente.telefono, d.cliente.email, d.cliente.documento,
        esFecha(b.valido_hasta) ? b.valido_hasta : null, d.total, txt(b.condiciones, 2000), txt(b.notas_internas, 2000), idem,
-       esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre]
+       esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre, vendedor?.id ?? null, vendedor?.nombre ?? null]
     );
     const id = rows[0].id;
     await guardarItems(c, id, d.items);
@@ -192,6 +236,11 @@ export async function actualizarPresupuesto(pool: Pool, q: Quien, id: string, b:
       [id, d.cliente.id, d.cliente.nombre, d.cliente.telefono, d.cliente.email, d.cliente.documento,
        esFecha(b.valido_hasta) ? b.valido_hasta : null, d.total, txt(b.condiciones, 2000), txt(b.notas_internas, 2000)]
     );
+    // El vendedor solo cambia si un administrador lo eligió a mano.
+    if (b.vendedor_id !== undefined) {
+      const vendedor = await resolverVendedor(c, q, b);
+      await c.query(`UPDATE neura.presupuestos_venta SET vendedor_usuario_id = $2::uuid, vendedor_nombre = $3 WHERE id = $1::uuid`, [id, vendedor?.id ?? null, vendedor?.nombre ?? null]);
+    }
     await c.query(`DELETE FROM neura.presupuesto_venta_items WHERE presupuesto_id = $1::uuid`, [id]);
     await guardarItems(c, id, d.items);
     await evento(c, id, "Editó el presupuesto", q.nombre);

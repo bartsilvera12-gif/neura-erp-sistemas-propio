@@ -28,6 +28,8 @@ type Pedido = {
   fastrax: { estado: "pendiente" | "enviado" | "error"; codigo: string; fastrax_pedido_id: number | null; sit_fastrax: number | null; ultimo_error: string | null; solicitado_nombre: string | null; solicitado_at: string; enviado_at: string | null } | null;
   productos_fastrax: number;
   presupuesto: { id: string; numero: number } | null;
+  vendedor_nombre: string | null;
+  comision: { vendedor_nombre: string; monto: number; base: number } | null;
   transiciones: string[];
   puede_pedir_proveedor: boolean;
   puede_cobrar: boolean;
@@ -182,6 +184,12 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {p.presupuesto ? <Link href={`/ventas/presupuestos?presupuesto=${p.presupuesto.id}`} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200">Del presupuesto #{p.presupuesto.numero}</Link> : null}
               {p.orden_compra ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Orden de compra {p.orden_compra.numero} ({p.orden_compra.estado})</span> : null}
             </div>
+            <p className="mt-2 text-sm text-slate-600">
+              Vendedor: <span className="font-medium text-slate-800">{p.vendedor_nombre ?? "sin vendedor"}</span>
+              {p.comision ? <span className="font-medium text-emerald-700"> · comisión ganada {gs(p.comision.monto)}</span>
+                : !p.vendedor_nombre ? <span className="text-slate-400"> · si lo cobra un vendedor, la comisión es suya</span>
+                : !p.venta_id && p.estado !== "cancelado" ? <span className="text-slate-400"> · gana la comisión cuando se cobre en caja</span> : null}
+            </p>
           </div>
           {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Cancelado: {p.motivo_cancelacion}</p> : null}
 

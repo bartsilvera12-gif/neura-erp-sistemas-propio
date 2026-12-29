@@ -46,7 +46,7 @@ type Linea = Producto & { cantidad: number; precio: string };
 /** Presupuesto que se edita (?editar=) o del que nace el pedido (?presupuesto=). */
 type PresuCarga = {
   id: string; numero: number; estado_guardado: string; cliente_id: string | null; cliente_nombre: string; cliente_telefono: string | null;
-  cliente_email: string | null; cliente_documento: string | null; valido_hasta: string; condiciones: string | null; notas_internas: string | null;
+  cliente_email: string | null; cliente_documento: string | null; vendedor_usuario_id: string | null; valido_hasta: string; condiciones: string | null; notas_internas: string | null;
   items: { producto_id: string | null; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; especificaciones: string | null; foto: string | null }[];
 };
 
@@ -182,6 +182,11 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const idem = useRef<string>(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "");
   const [config, setConfig] = useState<ConfigDelivery | null>(null);
   const [zonas, setZonas] = useState<Zona[]>([]);
+  /** Vendedor (comisión): quien carga, si es de ventas. Solo un administrador puede elegir otro o ninguno. */
+  const [vendedores, setVendedores] = useState<{ id: string; nombre: string }[]>([]);
+  const [eligeVendedor, setEligeVendedor] = useState(false);
+  const [vendedorId, setVendedorId] = useState<string | null>(null);
+  const vendedorTocado = useRef(false);
 
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [qCliente, setQCliente] = useState("");
@@ -226,6 +231,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           return;
         }
         setPresu({ id: p.id, numero: p.numero, editar: esPresu });
+        vendedorTocado.current = true;
+        setVendedorId(p.vendedor_usuario_id);
         setNombre(p.cliente_nombre);
         setTelefono(p.cliente_telefono ?? "");
         if (p.cliente_id) setCliente({ id: p.cliente_id, nombre: p.cliente_nombre, telefono: p.cliente_telefono, email: p.cliente_email, documento: p.cliente_documento, ruc: null, direccion: null, ciudad: null });
@@ -248,8 +255,14 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const productos = useBusqueda<Producto>("/api/pedidos/productos", qProd);
 
   useEffect(() => {
-    apiFetch<{ zonas: Zona[]; config: ConfigDelivery }>("/api/pedidos/opciones")
-      .then((r) => { setZonas(r.zonas); setConfig(r.config); })
+    apiFetch<{ zonas: Zona[]; config: ConfigDelivery; vendedores?: { id: string; nombre: string }[]; yo?: string; elige_vendedor?: boolean }>("/api/pedidos/opciones")
+      .then((r) => {
+        setZonas(r.zonas);
+        setConfig(r.config);
+        setVendedores(r.vendedores ?? []);
+        setEligeVendedor(!!r.elige_vendedor);
+        if (!vendedorTocado.current && r.vendedores?.some((v) => v.id === r.yo)) setVendedorId(r.yo ?? null);
+      })
       .catch(() => {});
   }, []);
 
@@ -328,6 +341,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             cliente_telefono: telefono.trim() || null,
             items: lineas.map((l) => ({ producto_id: l.id, cantidad: l.cantidad, precio_unitario: Number(l.precio) || 0 })),
             valido_hasta: validoHasta,
+            vendedor_id: eligeVendedor ? vendedorId : undefined,
             condiciones,
             notas_internas: notas,
           }),
@@ -341,6 +355,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         body: JSON.stringify({
           idempotency_key: idem.current || undefined,
           presupuesto_id: presu && !presu.editar ? presu.id : undefined,
+          vendedor_id: eligeVendedor ? vendedorId : undefined,
           cliente_id: cliente?.id ?? null,
           cliente_nombre: nombre.trim() || null,
           cliente_telefono: telefono.trim() || null,
@@ -356,7 +371,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           observaciones: obs,
         }),
       });
-      router.push(`/ventas/pedidos?creado=${r.numero}`);
+      // Abre la ficha del pedido recién guardado: ahí están Confirmar, Pedir a Fastrax y Cobrar.
+      router.push(`/ventas/pedidos?pedido=${r.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : `No se pudo guardar el ${destino}`);
       setGuardando(false);
@@ -661,6 +677,18 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         </div>
       </section>
       )}
+
+      {/* Vendedor: a quién le corresponde la comisión */}
+      {eligeVendedor ? (
+        <section className={CARD}>
+          <label className="mb-1 block text-sm font-semibold text-slate-900" htmlFor="vendedor-venta">Vendedor</label>
+          <p className="mb-2 text-xs text-slate-500">Se lleva la comisión cuando la venta se cobra en caja.</p>
+          <select id="vendedor-venta" value={vendedorId ?? ""} onChange={(e) => { vendedorTocado.current = true; setVendedorId(e.target.value || null); }} className={INPUT}>
+            <option value="">Sin vendedor (no comisiona)</option>
+            {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        </section>
+      ) : null}
 
       {/* Resumen (escritorio) */}
       <section className={`${CARD} hidden xl:block`}>

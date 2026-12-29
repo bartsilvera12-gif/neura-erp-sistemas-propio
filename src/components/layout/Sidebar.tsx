@@ -113,7 +113,7 @@ function menuChildPathActive(path: string, childHref: string, exactMatch?: boole
   if (path === childHref) return true;
   if (exactMatch) return false;
   // Pedidos vive en Comercial aunque su ruta cuelgue de /ventas: que no marque también Finanzas.
-  if (childHref === "/ventas" && (path.startsWith("/ventas/pedidos") || path.startsWith("/ventas/presupuestos"))) return false;
+  if (childHref === "/ventas" && (path.startsWith("/ventas/pedidos") || path.startsWith("/ventas/presupuestos") || path.startsWith("/ventas/seguimiento"))) return false;
   return path.startsWith(`${childHref}/`);
 }
 
@@ -197,6 +197,7 @@ const MENU_STRUCTURE: MenuItem[] = [
   // Presupuestos de venta: el paso (opcional) anterior al pedido. Mismo permiso que Ventas.
   { key: favDeRuta("/ventas/presupuestos"), slug: "ventas", label: "Presupuestos", href: "/ventas/presupuestos", icon: FileText },
   { key: favDeRuta("/ventas/pedidos"), slug: "ventas", label: "Pedidos", href: "/ventas/pedidos", icon: ClipboardList },
+  { key: favDeRuta("/ventas/seguimiento"), slug: "ventas", label: "Seguimiento de ventas", href: "/ventas/seguimiento", icon: Activity },
   { key: "pedidos", slug: "pedidos", label: "Pedidos de venta", href: "/pedidos", icon: ClipboardList },
   // Usa el permiso de Ventas: "pedidos_web" no existe como módulo en la base y así no lo veía nadie.
   { key: "pedidos_web", slug: "ventas", label: "Pedidos web", href: "/pedidos-web", icon: ShoppingCart },
@@ -414,7 +415,7 @@ const MENU_FAMILIES: { id: string; title: string; icon: IconoMenu; itemKeys: str
     id: "comercial",
     title: "Comercial",
     icon: Briefcase,
-    itemKeys: ["clientes", favDeRuta("/ventas/presupuestos"), favDeRuta("/ventas/pedidos"), "pedidos", "pedidos_web", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
+    itemKeys: ["clientes", favDeRuta("/ventas/presupuestos"), favDeRuta("/ventas/pedidos"), favDeRuta("/ventas/seguimiento"), "pedidos", "pedidos_web", "crm", "gestion-clientes", "propuestas", "comisiones", "planes", "agenda", "proyectos", "qa_center", "tableros"],
   },
   {
     id: "finanzas",

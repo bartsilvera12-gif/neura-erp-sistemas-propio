@@ -19,7 +19,18 @@ type Fila = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
   cliente_telefono: string | null; modalidad: "retiro" | "delivery"; zona_nombre: string | null; fecha_entrega: string | null;
   total: number; items: number; fotos: string[] | null; primer_producto: string | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
+  fastrax_estado: "pendiente" | "enviado" | "error" | null; fastrax_pedido_id: number | null; fastrax_error: string | null; falta_pedir_fastrax: boolean;
 };
+
+/** Cómo está el pedido a Fastrax de esa fila (null si no lleva productos de Fastrax). */
+function fastraxFila(p: Fila): { texto: string; cls: string; ayuda: string } | null {
+  if (p.estado === "cancelado") return null;
+  if (p.fastrax_estado === "enviado") return { texto: `Fastrax: enviado${p.fastrax_pedido_id ? ` Nº ${p.fastrax_pedido_id}` : ""}`, cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", ayuda: "Fastrax recibió el pedido" };
+  if (p.fastrax_estado === "error") return { texto: "Fastrax: no se envió", cls: "bg-rose-50 text-rose-700 ring-rose-200", ayuda: p.fastrax_error ?? "Abrí el pedido y reintentá el envío" };
+  if (p.fastrax_estado === "pendiente") return { texto: "Fastrax: enviando…", cls: "bg-sky-50 text-sky-700 ring-sky-200", ayuda: "Se manda dentro del minuto" };
+  if (p.falta_pedir_fastrax) return { texto: "Fastrax: falta pedir", cls: "bg-amber-50 text-amber-800 ring-amber-200", ayuda: "Tiene productos de Fastrax y todavía no se pidieron: no se puede cobrar" };
+  return null;
+}
 type Resp = { pedidos: Fila[]; conteo: Record<string, number> };
 
 export default function Pedidos() {
@@ -143,6 +154,7 @@ export default function Pedidos() {
               <tbody className="divide-y divide-slate-100">
                 {data.pedidos.map((p) => {
                   const e = estadoPedido(p.estado, p.modalidad);
+                  const fx = fastraxFila(p);
                   return (
                     <tr key={p.id} onClick={() => setAbierto(p.id)} className="group cursor-pointer align-middle hover:bg-slate-50">
                       <td className="whitespace-nowrap px-4 py-3.5">
@@ -179,7 +191,10 @@ export default function Pedidos() {
                         </p>
                         <p className="text-xs text-slate-400">{p.fecha_entrega ? fechaCorta(p.fecha_entrega) : "Sin fecha"}{p.repartidor_nombre ? ` · ${p.repartidor_nombre}` : ""}</p>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${e.cls}`}>{e.label}</span></td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${e.cls}`}>{e.label}</span>
+                        {fx ? <p className="mt-1.5"><span title={fx.ayuda} className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${fx.cls}`}>{fx.texto}</span></p> : null}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">{gs(p.total)}</td>
                       <td className="px-2 py-3.5 text-slate-300 group-hover:text-slate-500"><ChevronRight className="h-4 w-4" /></td>
                     </tr>

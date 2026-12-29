@@ -60,7 +60,7 @@ const COLS = `p.id, p.numero, p.origen, p.nm_pedido_id, p.codigo_web, p.estado, 
   p.cliente_telefono, p.cliente_email, p.cliente_documento, p.modalidad, p.direccion, p.ciudad, p.zona_id, p.zona_nombre,
   p.referencia, to_char(p.fecha_entrega, 'YYYY-MM-DD') AS fecha_entrega, p.costo_envio::float AS costo_envio,
   p.subtotal::float AS subtotal, p.total::float AS total, p.metodo_pago, p.cobrar_al_entregar, p.observaciones,
-  p.orden_compra_id, p.venta_id, p.motivo_cancelacion, p.usuario_nombre, p.created_at, p.updated_at`;
+  p.orden_compra_id, p.venta_id, p.vendedor_usuario_id, p.motivo_cancelacion, p.usuario_nombre, p.created_at, p.updated_at`;
 
 export interface FiltrosPedidos {
   estado?: string | null;
@@ -96,9 +96,12 @@ export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPed
                                         FROM neura.pedido_venta_items i JOIN neura.productos pr ON pr.id = i.producto_id
                                        WHERE i.pedido_id = p.id) f
                    WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 2) AS fotos,
-            e.estado AS entrega_estado, e.repartidor_nombre
+            e.estado AS entrega_estado, e.repartidor_nombre,
+            fx.estado AS fastrax_estado, fx.fastrax_pedido_id, fx.ultimo_error AS fastrax_error,
+            (p.orden_compra_id IS NULL AND p.venta_id IS NULL AND p.estado IN ('nuevo', 'confirmado', 'listo') AND EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$')) AS falta_pedir_fastrax
        FROM neura.pedidos_venta p
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
+       LEFT JOIN neura.pedido_fastrax_envios fx ON fx.pedido_id = p.id
       WHERE ${where.join(" AND ")}
       ORDER BY p.created_at DESC
       LIMIT ${limite}`,
@@ -122,7 +125,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     pool.query(
       `SELECT i.id, i.producto_id, i.producto_nombre, i.sku, i.cantidad::float AS cantidad,
               i.precio_unitario::float AS precio_unitario, i.subtotal::float AS subtotal, i.apto_delivery_rapido,
-              COALESCE(pr.stock_actual, 0)::float AS stock_actual, COALESCE(NULLIF(pr.foto_portada_url, ''), CASE WHEN NULLIF(pr.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || pr.imagen_path END, NULLIF(pr.imagen_url, '')) AS foto
+              COALESCE(pr.stock_actual, 0)::float AS stock_actual, COALESCE(pr.precio_venta, 0)::float AS precio_venta, COALESCE(NULLIF(pr.foto_portada_url, ''), CASE WHEN NULLIF(pr.imagen_path, '') IS NOT NULL THEN 'https://api.neura.com.py/storage/v1/object/public/productos-imagenes/' || pr.imagen_path END, NULLIF(pr.imagen_url, '')) AS foto
          FROM neura.pedido_venta_items i
          LEFT JOIN neura.productos pr ON pr.id = i.producto_id
         WHERE i.pedido_id = $1::uuid ORDER BY i.orden, i.producto_nombre`,
@@ -149,8 +152,14 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
       ? pool.query(`SELECT vendedor_nombre, monto::float AS monto, base::float AS base FROM neura.comisiones_venta WHERE venta_id = $1::uuid AND estado = 'vigente'`, [pedido.venta_id])
       : Promise.resolve({ rows: [] as unknown[] }),
   ]);
+  // Regla: con productos de Fastrax no se cobra hasta que se haya pedido a Fastrax.
+  // (Un pedido ya entregado no se traba: la mercadería ya se consiguió.)
+  const faltaFastrax = !pedido.orden_compra_id && !pedido.venta_id && ["nuevo", "confirmado", "listo"].includes(pedido.estado)
+    && items.rows.some((i) => esSkuFastrax(i.sku));
   return {
     ...pedido,
+    falta_pedir_fastrax: faltaFastrax,
+    puede_editar: !motivoNoEditable(pedido),
     items: items.rows,
     eventos: eventos.rows,
     entrega: entrega.rows[0] ?? null,
@@ -160,7 +169,7 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
     vendedor_nombre: (vendedor.rows[0]?.nombre as string | undefined) ?? null,
     comision: comision.rows[0] ?? null,
     transiciones: transicionesPosibles(pedido.estado, pedido.modalidad),
-    puede_cobrar: puedeCobrarse(pedido),
+    puede_cobrar: puedeCobrarse(pedido) && !faltaFastrax,
     puede_pedir_proveedor:
       // También en "listo": si se marcó listo sin pedir, todavía se puede pedir (vuelve a "Pedido al proveedor").
       ["confirmado", "listo"].includes(pedido.estado) && !pedido.venta_id && !pedido.orden_compra_id && items.rows.some((i) => esSkuFastrax(i.sku)),
@@ -196,6 +205,51 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
   if (itemsIn.length > 100) throw new ErrorV2("Demasiados productos en un pedido");
 
   return enTransaccion(pool, async (c) => {
+    const { cliente, items, subtotal, zona, costoEnvio, direccion, fecha } = await prepararPedido(c, q, b);
+
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('pedidos_venta:' || $1::text))`, [q.empresaId]);
+    const { rows: num } = await c.query<{ n: number }>(`SELECT COALESCE(max(numero), 0)::int + 1 AS n FROM neura.pedidos_venta WHERE empresa_id = $1::uuid`, [q.empresaId]);
+    const numero = num[0].n;
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO neura.pedidos_venta (empresa_id, numero, origen, estado, cliente_id, cliente_nombre, cliente_telefono, cliente_email,
+         cliente_documento, modalidad, direccion, ciudad, zona_id, zona_nombre, referencia, fecha_entrega, costo_envio, subtotal, total,
+         metodo_pago, cobrar_al_entregar, observaciones, idempotency_key, created_by, usuario_nombre, vendedor_usuario_id)
+       VALUES ($1::uuid, $2, 'erp', 'nuevo', $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, $14::date, $15, $16, $17,
+         $18, $19, $20, $21::uuid, $22::uuid, $23,
+         -- Vendedor: el elegido por un administrador, el del presupuesto del que nace o quien lo carga (ver resolverVendedor).
+         $24::uuid)
+       RETURNING id`,
+      [q.empresaId, numero, cliente.id, cliente.nombre, cliente.telefono, cliente.email, cliente.documento, modalidad,
+       modalidad === "delivery" ? direccion : null, txt(b.ciudad, 80), zona?.id ?? null, zona?.nombre ?? null, txt(b.referencia, 300),
+       fecha, costoEnvio, subtotal, subtotal + costoEnvio, txt(b.metodo_pago, 40), b.cobrar_al_entregar === true,
+       txt(b.observaciones, 1000), idem, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre,
+       (await resolverVendedor(c, q, b))?.id ?? null]
+    );
+    const id = rows[0].id;
+    for (const it of items) {
+      await c.query(
+        `INSERT INTO neura.pedido_venta_items (pedido_id, producto_id, producto_nombre, sku, cantidad, precio_unitario, subtotal, apto_delivery_rapido, orden)
+         VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9)`,
+        [id, it.producto_id, it.producto_nombre, it.sku, it.cantidad, it.precio, it.subtotal, it.apto, it.orden]
+      );
+    }
+    await c.query(
+      `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, 'nuevo', 'Pedido cargado en el sistema', $2)`,
+      [id, q.nombre]
+    );
+    // Nace de un presupuesto: queda ligado (si ya se había convertido, no se crea el pedido).
+    if (esUuid(b.presupuesto_id)) await ligarPresupuestoAPedido(c, q, b.presupuesto_id, id, numero);
+    return { id, numero };
+  });
+}
+
+/** Valida y arma lo que se guarda de un pedido (cliente, ítems, envío y fecha). Lo usan crear y editar. */
+async function prepararPedido(c: PoolClient, q: Quien, b: Record<string, unknown>) {
+  const modalidad: Modalidad = b.modalidad === "delivery" ? "delivery" : "retiro";
+  const itemsIn = Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [];
+  if (itemsIn.length === 0) throw new ErrorV2("Agregá al menos un producto");
+  if (itemsIn.length > 100) throw new ErrorV2("Demasiados productos en un pedido");
+  {
     // Cliente: uno existente o nombre/teléfono libres.
     let cliente: { id: string | null; nombre: string | null; telefono: string | null; email: string | null; documento: string | null } = {
       id: null, nombre: txt(b.cliente_nombre, 120), telefono: txt(b.cliente_telefono, 30), email: txt(b.cliente_email, 120), documento: txt(b.cliente_documento, 30),
@@ -261,39 +315,81 @@ export async function crearPedido(pool: Pool, q: Quien, b: Record<string, unknow
       fecha = fechaEntregaSugerida(modalidad, items.map((i) => ({ cantidad: i.cantidad, apto_delivery_rapido: i.apto, stock_actual: i.stock })), cfg);
     }
 
-    await c.query(`SELECT pg_advisory_xact_lock(hashtext('pedidos_venta:' || $1::text))`, [q.empresaId]);
-    const { rows: num } = await c.query<{ n: number }>(`SELECT COALESCE(max(numero), 0)::int + 1 AS n FROM neura.pedidos_venta WHERE empresa_id = $1::uuid`, [q.empresaId]);
-    const numero = num[0].n;
-    const { rows } = await c.query<{ id: string }>(
-      `INSERT INTO neura.pedidos_venta (empresa_id, numero, origen, estado, cliente_id, cliente_nombre, cliente_telefono, cliente_email,
-         cliente_documento, modalidad, direccion, ciudad, zona_id, zona_nombre, referencia, fecha_entrega, costo_envio, subtotal, total,
-         metodo_pago, cobrar_al_entregar, observaciones, idempotency_key, created_by, usuario_nombre, vendedor_usuario_id)
-       VALUES ($1::uuid, $2, 'erp', 'nuevo', $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, $14::date, $15, $16, $17,
-         $18, $19, $20, $21::uuid, $22::uuid, $23,
-         -- Vendedor: el elegido por un administrador, el del presupuesto del que nace o quien lo carga (ver resolverVendedor).
-         $24::uuid)
-       RETURNING id`,
-      [q.empresaId, numero, cliente.id, cliente.nombre, cliente.telefono, cliente.email, cliente.documento, modalidad,
-       modalidad === "delivery" ? direccion : null, txt(b.ciudad, 80), zona?.id ?? null, zona?.nombre ?? null, txt(b.referencia, 300),
-       fecha, costoEnvio, subtotal, subtotal + costoEnvio, txt(b.metodo_pago, 40), b.cobrar_al_entregar === true,
-       txt(b.observaciones, 1000), idem, esUuid(q.usuarioId) ? q.usuarioId : null, q.nombre,
-       (await resolverVendedor(c, q, b))?.id ?? null]
+    return { modalidad, cliente, items, subtotal, zona, costoEnvio, direccion, fecha };
+  }
+}
+
+/** Por qué un pedido ya no se puede editar (null = se puede). */
+function motivoNoEditable(p: { estado: string; origen: string; venta_id: string | null; orden_compra_id: string | null }) {
+  if (p.origen === "web") return "Los pedidos de la tienda web no se editan desde acá";
+  if (p.venta_id) return "El pedido ya está cobrado: no se puede editar";
+  if (p.orden_compra_id) return "El pedido ya se pidió a Fastrax: no se puede editar";
+  if (!["nuevo", "confirmado"].includes(p.estado)) return "Solo se edita un pedido nuevo o confirmado";
+  return null;
+}
+
+/**
+ * Edita un pedido completo (cliente, productos, cantidades, precios, entrega y pago) mientras está
+ * nuevo o confirmado, sin cobrar y sin pedir a Fastrax. Deja el cambio en el historial.
+ */
+export async function actualizarPedido(pool: Pool, q: Quien, id: string, b: Record<string, unknown>) {
+  if (!esUuid(id)) throw new ErrorV2("Pedido no encontrado", 404);
+  return enTransaccion(pool, async (c) => {
+    const { rows } = await c.query(
+      `SELECT numero, estado, origen, venta_id, orden_compra_id, total::float AS total, vendedor_usuario_id
+         FROM neura.pedidos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+      [id, q.empresaId]
     );
-    const id = rows[0].id;
-    for (const it of items) {
+    const a = rows[0];
+    if (!a) throw new ErrorV2("Pedido no encontrado", 404);
+    const motivo = motivoNoEditable(a);
+    if (motivo) throw new ErrorV2(motivo);
+    const d = await prepararPedido(c, q, b);
+    // El vendedor solo cambia si lo manda un administrador (la ruta lo quita para el resto).
+    const vendedor = b.vendedor_id !== undefined ? (await resolverVendedor(c, q, b))?.id ?? null : a.vendedor_usuario_id;
+    const total = d.subtotal + d.costoEnvio;
+
+    // Entrega ya creada (pedido confirmado con delivery): sigue a la modalidad y la fecha nuevas.
+    if (a.estado === "confirmado") {
+      if (d.modalidad === "retiro") {
+        const { rows: ent } = await c.query(`SELECT estado FROM neura.entregas WHERE pedido_id = $1::uuid`, [id]);
+        if (ent[0] && !["pendiente", "asignado", "no_entregado"].includes(ent[0].estado)) throw new ErrorV2("La entrega ya salió: no se puede pasar a retiro en el local");
+        await c.query(`DELETE FROM neura.entregas WHERE pedido_id = $1::uuid`, [id]);
+      } else {
+        await c.query(
+          `INSERT INTO neura.entregas (empresa_id, pedido_id, estado, fecha) VALUES ($1::uuid, $2::uuid, 'pendiente', $3::date)
+           ON CONFLICT (pedido_id) DO UPDATE SET fecha = EXCLUDED.fecha, updated_at = now()
+             WHERE neura.entregas.estado IN ('pendiente', 'asignado', 'no_entregado')`,
+          [q.empresaId, id, d.fecha]
+        );
+      }
+    }
+
+    await c.query(
+      `UPDATE neura.pedidos_venta SET cliente_id = $2::uuid, cliente_nombre = $3, cliente_telefono = $4, cliente_email = $5, cliente_documento = $6,
+              modalidad = $7, direccion = $8, ciudad = $9, zona_id = $10::uuid, zona_nombre = $11, referencia = $12, fecha_entrega = $13::date,
+              costo_envio = $14, subtotal = $15, total = $16, metodo_pago = $17, cobrar_al_entregar = $18, observaciones = $19,
+              vendedor_usuario_id = $20::uuid, updated_at = now()
+        WHERE id = $1::uuid`,
+      [id, d.cliente.id, d.cliente.nombre, d.cliente.telefono, d.cliente.email, d.cliente.documento, d.modalidad,
+       d.modalidad === "delivery" ? d.direccion : null, txt(b.ciudad, 80), d.zona?.id ?? null, d.zona?.nombre ?? null, txt(b.referencia, 300),
+       d.fecha, d.costoEnvio, d.subtotal, total, txt(b.metodo_pago, 40), d.modalidad === "delivery" && b.cobrar_al_entregar === true,
+       txt(b.observaciones, 1000), vendedor]
+    );
+    await c.query(`DELETE FROM neura.pedido_venta_items WHERE pedido_id = $1::uuid`, [id]);
+    for (const it of d.items) {
       await c.query(
         `INSERT INTO neura.pedido_venta_items (pedido_id, producto_id, producto_nombre, sku, cantidad, precio_unitario, subtotal, apto_delivery_rapido, orden)
          VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9)`,
         [id, it.producto_id, it.producto_nombre, it.sku, it.cantidad, it.precio, it.subtotal, it.apto, it.orden]
       );
     }
+    const gsTxt = (n: number) => `Gs. ${Math.round(n).toLocaleString("es-PY")}`;
     await c.query(
-      `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, 'nuevo', 'Pedido cargado en el sistema', $2)`,
-      [id, q.nombre]
+      `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre) VALUES ($1::uuid, $2, $3, $4)`,
+      [id, a.estado, Math.round(a.total) !== Math.round(total) ? `Pedido editado: el total pasó de ${gsTxt(a.total)} a ${gsTxt(total)}` : "Pedido editado", q.nombre]
     );
-    // Nace de un presupuesto: queda ligado (si ya se había convertido, no se crea el pedido).
-    if (esUuid(b.presupuesto_id)) await ligarPresupuestoAPedido(c, q, b.presupuesto_id, id, numero);
-    return { id, numero };
+    return { id, numero: a.numero as number };
   });
 }
 
@@ -583,6 +679,8 @@ export async function listarPorCobrar(pool: Pool, empresaId: string) {
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
       WHERE p.empresa_id = $1::uuid AND p.venta_id IS NULL
         AND p.estado IN ('entregado', 'listo')
+        -- Con productos de Fastrax sin pedir, todavía no se cobra.
+        AND (p.estado = 'entregado' OR p.orden_compra_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$'))
       ORDER BY p.updated_at
       LIMIT 100`,
     [empresaId]
@@ -593,6 +691,7 @@ export async function listarPorCobrar(pool: Pool, empresaId: string) {
 /** Lo que Caja carga en el carrito. Falla si el pedido no se puede cobrar. */
 export async function pedidoParaCaja(pool: Pool, empresaId: string, id: string) {
   const p = await unPedido(pool, empresaId, id);
+  if (p.falta_pedir_fastrax) throw new ErrorV2(`El pedido #${p.numero} tiene productos de Fastrax: primero hay que pedirlos ("Pedir a Fastrax") y después se cobra.`);
   if (!puedeCobrarse(p)) {
     throw new ErrorV2(
       p.venta_id ? `El pedido #${p.numero} ya está cobrado.`

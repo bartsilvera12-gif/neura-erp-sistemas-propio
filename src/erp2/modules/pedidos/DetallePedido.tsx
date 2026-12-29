@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FotoProducto } from "@/erp2/modules/pedidos/FotoProducto";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
+import { ChevronDown, Pencil, AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Globe, Loader2, MapPin, MessageCircle, PackagePlus, Phone, Receipt, RefreshCw, Store, Truck, Bike } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { ALTO_MAX_MODAL, CapaModal } from "@/erp2/components/CapaModal";
 import { apiFetch } from "@/erp2/lib/api/client-fetch";
@@ -33,6 +33,8 @@ type Pedido = {
   transiciones: string[];
   puede_pedir_proveedor: boolean;
   puede_cobrar: boolean;
+  puede_editar: boolean;
+  falta_pedir_fastrax: boolean;
   venta_id: string | null;
 };
 
@@ -104,6 +106,12 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
           {p.transiciones.includes("cancelado") ? (
             <button type="button" onClick={() => setCancelando(true)} className="mr-auto rounded-xl px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Cancelar</button>
           ) : null}
+          {p.puede_editar ? (
+            <Link href={`/ventas/pedidos/nuevo?editar=${encodeURIComponent(p.id)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">
+              <Pencil className="h-4 w-4" /> Editar
+            </Link>
+          ) : null}
           {p.puede_pedir_proveedor ? (
             <button type="button" disabled={!!ocupado}
               onClick={() => setConfirmarFtx(true)}
@@ -111,12 +119,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === "ftx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />} Pedir a Fastrax
             </button>
           ) : null}
-          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => t === "listo" && p.puede_pedir_proveedor ? (
-            <button key={t} type="button" disabled={!!ocupado} onClick={() => setConfirmarListo(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
-              {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Ya tengo los productos
-            </button>
-          ) : t === "listo" && p.puede_cobrar ? (
+          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => t === "listo" && p.falta_pedir_fastrax ? null : t === "listo" && p.puede_cobrar ? (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)} title={p.modalidad === "retiro" ? "Lo deja en la lista de Caja para que lo cobre el cajero" : "Listo para que salga el repartidor"}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {p.modalidad === "retiro" ? "Enviar a caja" : "Marcar listo"}
@@ -127,7 +130,10 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : t === "listo" && p.modalidad === "retiro" ? <Receipt className="h-4 w-4" /> : null} {t === "listo" && p.modalidad === "retiro" ? "Enviar a caja" : ACCION_ESTADO[t] ?? t}
             </button>
           ))}
-          {p.puede_cobrar && !(p.puede_pedir_proveedor && p.estado === "confirmado") ? (
+          {p.falta_pedir_fastrax && p.puede_pedir_proveedor ? (
+            <p className="order-first w-full text-right text-xs font-medium text-amber-700">Tiene productos de Fastrax: pedilos a Fastrax para poder cobrarlo.</p>
+          ) : null}
+          {p.puede_cobrar ? (
             <button type="button" disabled={!!ocupado} onClick={() => router.push(`/caja/nueva?pedido_venta=${encodeURIComponent(p.id)}`)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
               <Receipt className="h-4 w-4" /> Cobrar en caja

@@ -46,6 +46,14 @@ type Producto = { id: string; nombre: string; sku: string | null; precio_venta: 
 type Cliente = { id: string; nombre: string; telefono: string | null; email: string | null; documento: string | null; ruc: string | null; direccion: string | null; ciudad: string | null };
 type Zona = { id: string; nombre: string; costo: number };
 type Linea = Producto & { cantidad: number; precio: string };
+/** Pedido que se edita (?editar= en Nuevo pedido). */
+type PedidoCarga = {
+  id: string; numero: number; puede_editar: boolean; cliente_id: string | null; cliente_nombre: string; cliente_telefono: string | null;
+  cliente_email: string | null; cliente_documento: string | null; vendedor_usuario_id: string | null; modalidad: "retiro" | "delivery";
+  direccion: string | null; ciudad: string | null; zona_id: string | null; referencia: string | null; fecha_entrega: string | null; costo_envio: number;
+  metodo_pago: string | null; cobrar_al_entregar: boolean; observaciones: string | null;
+  items: { producto_id: string | null; producto_nombre: string; sku: string | null; cantidad: number; precio_unitario: number; precio_venta: number; stock_actual: number; apto_delivery_rapido: boolean; foto: string | null }[];
+};
 /** Presupuesto que se edita (?editar=) o del que nace el pedido (?presupuesto=). */
 type PresuCarga = {
   id: string; numero: number; estado_guardado: string; cliente_id: string | null; cliente_nombre: string; cliente_telefono: string | null;
@@ -229,8 +237,38 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const [notas, setNotas] = useState("");
   const [presu, setPresu] = useState<{ id: string; numero: number; editar: boolean } | null>(null);
   const [avisoPresu, setAvisoPresu] = useState<string | null>(null);
+  const [editando, setEditando] = useState<{ id: string; numero: number } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    const idPedido = esPresu ? null : q.get("editar");
+    if (idPedido) {
+      apiFetch<PedidoCarga>(`/api/pedidos/${encodeURIComponent(idPedido)}`)
+        .then((p) => {
+          if (!p.puede_editar) { setAvisoPresu(`El pedido #${p.numero} ya no se puede editar (está pedido a Fastrax, en caja, cobrado o cerrado).`); return; }
+          setEditando({ id: p.id, numero: p.numero });
+          vendedorTocado.current = true;
+          setVendedorId(p.vendedor_usuario_id);
+          setNombre(p.cliente_nombre);
+          setTelefono(p.cliente_telefono ?? "");
+          if (p.cliente_id) setCliente({ id: p.cliente_id, nombre: p.cliente_nombre, telefono: p.cliente_telefono, email: p.cliente_email, documento: p.cliente_documento, ruc: null, direccion: null, ciudad: null });
+          setLineas(p.items.filter((i) => i.producto_id).map((i) => ({
+            id: i.producto_id as string, nombre: i.producto_nombre, sku: i.sku, precio_venta: i.precio_venta, stock_actual: i.stock_actual,
+            apto_delivery_rapido: i.apto_delivery_rapido, foto: i.foto, cantidad: i.cantidad, precio: String(i.precio_unitario),
+          })));
+          setModalidad(p.modalidad);
+          setZonaId(p.zona_id ?? "");
+          if (p.modalidad === "delivery") setCostoEnvio(String(p.costo_envio ?? ""));
+          setDireccion(p.direccion ?? "");
+          setCiudad(p.ciudad ?? "");
+          setReferencia(p.referencia ?? "");
+          if (p.fecha_entrega) { setFecha(p.fecha_entrega); setFechaTocada(true); }
+          setMetodo(p.metodo_pago ?? "Efectivo");
+          setCobrar(!!p.cobrar_al_entregar);
+          setObs(p.observaciones ?? "");
+        })
+        .catch((e) => setAvisoPresu(`No se pudo cargar el pedido: ${e instanceof Error ? e.message : "error"}`));
+      return;
+    }
     const id = esPresu ? q.get("editar") : q.get("presupuesto");
     if (!id) return;
     apiFetch<PresuCarga>(`/api/presupuestos-venta/${encodeURIComponent(id)}`)
@@ -335,7 +373,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
   const botonGuardar = (extra: string) => (
     <button type="button" disabled={guardando} onClick={() => void guardar()}
       className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-60 ${extra}`} style={{ backgroundColor: TEAL }}>
-      {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {esPresu ? (presu?.editar ? "Guardar cambios" : "Guardar presupuesto") : "Guardar pedido"}
+      {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {esPresu ? (presu?.editar ? "Guardar cambios" : "Guardar presupuesto") : editando ? "Guardar cambios" : "Guardar pedido"}
     </button>
   );
 
@@ -369,8 +407,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
         router.push(`/ventas/presupuestos?presupuesto=${guardado.id}`);
         return;
       }
-      const r = await apiFetch<{ id: string; numero: number }>("/api/pedidos", {
-        method: "POST",
+      const r = await apiFetch<{ id: string; numero: number }>(editando ? `/api/pedidos/${editando.id}` : "/api/pedidos", {
+        method: editando ? "PUT" : "POST",
         body: JSON.stringify({
           idempotency_key: idem.current || undefined,
           presupuesto_id: presu && !presu.editar ? presu.id : undefined,
@@ -411,7 +449,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
     <div className="mx-auto max-w-7xl pb-28 xl:pb-10">
       <header className="mb-5">
         <Link href={esPresu ? "/ventas/presupuestos" : "/ventas/pedidos"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> {esPresu ? "Presupuestos" : "Pedidos"}</Link>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{esPresu ? (presu?.editar ? `Editar presupuesto #${presu.numero}` : "Nuevo presupuesto") : "Nuevo pedido"}</h1>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{esPresu ? (presu?.editar ? `Editar presupuesto #${presu.numero}` : "Nuevo presupuesto") : editando ? `Editar pedido #${editando.numero}` : "Nuevo pedido"}</h1>
         <p className="text-sm text-slate-500">{esPresu ? "Elegí el cliente, definí hasta cuándo vale y sumá los productos. Después lo mandás en PDF o por WhatsApp." : "Elegí el cliente, definí la entrega y sumá los productos."}</p>
       </header>
       {presu && !presu.editar ? (

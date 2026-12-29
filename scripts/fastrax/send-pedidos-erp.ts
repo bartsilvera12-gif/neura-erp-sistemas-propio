@@ -9,6 +9,7 @@
  *   - Un pedido cancelado no se envía.
  *   - Error de red: reintenta hasta MAX_INTENTOS. Rechazo de Fastrax: queda en 'error' (se
  *     reintenta a mano desde el pedido). En ambos casos avisa por la campanita a quien lo pidió.
+ *   - Envío correcto: también avisa por la campanita a quien lo pidió.
  *   - Estado (op 13): cada 10 minutos por pedido, hasta Entregado o Borrado.
  *
  *   --dry   muestra lo que haría, sin llamar a Fastrax ni escribir.
@@ -116,6 +117,7 @@ async function main() {
       [e.id, pdc, sit, JSON.stringify(resp)]
     );
     await evento(e.pedido_id, `Enviado a Fastrax${pdc ? `: pedido Nº ${pdc}` : ""} (código ${e.codigo})`);
+    await avisar(e, `Fastrax recibió el pedido #${e.numero}`, `Se envió correctamente${pdc ? ` (Nº ${pdc} en Fastrax)` : ""}. Ya se puede cobrar en caja.`);
     console.log(`  ✓ ${estatus === 0 ? "creado" : "ya existía"}${pdc ? ` · Nº ${pdc}` : ""}`);
   }
 

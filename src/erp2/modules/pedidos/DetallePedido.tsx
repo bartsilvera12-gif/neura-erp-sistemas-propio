@@ -119,7 +119,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
           ) : (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)}
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
-              {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {ACCION_ESTADO[t] ?? t}
+              {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : t === "listo" && p.modalidad === "retiro" ? <Receipt className="h-4 w-4" /> : null} {t === "listo" && p.modalidad === "retiro" ? "Enviar a caja" : ACCION_ESTADO[t] ?? t}
             </button>
           ))}
           {p.puede_cobrar ? (
@@ -150,7 +150,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
             <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3">
               <button type="button" onClick={() => setConfirmarListo(false)} className="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Volver</button>
               <button type="button" disabled={!!ocupado} onClick={() => { setConfirmarListo(false); void cambiar("listo"); }}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">Sí, ya los tengo: marcar listo</button>
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">{p.modalidad === "retiro" ? "Sí, ya los tengo: enviar a caja" : "Sí, ya los tengo: marcar listo"}</button>
               <button type="button" disabled={!!ocupado} onClick={() => { setConfirmarListo(false); setConfirmarFtx(true); }}
                 className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: TEAL }}>
                 <PackagePlus className="h-4 w-4" /> Pedir a Fastrax

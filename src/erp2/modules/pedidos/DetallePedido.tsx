@@ -229,7 +229,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
                 : !p.venta_id && p.estado !== "cancelado" ? <span className="text-slate-400"> · gana la comisión cuando se cobre en caja</span> : null}
             </p>
           </div>
-          {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Cancelado: {p.motivo_cancelacion}</p> : null}
+          {p.motivo_cancelacion ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Motivo: {p.motivo_cancelacion}</p> : null}
 
           {/* Pedido a Fastrax: en cola, enviado (con su número y estado) o con error */}
           {p.fastrax ? (

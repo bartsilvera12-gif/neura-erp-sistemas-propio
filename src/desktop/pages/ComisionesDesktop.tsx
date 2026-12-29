@@ -253,9 +253,13 @@ function mergeClientesDelMes(
     const r = g(nombre);
     r.market += Number(com) || 0;
   }
-  return [...m.values()].sort(
-    (a, b) => b.comision - a.comision || b.revenue - a.revenue || b.pendiente - a.pendiente || a.cliente.localeCompare(b.cliente)
-  );
+  // Solo clientes con ALGÚN dato: sin revenue/pendiente/recurrencia/market/comisión no se muestran
+  // (p. ej. movimientos no comisionables como cuotas de suscripción, que llegan con monto 0).
+  return [...m.values()]
+    .filter((r) => r.revenue !== 0 || r.pendiente !== 0 || r.recurrencia !== 0 || r.market !== 0 || r.comision !== 0)
+    .sort(
+      (a, b) => b.comision - a.comision || b.revenue - a.revenue || b.pendiente - a.pendiente || a.cliente.localeCompare(b.cliente)
+    );
 }
 
 /** Map cliente→comisión del Market (Fastrax 3%) para un vendedor; vacío si no hay. */

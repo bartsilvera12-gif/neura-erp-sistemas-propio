@@ -1024,7 +1024,6 @@ export const GUIAS: Guia[] = [
         { t: "Marcalo listo (y entregado, si va por delivery).", marca: "Marcar listo" },
         { t: "Tocá Cobrar en caja para hacer la venta.", marca: "Cobrar en caja" },
       ], ojo: "Si se anula la venta, el pedido vuelve a quedar por cobrar y la comisión se anula." },
-      { texto: "Seguimiento de ventas muestra todo el recorrido en una pantalla: presupuestos por cerrar, pedidos en curso, lo que falta cobrar y lo vendido en el mes." },
     ],
   },
   {

@@ -20,6 +20,8 @@ const PORTADAS: Record<string, Portada> = {
   "/dashboard/proyectos": { imagen: "/portadas/comercial/proyectos-tablero-kanban.webp", color: R, posicion: "50% 20%" },
   "/dashboard/tableros": { imagen: "/portadas/comercial/proyectos-tablero-kanban.webp", color: A, posicion: "50% 60%" },
   "/pedidos": { imagen: "/portadas/finanzas/ordenes-venta-ticket-impreso.webp", color: G, posicion: "50% 50%" },
+  "/ventas/presupuestos": { imagen: "/portadas/comercial/presupuestos-calculadora-notas.webp", color: A, posicion: "50% 62%" },
+  "/ventas/pedidos": { imagen: "/portadas/finanzas/ordenes-compra-caja-pedido.webp", color: M, posicion: "30% 58%" },
   "/pedidos-web": { imagen: "/portadas/comercial/pedidos-web-tienda-online.svg", color: T, posicion: "50% 50%" },
   // Finanzas
   "/ventas": { imagen: "/portadas/configuracion/facturacion-calculadora.webp", color: M },

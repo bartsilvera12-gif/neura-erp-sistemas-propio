@@ -83,6 +83,15 @@ const todos: Job[] = [
     args: ["--confirm", "--concurrency=6", "--img-max=10"],
     running: false,
   },
+  {
+    // Controlador: después de las tareas de la madrugada compara el ERP contra Fastrax y
+    // revisa datos e imágenes. Solo lee; sale con error si encuentra algo grave.
+    name: "control",
+    schedule: process.env.CRON_CONTROL ?? "30 5 * * *",
+    script: "verificar-sync.ts",
+    args: [],
+    running: false,
+  },
 ];
 const jobs = todos.filter((j) => PEDIDOS_AUTO || !JOBS_PEDIDOS.has(j.name));
 

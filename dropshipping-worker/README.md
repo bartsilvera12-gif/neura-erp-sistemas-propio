@@ -9,6 +9,7 @@ DropShipping de Fastrax. Corre 4 tareas (más 2 de pedidos, apagadas por defecto
 | **catalogo** | 03:00 diario | Trae op 4 + op 2 → upsert nombre, descripción, marca, categoría, stock y precio para ~4.6k SKUs. ~5 min. |
 | **categorias-fotos** | 03:30 diario | Reasigna foto representativa a cada categoría con producto activo. ~5s. |
 | **imagenes** | 04:00 domingos | Trae op 3 por SKU + img=1..10 → sube a Supabase Storage (portada + galería). ~30-60 min. |
+| **control** | 05:30 diario | `verificar-sync.ts`: compara stock y precios contra Fastrax, revisa nombres, categorías, características e imágenes (prueba que abran). Solo lee. Con `ALERTA_WEBHOOK_URL` avisa cuando encuentra problemas. |
 
 El catálogo solo desactiva productos de Fastrax (SKU numérico) que ya no vengan; los propios
 de Neura (SKU con letras) no se tocan. También completa las características vacías.

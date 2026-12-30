@@ -91,6 +91,7 @@ function fila(o: Record<string, unknown>) {
     /** Compra de una venta: ya tiene el visto bueno del encargado y espera a Directorio. */
     espera_directorio: o.estado === "solicitada" && !!o.venta_id && !!o.aprobada_at,
     de_venta: !!o.venta_id,
+    es_borrador: o.estado === "borrador",
     pago_estado: o.pago_estado === "confirmado" ? "confirmado" : "pendiente",
     pago_metodo: (o.pago_metodo as string | null) ?? null,
     pago_referencia: (o.pago_referencia as string | null) ?? null,

@@ -16,6 +16,7 @@ import { TZ_PY } from "@/erp2/lib/fecha/paraguay";
 import { ESTADO_OC, type OrdenCompra } from "@/erp2/modules/compras/ordenes";
 import { DetalleOrden } from "./ordenes";
 import { DetalleSolicitud } from "./solicitudes";
+import { DetallePago } from "./por-pagar";
 
 type Tab = "compras" | "ordenes";
 /** Fila de la bandeja de solicitudes de compra (estado 'solicitada' = por aprobar). */
@@ -197,137 +198,142 @@ function OrdenesTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
 }
 
 /* ════════════════ Pestaña Compras (worklist) ════════════════ */
+/** Una fila del listado único: solicitud u orden, con lo que hace falta para saber en qué paso está. */
+type FilaCurso = {
+  id: string; numero_oc: string; fecha: string; proveedor_nombre: string | null; estado: string; total: number; moneda?: string;
+  cantidad_items?: number; usuario_nombre?: string | null; observacion?: string | null;
+  pago_estado?: string; espera_directorio?: boolean; de_venta?: boolean; es_borrador?: boolean;
+};
+type Paso = { orden: number; texto: string; clase: string; accion: "aprobar" | "ver" | "pagar" | "recibir" | "borrador"; boton: string };
+/** En qué paso está la compra y cuál es el botón que le corresponde. */
+function pasoDe(f: FilaCurso, soyDirectorio = false): Paso {
+  if (f.es_borrador) return { orden: 0, texto: "Borrador (sin enviar)", clase: "bg-slate-100 text-slate-600", accion: "borrador", boton: "Ver" };
+  if (f.estado === "solicitada") {
+    if (f.espera_directorio) return soyDirectorio
+      ? { orden: 2, texto: "2 · Espera tu aprobación", clase: "bg-sky-50 text-sky-700", accion: "aprobar", boton: "Aprobar" }
+      : { orden: 2, texto: "2 · Espera a Directorio", clase: "bg-sky-50 text-sky-700", accion: "ver", boton: "Ver" };
+    return { orden: 1, texto: f.de_venta ? "1 · Falta visto bueno" : "1 · Por aprobar", clase: "bg-amber-50 text-amber-700", accion: "aprobar", boton: "Aprobar" };
+  }
+  if (f.pago_estado !== "confirmado" && f.estado === "pendiente") return { orden: 3, texto: "3 · Por pagar", clase: "bg-violet-50 text-violet-700", accion: "pagar", boton: "Pagar" };
+  return { orden: 4, texto: f.estado === "recibida_parcial" ? "4 · Llegó una parte" : "4 · Por recibir", clase: "bg-emerald-50 text-emerald-700", accion: "recibir", boton: "Recibir mercadería" };
+}
+
 function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: number }) {
-  const [ocs, setOcs] = useState<OrdenCompra[]>([]);
-  const [solicitudes, setSolicitudes] = useState<SolicitudFila[]>([]);
+  const [filas, setFilas] = useState<FilaCurso[]>([]);
   const [viendoSol, setViendoSol] = useState<string | null>(null);
+  const [pagando, setPagando] = useState<string | null>(null);
   const [recargaSol, setRecargaSol] = useState(0);
   const [cargando, setCargando] = useState(true);
+  const [soyDirectorio, setSoyDirectorio] = useState(false);
+
+  useEffect(() => {
+    apiFetch<{ es_directorio: boolean }>(`/api/v2/compras/directorio`).then((r) => setSoyDirectorio(!!r.es_directorio)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancel = false;
     setCargando(true);
     Promise.all([
-      apiFetch<{ rows: OrdenCompra[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`).then((r) => r.rows).catch(() => []),
-      apiFetch<{ rows: SolicitudFila[] }>(`/api/v2/compras/solicitudes?estado=solicitada`).then((r) => r.rows).catch(() => []),
-    ]).then(([o, s]) => { if (!cancel) { setOcs(o); setSolicitudes(s); } })
-      .finally(() => { if (!cancel) setCargando(false); });
+      apiFetch<{ rows: FilaCurso[] }>(`/api/ordenes-compra?estado=abiertas&por_pagina=100`).then((r) => r.rows).catch(() => [] as FilaCurso[]),
+      apiFetch<{ rows: FilaCurso[] }>(`/api/v2/compras/solicitudes?estado=solicitada`).then((r) => r.rows).catch(() => [] as FilaCurso[]),
+    ]).then(([o, sol]) => {
+      if (cancel) return;
+      const abiertas = o.filter((x) => x.estado === "pendiente" || x.estado === "recibida_parcial");
+      const vistos = new Set<string>();
+      setFilas([...sol, ...abiertas].filter((x) => (vistos.has(x.id) ? false : (vistos.add(x.id), true))));
+    }).finally(() => { if (!cancel) setCargando(false); });
     return () => { cancel = true; };
   }, [recarga, recargaSol]);
 
-  const porConfirmar = useMemo(() => ocs.filter((o) => o.estado === "pendiente" || o.estado === "recibida_parcial"), [ocs]);
+  // Otra parte de la pantalla (aviso emergente de Directorio) resolvió una compra: refrescar.
+  useEffect(() => {
+    const f = () => setRecargaSol((k) => k + 1);
+    window.addEventListener("neura:compra-resuelta", f);
+    return () => window.removeEventListener("neura:compra-resuelta", f);
+  }, []);
+
+  const ordenadas = useMemo(() => [...filas].sort((a, b) => pasoDe(a).orden - pasoDe(b).orden || String(b.fecha).localeCompare(String(a.fecha))), [filas]);
+  const refrescar = () => setRecargaSol((k) => k + 1);
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold tracking-tight text-slate-900">Compras</h2>
-        <p className="text-xs text-slate-500">Todo en una pantalla: solicitudes por aprobar y órdenes por recibir.</p>
+        <p className="text-xs text-slate-500">Un solo listado. Cada compra avanza por 4 pasos y muestra el botón del paso en el que está.</p>
       </div>
 
-      {/* Solicitudes de compra por APROBAR (el comercial las cargó; Guillermo aprueba/rechaza) */}
       <section className={CARD}>
-        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-white">{solicitudes.length}</span>
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800">Solicitudes de compra por aprobar</h3>
-            <p className="text-xs text-slate-500">Pedidos que cargó el equipo. Revisá cada uno y aprobalo (o rechazalo con motivo). Al aprobar baja a "por recibir"; si lo cargó un comercial, al recibirse pasa a Órdenes de venta.</p>
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-[var(--brand)] px-2 text-xs font-bold text-white">{ordenadas.length}</span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-slate-800">Compras en curso</h3>
+            <p className="text-xs text-slate-500">
+              <b className="text-amber-700">1</b> Visto bueno de Compras → <b className="text-sky-700">2</b> Aprueba Directorio → <b className="text-violet-700">3</b> Se paga → <b className="text-emerald-700">4</b> Se recibe la mercadería (entra al stock).
+            </p>
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[900px] text-left text-sm">
             <thead className={THEAD}>
               <tr>
                 <th className={`${TH} pl-5`}>N° OC</th>
                 <th className={TH}>Fecha</th>
                 <th className={TH}>Proveedor</th>
-                <th className={TH}>Solicitó</th>
+                <th className={TH}>Detalle</th>
                 <th className={`${TH} text-center`}>Ítems</th>
-                <th className={`${TH} text-right`}>Total est.</th>
+                <th className={`${TH} text-right`}>Costo</th>
+                <th className={TH}>Paso</th>
                 <th className={`${TH} pr-5 text-right`} />
               </tr>
             </thead>
             <tbody>
-              {cargando && solicitudes.length === 0 ? (
-                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
-              ) : solicitudes.length === 0 ? (
-                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">No hay solicitudes por aprobar.</td></tr>
-              ) : solicitudes.map((s) => (
-                <tr key={s.id} onClick={() => setViendoSol(s.id)} className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                  <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{s.numero_oc}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(s.fecha)}</td>
-                  <td className="px-3 py-3 font-semibold text-slate-800">{s.proveedor_nombre ?? "—"}</td>
-                  <td className="px-3 py-3 text-xs text-slate-600">{s.usuario_nombre ?? "—"}</td>
-                  <td className="px-3 py-3 text-center tabular-nums text-slate-600">{s.cantidad_items ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{s.moneda === "USD" ? usd(s.total) : gs(s.total)}</td>
-                  <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
-                    <button onClick={(ev) => { ev.stopPropagation(); setViendoSol(s.id); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>Revisar</button>
-                  </td>
-                </tr>
-              ))}
+              {cargando && ordenadas.length === 0 ? (
+                <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
+              ) : ordenadas.length === 0 ? (
+                <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-400">No hay compras en curso.</td></tr>
+              ) : ordenadas.map((o) => {
+                const p = pasoDe(o, soyDirectorio);
+                const abrir = () => (p.accion === "aprobar" || p.accion === "ver" ? setViendoSol(o.id) : p.accion === "pagar" ? setPagando(o.id) : onVer(o.id));
+                return (
+                  <tr key={o.id} onClick={abrir} className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
+                    <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{o.numero_oc}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(o.fecha)}</td>
+                    <td className="px-3 py-3 font-semibold text-slate-800">{o.proveedor_nombre ?? "—"}</td>
+                    <td className="max-w-[260px] px-3 py-3 text-xs text-slate-600"><span className="line-clamp-2">{o.observacion || (o.usuario_nombre ? `Pidió ${o.usuario_nombre}` : "—")}</span></td>
+                    <td className="px-3 py-3 text-center tabular-nums text-slate-600">{o.cantidad_items ?? "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? montoOC(o) : "—"}</td>
+                    <td className="px-3 py-3"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${p.clase}`}>{p.texto}</span></td>
+                    <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
+                      {p.accion === "recibir" ? (
+                        <Link href={`/compras/nueva?oc=${o.id}`} onClick={(ev) => ev.stopPropagation()}
+                          className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>
+                          <PackageCheck className="h-3.5 w-3.5" /> {p.boton}
+                        </Link>
+                      ) : (p.accion === "ver" || p.accion === "borrador") ? (
+                        <button onClick={(ev) => { ev.stopPropagation(); abrir(); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-600 hover:border-slate-300">{p.boton}</button>
+                      ) : (
+                        <button onClick={(ev) => { ev.stopPropagation(); abrir(); }} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>{p.boton}</button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </section>
 
-      {/* Worklist: OC por confirmar */}
-      <section className={CARD}>
-        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-[var(--brand)] px-2 text-xs font-bold text-white">{porConfirmar.length}</span>
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800">Órdenes aprobadas por recibir</h3>
-            <p className="text-xs text-slate-500">Ya están aprobadas: cuando llegue la mercadería, registrá lo que llegó (entra al stock).</p>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
-            <thead className={THEAD}>
-              <tr>
-                <th className={`${TH} pl-5`}>N° OC</th>
-                <th className={TH}>Fecha</th>
-                <th className={TH}>Proveedor</th>
-                <th className={`${TH} text-center`}>Ítems</th>
-                <th className={`${TH} text-right`}>Total</th>
-                <th className={TH}>Estado</th>
-                <th className={`${TH} pr-5 text-right`} />
-              </tr>
-            </thead>
-            <tbody>
-              {cargando && porConfirmar.length === 0 ? (
-                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">Cargando…</td></tr>
-              ) : porConfirmar.length === 0 ? (
-                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">No hay órdenes pendientes de recibir.</td></tr>
-              ) : porConfirmar.map((o) => (
-                <tr key={o.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                  <td className="whitespace-nowrap py-3 pl-5 font-mono text-xs font-semibold text-slate-800">{o.numero_oc}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{fechaCorta(o.fecha)}</td>
-                  <td className="px-3 py-3 font-semibold text-slate-800">{o.proveedor_nombre}</td>
-                  <td className="px-3 py-3 text-center tabular-nums text-slate-600">{o.cantidad_items ?? o.items?.length ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{Number(o.total) ? montoOC(o) : "—"}</td>
-                  <td className="px-3 py-3"><Pill e={o.estado} /></td>
-                  <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
-                    <button onClick={() => onVer(o.id)} className="text-[var(--brand)] hover:underline">Revisar</button>
-                    <Link href={`/compras/nueva?oc=${o.id}`}
-                      className="ml-3 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-white" style={{ backgroundColor: "var(--brand)" }}>
-                      <PackageCheck className="h-3.5 w-3.5" /> Recibir mercadería
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Facturas registradas → ahora viven en el reporte de Compras */}
+      {/* Facturas registradas → viven en el reporte de Compras */}
       <Link href="/reportes/compras" className={`${CARD} flex items-center justify-between gap-3 px-4 py-4 transition hover:border-[var(--brand)]/50`}>
         <div>
           <h3 className="text-sm font-semibold text-slate-800">Facturas de proveedor registradas</h3>
-          <p className="text-xs text-slate-500">Se movieron al reporte de Compras: lista completa con filtros por fecha/proveedor/pago/estado y buscador.</p>
+          <p className="text-xs text-slate-500">Están en el reporte de Compras: lista completa con filtros por fecha, proveedor, pago y estado.</p>
         </div>
         <span className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ backgroundColor: "var(--brand)" }}>Ver reporte →</span>
       </Link>
 
-      {viendoSol ? <DetalleSolicitud id={viendoSol} onClose={() => setViendoSol(null)} onCambio={() => { setViendoSol(null); setRecargaSol((k) => k + 1); }} /> : null}
+      {viendoSol ? <DetalleSolicitud id={viendoSol} onClose={() => setViendoSol(null)} onCambio={() => { setViendoSol(null); refrescar(); }} /> : null}
+      {pagando ? <DetallePago id={pagando} onClose={() => setPagando(null)} onCambio={refrescar} /> : null}
     </div>
   );
 }

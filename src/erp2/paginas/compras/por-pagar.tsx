@@ -169,7 +169,7 @@ export default function PorPagarPage() {
   );
 }
 
-function DetallePago({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
+export function DetallePago({ id, onClose, onCambio }: { id: string; onClose: () => void; onCambio: () => void }) {
   const [o, setO] = useState<Detalle | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

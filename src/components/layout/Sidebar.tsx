@@ -157,6 +157,7 @@ const MENU_STRUCTURE: MenuItem[] = [
     children: [
       { label: "Bandeja", href: "/dashboard/conversaciones", exactMatch: true },
       { label: "Bot ATC", href: "/dashboard/conversaciones/bot-atc", exactMatch: true },
+      { label: "Configuración del bot", href: "/dashboard/conversaciones/bot-atc/configuracion", exactMatch: true },
     ],
   },
   {

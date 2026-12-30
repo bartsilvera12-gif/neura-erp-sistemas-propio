@@ -125,7 +125,7 @@ export default function BotAtcClient() {
   return (
     <div className="mx-auto max-w-6xl p-6 space-y-5">
       <div className="flex items-center gap-3">
-        <Link href="/dashboard/conversaciones" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Volver">
+        <Link href="/dashboard/conversaciones/bot-atc" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Volver">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600">

@@ -88,7 +88,7 @@ export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: numb
         </button>
       </div>
       <Link
-        href="/dashboard/conversaciones/bot-atc"
+        href="/dashboard/conversaciones/bot-atc/configuracion"
         className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
           atc.activo ? "text-emerald-700 hover:bg-emerald-50" : "text-slate-500 hover:bg-slate-100"
         }`}

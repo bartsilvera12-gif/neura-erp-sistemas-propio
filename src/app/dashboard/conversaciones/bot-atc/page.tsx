@@ -1,7 +1,7 @@
-import BotAtcClient from "./BotAtcClient";
+import BotAtcDashboard from "./BotAtcDashboard";
 
 export const dynamic = "force-dynamic";
 
 export default function BotAtcPage() {
-  return <BotAtcClient />;
+  return <BotAtcDashboard />;
 }

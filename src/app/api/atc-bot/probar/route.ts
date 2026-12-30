@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { accesoAtcBot } from "@/lib/atc-bot/acceso";
 import { enHorarioAtencion } from "@/lib/atc-bot/config";
 import { pensarRespuesta, type MensajeCharla } from "@/lib/atc-bot/motor";
+import { anotarGastosA } from "@/lib/atc-bot/gastos";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
     clienteNombre = c.empresa?.trim() || c.nombre?.trim() || null;
     proyectos = ((pr ?? []) as { id: string; titulo: string | null }[]).map((p) => ({ id: p.id, titulo: p.titulo ?? "Sistema" }));
   }
+  anotarGastosA(a.empresaId, "prueba");
   try {
     const decision = await pensarRespuesta({
       charla,

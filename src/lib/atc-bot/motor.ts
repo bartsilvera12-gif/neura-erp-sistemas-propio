@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { anotarGasto } from "./gastos";
 
 /**
  * El "cerebro" del bot de ATC. No toca la base ni manda nada: recibe la charla y
@@ -352,8 +353,11 @@ export async function pensarRespuesta(args: {
   }
   // Algunos modelos no aceptan forzar la herramienta (tool_choice "tool"/"any"): se pide en
   // las instrucciones, con tool_choice "auto", y se reintenta una vez si no la usó.
-  const llamar = (msgs: Anthropic.MessageParam[]) =>
-    anthropic.messages.create({ model: MODELO, max_tokens: 4000, system, tools: [HERRAMIENTA], tool_choice: { type: "auto" }, messages: msgs });
+  const llamar = async (msgs: Anthropic.MessageParam[]) => {
+    const resp = await anthropic.messages.create({ model: MODELO, max_tokens: 4000, system, tools: [HERRAMIENTA], tool_choice: { type: "auto" }, messages: msgs });
+    void anotarGasto(MODELO, resp.usage, "respuesta");
+    return resp;
+  };
   let r = await llamar(mensajes);
   let uso = r.content.find((b) => b.type === "tool_use") as Anthropic.ToolUseBlock | undefined;
   if (!uso) {
@@ -481,6 +485,7 @@ ${args.tickets.map((t) => `Pedido #${t.numero}: ${t.asunto}\nPreguntas del equip
         },
       ],
     });
+    void anotarGasto(MODELO, r.usage, "redactar");
     const texto = r.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
@@ -538,6 +543,7 @@ ${args.tickets.map((t) => `- #${t.numero}: ${t.asunto}${t.descripcion ? "\n  Det
         },
       ],
     });
+    void anotarGasto(MODELO, r.usage, "redactar");
     const texto = r.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)

@@ -10,6 +10,7 @@ import { crearTipificacionConTicket } from "@/lib/soporte/tipificacion-ticket";
 import { avisarPorPush } from "@/lib/cc/push-usuarios";
 import { transcribirAudio, transcripcionConfigurada } from "./transcribir";
 import { AUTOMATION_SOURCE_BOT, enHorarioAtencion, leerConfigAtcBot, type AtcBotConfig } from "./config";
+import { anotarGastosA } from "./gastos";
 import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla, type TipoCierre } from "./motor";
 import { ESTADO_PARA_CLIENTE, limpiarAsunto, moverTicket } from "./tickets-resueltos";
 import { adjuntarAlTicket, adjuntosDelCliente, agregarNotaATicket, preguntasPendientes, registrarRespuestaCliente, ticketsRecibiendoDatos } from "./tickets-preguntas";
@@ -364,6 +365,7 @@ export async function atenderConversacionAtc(args: {
     const sb = await getChatServiceClientForEmpresa(args.empresaId);
     const cfg = await leerConfigAtcBot(sb, args.empresaId);
     if (!cfg.activo) return;
+    anotarGastosA(args.empresaId, "chat");
 
     const { data: c } = await sb
       .from("chat_conversations")

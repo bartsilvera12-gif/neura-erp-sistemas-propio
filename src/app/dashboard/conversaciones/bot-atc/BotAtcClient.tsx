@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Bot, Send, Ticket, UserRound, AlertTriangle, RotateCcw, Loader2 } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+import GastoBotAtc from "@/components/atc-bot/GastoBotAtc";
 
 type Config = {
   activo: boolean;
@@ -133,6 +134,9 @@ export default function BotAtcClient() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Bot de Atención al Cliente</h1>
           <p className="text-sm text-slate-500">Asistente virtual con IA para la cola de Atención al Cliente.</p>
+        </div>
+        <div className="ml-auto">
+          <GastoBotAtc />
         </div>
       </div>
 

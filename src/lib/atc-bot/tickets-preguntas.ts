@@ -10,6 +10,7 @@ import { SOPORTE_BUCKET, pathArchivoTicket, registrarHistorial } from "@/lib/sop
 import { eventoDeTransicion } from "@/lib/soporte/dominio";
 import { AUTOMATION_SOURCE_BOT, leerConfigAtcBot, type AtcBotConfig } from "./config";
 import { redactarPreguntasTickets } from "./motor";
+import { anotarGastosA } from "./gastos";
 import { limpiarAsunto } from "./tickets-resueltos";
 
 /**
@@ -125,6 +126,7 @@ export async function preguntarTicketsFaltaInfo(empresaId: string): Promise<numb
   const sb = await getChatServiceClientForEmpresa(empresaId);
   const cfg = await leerConfigAtcBot(sb, empresaId);
   if (!cfg.activo) return 0;
+  anotarGastosA(empresaId, "preguntas");
 
   const desde = new Date(Date.now() - DIAS_ATRAS * 24 * 3600_000).toISOString();
   const { data: ts } = await sb

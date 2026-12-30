@@ -9,6 +9,7 @@ import { registrarHistorial } from "@/lib/soporte/servidor";
 import { eventoDeTransicion } from "@/lib/soporte/dominio";
 import { AUTOMATION_SOURCE_BOT, leerConfigAtcBot, type AtcBotConfig } from "./config";
 import { redactarAvisoResueltos } from "./motor";
+import { anotarGastosA } from "./gastos";
 
 /**
  * Bot de ATC y tickets resueltos:
@@ -82,6 +83,7 @@ export async function avisarTicketsResueltos(empresaId: string): Promise<number>
   const sb = await getChatServiceClientForEmpresa(empresaId);
   const cfg = await leerConfigAtcBot(sb, empresaId);
   if (!cfg.activo) return 0;
+  anotarGastosA(empresaId, "aviso_resuelto");
 
   const desde = new Date(Date.now() - DIAS_ATRAS * 24 * 3600_000).toISOString();
   const { data: ts } = await sb

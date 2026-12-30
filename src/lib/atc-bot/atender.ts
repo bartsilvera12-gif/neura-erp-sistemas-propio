@@ -584,13 +584,23 @@ export async function atenderConversacionAtc(args: {
     const quedanPorConfirmar =
       pendientes.some((p) => !decision.tickets_confirmados.includes(p.numero) && !decision.tickets_con_problema.includes(p.numero)) ||
       preguntas.some((p) => !decision.respuestas_tickets.some((r) => r.numero === p.numero));
+    // Si después del pedido de asesor se le avisó que lo suyo quedó resuelto y ahora lo confirma,
+    // ese pedido ya no está pendiente: el tema terminó.
+    const resueltoTrasPedido = Boolean(
+      conv.atc_bot_pidio_asesor_at &&
+        pendientes.some(
+          (p) => decision.tickets_confirmados.includes(p.numero) && new Date(p.avisado_at) > new Date(conv.atc_bot_pidio_asesor_at as string)
+        )
+    );
     const pidioAsesorSinRespuesta = Boolean(
+      !resueltoTrasPedido &&
       conv.atc_bot_pidio_asesor_at &&
         Date.now() - new Date(conv.atc_bot_pidio_asesor_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000 &&
         (!ultimoAsesor || new Date(ultimoAsesor.created_at) < new Date(conv.atc_bot_pidio_asesor_at))
     );
     if (decision.cerrar_chat && decision.respuesta && !pasar && !quedanPorConfirmar && !pidioAsesorSinRespuesta) {
       await finalizarChat(sb, cfg, conv, decision.cerrar_chat);
+      if (resueltoTrasPedido) await sb.from("chat_conversations").update({ atc_bot_pidio_asesor_at: null }).eq("id", conv.id);
     }
 
     if (pasar) {

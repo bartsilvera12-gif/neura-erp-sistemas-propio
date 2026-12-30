@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Copy, FileDown, Loader2, MessageCircle, Pencil, Phone, Receipt, RotateCcw, XCircle } from "lucide-react";
+import { ChevronDown, AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Copy, FileDown, Loader2, MessageCircle, Pencil, Phone, RotateCcw, XCircle } from "lucide-react";
 import { Drawer } from "@/erp2/components/Drawer";
 import { apiBlob, apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
@@ -100,12 +100,8 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
         <>
           <button type="button" onClick={() => setRechazando(true)} className="mr-auto rounded-xl px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50">El cliente no lo quiso</button>
           <button type="button" disabled={!!ocupado} onClick={() => router.push(`/ventas/pedidos/nuevo?presupuesto=${encodeURIComponent(p.id)}`)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50" style={{ borderColor: TEAL, color: TEAL }}>
-            <ClipboardList className="h-4 w-4" /> Pasar a pedido
-          </button>
-          <button type="button" disabled={!!ocupado} onClick={() => router.push(`/caja/nueva?presupuesto_venta=${encodeURIComponent(p.id)}`)}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50" style={{ backgroundColor: TEAL }}>
-            <Receipt className="h-4 w-4" /> Cobrar en caja
+            <ClipboardList className="h-4 w-4" /> Pasar a pedido
           </button>
         </>
       ) : reabrible ? (
@@ -140,8 +136,8 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
               {p.enviado_at ? <span className="text-xs text-slate-500">Enviado el {fechaHora(p.enviado_at)}</span> : null}
             </div>
             <p className="mt-2 text-sm text-slate-700">
-              {p.estado === "pendiente" ? "Esperando la respuesta del cliente. Mandáselo por WhatsApp o en PDF; cuando acepte, pasalo a pedido o cobralo en caja."
-                : p.estado === "aceptado" ? "El cliente aceptó. Pasalo a pedido si hay que prepararlo o entregarlo, o cobralo directo en caja."
+              {p.estado === "pendiente" ? "Esperando la respuesta del cliente. Mandáselo por WhatsApp o en PDF; cuando acepte, pasalo a pedido: el cobro en caja se hace desde el pedido."
+                : p.estado === "aceptado" ? "El cliente aceptó. Pasalo a pedido: desde el pedido se cobra en caja."
                 : p.estado === "vencido" ? "Se pasó la fecha de validez. Si el cliente sigue interesado, reabrilo: se mantienen los precios y vale una semana más."
                 : p.estado === "rechazado" ? `El cliente no avanzó${p.rechazo_motivo ? `: ${p.rechazo_motivo}` : "."}`
                 : p.venta ? `Se cobró en caja: venta ${p.venta.numero_control}.`
@@ -228,7 +224,7 @@ export function DetallePresupuesto({ id, onClose, onCambio, onAbrir }: { id: str
             </div>
             {abierto && sinStock.length ? (
               <p className="mt-2 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Hoy no alcanza el stock de {sinStock.length === 1 ? "un producto" : `${sinStock.length} productos`}: revisalo antes de pasarlo a pedido o cobrarlo.
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Hoy no alcanza el stock de {sinStock.length === 1 ? "un producto" : `${sinStock.length} productos`}: revisalo antes de pasarlo a pedido.
               </p>
             ) : null}
           </section>

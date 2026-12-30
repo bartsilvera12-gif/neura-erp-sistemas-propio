@@ -69,7 +69,7 @@ export default function Presupuestos() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: TEAL }}>Ventas</p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Presupuestos</h1>
           <p className="mt-1 text-[13px] text-slate-500 sm:text-sm">
-            Armalo, mandáselo al cliente y, cuando acepte, pasalo a pedido o cobralo en caja. {porCerrar > 0 ? <strong className="text-slate-700">{porCerrar} por cerrar.</strong> : null}
+            Armalo, mandáselo al cliente y, cuando acepte, pasalo a pedido (desde ahí se cobra en caja). {porCerrar > 0 ? <strong className="text-slate-700">{porCerrar} por cerrar.</strong> : null}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

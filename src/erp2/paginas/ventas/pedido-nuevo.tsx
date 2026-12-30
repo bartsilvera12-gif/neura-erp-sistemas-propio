@@ -18,6 +18,7 @@ import { rucFacturaEstado } from "@/erp2/modules/empresa/tipos";
 import { Especificaciones, filasEspecificaciones } from "@/erp2/components/Especificaciones";
 import { ALTO_MAX_MODAL, CapaModal } from "@/erp2/components/CapaModal";
 import { clienteConfig } from "@/erp2/cliente.config";
+import { NuevoCliente } from "@/erp2/modules/clientes/NuevoCliente";
 import { fechaEntregaSugerida, type ConfigDelivery } from "@/lib/delivery/fecha-entrega";
 import { gs, METODOS_PAGO } from "@/erp2/modules/pedidos/comun";
 import { CamposCiudadBarrio } from "@/erp2/modules/geo/CamposCiudadBarrio";
@@ -208,6 +209,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [qCliente, setQCliente] = useState("");
+  const [creandoCliente, setCreandoCliente] = useState(false);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   /** Cédula o RUC: viaja con la venta hasta la caja, para facturar. */
@@ -354,11 +356,9 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
     setDocumento("");
   }
 
-  /** Lo escrito en el buscador pasa a ser el nombre de un cliente nuevo. */
+  /** Cliente nuevo: se crea en una ventana (queda cargado en Clientes) y se elige solo. */
   function usarComoNuevo() {
-    setNombre(qCliente.trim());
-    setQCliente("");
-    telRef.current?.focus();
+    setCreandoCliente(true);
   }
 
   function agregar(p: Producto) {
@@ -393,8 +393,7 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
   async function guardar() {
     setError(null);
-    if (!cliente && !nombre.trim()) return setError("Elegí un cliente o escribí el nombre del cliente nuevo");
-    if (!cliente && telefono.replace(/\D/g, "").length < 6) { telRef.current?.focus(); return setError("Cargá el teléfono del cliente nuevo"); }
+    if (!cliente && !nombre.trim()) return setError("Elegí un cliente o creá uno nuevo con el botón “Crear cliente nuevo”");
     if (lineas.length === 0) return setError("Agregá al menos un producto");
     if (modalidad === "delivery" && !direccion.trim()) return setError("Indicá la dirección de entrega");
     if (esPresu && !validoHasta) return setError("Indicá hasta cuándo vale el presupuesto");
@@ -478,8 +477,22 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
 
       {/* Cliente */}
       <section className={CARD}>
-        <Paso n={1} titulo="Cliente y vendedor" ayuda="Buscá uno que ya esté cargado. Si es nuevo, el nombre y el teléfono son obligatorios." />
-        {cliente ? (
+        <Paso n={1} titulo="Cliente y vendedor" ayuda="Buscá uno que ya esté cargado. Si es nuevo, crealo con el botón “Crear cliente nuevo”." />
+        {!cliente && nombre.trim() ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-400 text-sm font-bold text-white">
+              {nombre.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-slate-900">{nombre}</p>
+              <p className="truncate text-xs text-slate-500">{[documento, telefono].filter(Boolean).join(" · ") || "Sin datos de contacto"} · todavía sin ficha en Clientes</p>
+            </div>
+            <button type="button" onClick={quitarCliente}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900">
+              <X className="h-3.5 w-3.5" /> Cambiar cliente
+            </button>
+          </div>
+        ) : cliente ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: TEAL }}>
               {cliente.nombre.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
@@ -494,7 +507,8 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
             </button>
           </div>
         ) : (
-          <div className="relative">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
             <input autoFocus value={qCliente} onChange={(e) => setQCliente(e.target.value)} placeholder="Buscar cliente por nombre, RUC, cédula o teléfono" autoComplete="off"
               className={`${INPUT} py-3 pl-11 text-base`} />
@@ -513,28 +527,31 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
                 {!clientes.cargando && clientes.res.length === 0 ? <p className="px-3 py-2 text-sm text-slate-500">No hay ningún cliente cargado con ese dato.</p> : null}
                 <button type="button" onClick={usarComoNuevo}
                   className="mt-1 flex w-full items-center gap-3 rounded-xl border-t border-slate-100 px-3 py-2.5 text-left text-sm font-semibold text-[var(--brand)] hover:bg-slate-50">
-                  <UserPlus className="h-4 w-4 shrink-0" /> Cargar “{qCliente.trim()}” como cliente nuevo
+                  <UserPlus className="h-4 w-4 shrink-0" /> Crear “{qCliente.trim()}” como cliente nuevo
                 </button>
               </div>
             ) : null}
           </div>
+          <button type="button" onClick={usarComoNuevo}
+            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm hover:brightness-95" style={{ backgroundColor: TEAL }}>
+            <UserPlus className="h-4 w-4" /> Crear cliente nuevo
+          </button>
+          </div>
         )}
-        <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
-          {cliente ? null : (
-            <div>
-              <label className={LABEL}>Nombre del cliente <span className="text-rose-500">*</span></label>
-              <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} placeholder="Nombre y apellido" />
-            </div>
-          )}
-          <div>
-            <label className={LABEL}>Teléfono / WhatsApp{cliente ? ` para este ${destino}` : ""}{cliente ? null : <span className="text-rose-500"> *</span>}</label>
-            <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
-          </div>
-          <div>
-            <label className={LABEL} htmlFor="documento-venta">Cédula o RUC</label>
-            <input id="documento-venta" value={documento} onChange={(e) => setDocumento(e.target.value)} className={INPUT} placeholder="4123456 o 80012345-6" />
-            {avisoDoc ? <p className="mt-1 text-xs text-amber-700">{avisoDoc}</p> : <p className="mt-1 text-xs text-slate-400">Con RUC se le factura en caja.</p>}
-          </div>
+        <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${cliente || nombre.trim() ? "lg:grid-cols-3" : ""}`}>
+          {cliente || nombre.trim() ? (
+            <>
+              <div>
+                <label className={LABEL}>Teléfono / WhatsApp para este {destino}</label>
+                <input ref={telRef} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="0981 123 456" inputMode="tel" />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="documento-venta">Cédula o RUC</label>
+                <input id="documento-venta" value={documento} onChange={(e) => setDocumento(e.target.value)} className={INPUT} placeholder="4123456 o 80012345-6" />
+                {avisoDoc ? <p className="mt-1 text-xs text-amber-700">{avisoDoc}</p> : <p className="mt-1 text-xs text-slate-400">Con RUC se le factura en caja.</p>}
+              </div>
+            </>
+          ) : null}
           {/* Vendedor (comisión): un vendedor queda fijo con su usuario; solo un administrador elige. */}
           <div>
             <label className={LABEL} htmlFor="vendedor-venta">Vendedor{eligeVendedor ? "" : " (tu usuario)"}</label>
@@ -549,6 +566,18 @@ export function FormularioVenta({ modo }: { modo: "pedido" | "presupuesto" }) {
           </div>
         </div>
       </section>
+
+      {creandoCliente ? (
+        <NuevoCliente
+          exigirTelefono
+          inicial={{ nombre: qCliente.trim() || undefined }}
+          onClose={() => setCreandoCliente(false)}
+          onCreado={(c) => {
+            setCreandoCliente(false);
+            elegirCliente({ id: c.id, nombre: c.razon_social || c.nombre, telefono: c.telefono ?? null, email: c.email ?? null, documento: c.documento ?? null, ruc: c.ruc ?? null, direccion: c.direccion ?? null, ciudad: c.ciudad ?? null });
+          }}
+        />
+      ) : null}
 
       {esPresu ? (
       <section className={CARD}>

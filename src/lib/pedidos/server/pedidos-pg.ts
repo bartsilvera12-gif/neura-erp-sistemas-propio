@@ -678,7 +678,7 @@ export async function listarPorCobrar(pool: Pool, empresaId: string) {
        LEFT JOIN neura.usuarios u ON u.id = p.vendedor_usuario_id
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
       WHERE p.empresa_id = $1::uuid AND p.venta_id IS NULL
-        AND p.estado IN ('entregado', 'listo')
+        AND p.estado IN ('entregado', 'listo', 'confirmado', 'pedido_proveedor')
         -- Con productos de Fastrax sin pedir, todavía no se cobra.
         AND (p.estado = 'entregado' OR p.orden_compra_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$'))
       ORDER BY p.updated_at

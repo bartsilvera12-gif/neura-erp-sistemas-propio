@@ -1016,13 +1016,13 @@ export const GUIAS: Guia[] = [
         { t: "Descargar PDF baja el presupuesto para mandárselo al cliente.", marca: "Descargar PDF" },
         { t: "Enviar por WhatsApp abre el chat con el mensaje ya escrito.", d: "El PDF se adjunta a mano en el chat.", marca: "Enviar por WhatsApp" },
         { t: "Cuando el cliente confirme, tocá El cliente aceptó.", marca: "El cliente aceptó" },
-        { t: "Pasar a pedido: si hay que prepararlo, pedirlo a Fastrax o entregarlo.", marca: "Pasar a pedido" },
-        { t: "Cobrar en caja: si el cliente paga y se lo lleva en el momento.", marca: "Cobrar en caja" },
+        { t: "Pasar a pedido: es el paso que sigue siempre. Desde el pedido se pide a Fastrax y se cobra en caja.", marca: "Pasar a pedido" },
+        
         { t: "Si no avanzó, tocá El cliente no lo quiso y escribí el motivo.", marca: "El cliente no lo quiso" },
       ], consejo: "La comisión es de quien armó el presupuesto y se gana cuando la venta se cobra en caja." },
       { texto: "En el pedido:", pasos: [
         { t: "Confirmalo. Si tiene productos de Fastrax aparece Pedir a Fastrax.", d: "Es un pedido real al proveedor: en menos de un minuto se ve el número de pedido de Fastrax.", marca: "Pedir a Fastrax" },
-        { t: "Tocá Cobrar en caja para hacer la venta: el pedido queda entregado y cobrado.", d: "Si no cobrás vos, tocá Enviar a caja y el pedido le aparece al cajero. Con delivery se puede cobrar antes de enviarlo o después de entregado.", marca: "Cobrar en caja" },
+        { t: "Tocá Cobrar en caja para hacer la venta: el pedido queda entregado y cobrado.", d: "Si no cobrás vos, el pedido confirmado ya le aparece al cajero en la lista de Caja. Con delivery se puede cobrar antes de enviarlo o después de entregado.", marca: "Cobrar en caja" },
       ], ojo: "Si se anula la venta, el pedido vuelve a quedar por cobrar y la comisión se anula." },
     ],
   },

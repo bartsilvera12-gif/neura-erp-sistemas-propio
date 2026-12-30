@@ -119,7 +119,7 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === "ftx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />} Pedir a Fastrax
             </button>
           ) : null}
-          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => t === "listo" && p.falta_pedir_fastrax ? null : t === "listo" && p.puede_cobrar ? (
+          {p.transiciones.filter((t) => t !== "cancelado" && t !== "pedido_proveedor").map((t) => t === "listo" && (p.falta_pedir_fastrax || p.modalidad === "retiro") ? null : t === "listo" && p.puede_cobrar ? (
             <button key={t} type="button" disabled={!!ocupado} onClick={() => void cambiar(t)} title={p.modalidad === "retiro" ? "Lo deja en la lista de Caja para que lo cobre el cajero" : "Listo para que salga el repartidor"}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {p.modalidad === "retiro" ? "Enviar a caja" : "Marcar listo"}

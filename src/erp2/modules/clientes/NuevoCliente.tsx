@@ -19,11 +19,14 @@ export function NuevoCliente({
   onClose,
   onCreado,
   inicial,
+  exigirTelefono = false,
 }: {
   onClose: () => void;
   onCreado: (c: Cliente) => void;
   /** Datos precargados (ej. desde la ficha de un chat: nombre y teléfono del contacto). */
   inicial?: { nombre?: string; telefono?: string };
+  /** Pedidos y presupuestos: sin teléfono no se puede avisar al cliente. */
+  exigirTelefono?: boolean;
 }) {
   const [nombre, setNombre] = useState(inicial?.nombre ?? "");
   const [tipo, setTipo] = useState<"persona" | "empresa">("persona");
@@ -39,6 +42,7 @@ export function NuevoCliente({
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     if (!nombre.trim()) return;
+    if (exigirTelefono && telefono.replace(/\D/g, "").length < 6) { setError("Cargá el teléfono del cliente."); return; }
     // Empresa: el documento es su RUC y tiene que dar el dígito verificador (sin RUC válido no hay factura).
     if (rucEmpresaMal) { const v = validarRuc(documento); setError(`RUC: ${"mensaje" in v ? v.mensaje : "no es válido"}.`); return; }
     setBusy(true);
@@ -90,8 +94,8 @@ export function NuevoCliente({
             {pareceRuc ? <AyudaRuc valor={documento} aviso={tipo !== "empresa"} onUsar={(r) => { setDocumento(r); setError(null); }} /> : null}
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-slate-600">Teléfono</span>
-            <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder="Opcional" />
+            <span className="mb-1 block text-xs font-medium text-slate-600">Teléfono{exigirTelefono ? " *" : ""}</span>
+            <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} className={INPUT} placeholder={exigirTelefono ? "0981 123 456" : "Opcional"} />
           </label>
         </div>
 

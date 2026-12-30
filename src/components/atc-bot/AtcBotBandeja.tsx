@@ -94,7 +94,9 @@ export function AtcModoSelector({
   lista?: { id: string; queue_id?: string | null }[];
 }) {
   if (!atc.visible) return null;
-  const contar = (m: AtcModo) => (lista ? filtrarPorModoAtc({ ...atc, modo: m }, lista).length : m === atc.modo ? total : null);
+  // La bandeja se pide filtrada por la pestaña (PM / Nora), así que sólo se sabe el número de la activa.
+  void lista;
+  const contar = (m: AtcModo) => (m === atc.modo ? total : null);
   const enBot = atc.botIds.size;
   const btn = (activo: boolean) =>
     `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
@@ -106,7 +108,7 @@ export function AtcModoSelector({
         {atc.pmQueueId ? (
           <button type="button" className={btn(atc.modo === "pm")} onClick={() => atc.setModo("pm")}>
             <Briefcase className="h-3.5 w-3.5" /> PM
-            <span className="text-slate-400">{contar("pm")}</span>
+            {contar("pm") != null ? <span className="text-slate-400">{contar("pm")}</span> : null}
           </button>
         ) : null}
         <button type="button" className={btn(atc.modo === "asesor")} onClick={() => atc.setModo("asesor")}>

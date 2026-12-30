@@ -1553,6 +1553,8 @@ export function ConversacionesClient({
   const [listLimit, setListLimit] = useState(50);
   const debouncedQRef = useRef("");
   const listLimitRef = useRef(50);
+  /** Pestañas PM / Nora: la bandeja se pide ya filtrada por esa cola (si no, sus chats quedan fuera de los primeros 50). */
+  const atcColaRef = useRef<string | null>(null);
   debouncedQRef.current = debouncedQ;
   listLimitRef.current = listLimit;
   /** Feedback "Buscando…" mientras una búsqueda por término está en curso (fetch en vuelo). */
@@ -1734,6 +1736,7 @@ export function ConversacionesClient({
       const qNow = debouncedQRef.current.trim();
       const filters = {
         ...baseFilters,
+        ...(atcColaRef.current && !baseFilters.queue_id ? { queue_id: atcColaRef.current } : {}),
         limit: listLimitRef.current,
         q: qNow ? qNow : null,
         // Deep-link "Nuevo mensaje" desde Finalizadas (?cerradas=1): incluir cerradas en el resultado,
@@ -3233,6 +3236,15 @@ export function ConversacionesClient({
     atcBot.visible && mode === "inbox"
       ? filtrarPorModoAtc(atcBot, conversations)
       : conversations;
+
+  // PM: se trae la cola de PM; Nora: la cola de ATC. Asesor: todo, como siempre.
+  const atcColaPedida = atcBot.visible && mode === "inbox" ? (atcBot.modo === "pm" ? atcBot.pmQueueId : atcBot.modo === "bot" ? atcBot.queueId : null) : null;
+  useEffect(() => {
+    if (atcColaRef.current === atcColaPedida) return;
+    atcColaRef.current = atcColaPedida;
+    void loadConversations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atcColaPedida]);
 
   // Pestaña de Nora: sus chats pueden estar más abajo que los primeros 50 (son más viejos).
   // Si falta alguno y hay más para traer, se amplía la ventana sola hasta encontrarlos.

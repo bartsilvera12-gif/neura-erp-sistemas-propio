@@ -84,6 +84,9 @@ ${abiertos.map((t) => `- #${t.numero} (${t.estado}): ${t.asunto}`).join("\n")}
   return s;
 }
 
+/** Separa la parte fija de las instrucciones (se cachea) de la que cambia por cliente y por minuto. */
+const CORTE_CACHE = "<<<DATOS DE ESTA CHARLA>>>";
+
 function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx: ContextoCliente }): string {
   const proyectos = opts.ctx.proyectos.length
     ? opts.ctx.proyectos
@@ -91,7 +94,6 @@ function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx
         .join("\n")
     : "- (no se reconoció el cliente o no tiene sistemas cargados)";
   return `Sos el asistente virtual de Atención al Cliente de Neura, una empresa paraguaya que vende y da soporte a un ERP web (facturación electrónica SIFEN, caja, ventas, stock, compras, reportes, omnicanal de WhatsApp) y hace páginas web. Hablás con clientes que ya usan el sistema, por WhatsApp.
-Ahora en Asunción es ${new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date())}.
 
 ESTILO (natural, pero profesional)
 - Escribí como escribe una persona de atención al cliente por WhatsApp en Paraguay: cálida, cercana y clara. Tratá de "usted" salvo que el cliente tutee; si el cliente es informal, podés aflojar un poco el tono sin perder el respeto.
@@ -171,6 +173,8 @@ NUNCA
 - Pidas ni repitas contraseñas, códigos de verificación o datos de tarjeta. Si el cliente los manda, decile que no los comparta por chat.
 - Inventes funciones del sistema.
 
+${CORTE_CACHE}
+Ahora en Asunción es ${new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date())}.
 AHORA: ${opts.enHorario ? "estamos en horario de atención" : "estamos FUERA del horario de atención"}.
 CLIENTE: ${opts.ctx.clienteNombre ?? "no identificado"}${opts.ctx.contactoNombre ? ` (contacto de WhatsApp: ${opts.ctx.contactoNombre})` : ""}
 SISTEMAS DEL CLIENTE:
@@ -284,14 +288,24 @@ export async function pensarRespuesta(args: {
   if (!mensajes.length) throw new Error("No hay mensajes del cliente para responder");
 
   const anthropic = new Anthropic();
-  const system = [
+  // Caché de instrucciones: la parte fija (reglas + herramienta) se cobra completa sólo la
+  // primera vez cada ~5 min; lo que cambia (hora, cliente, tickets) va aparte, sin cachear.
+  const [fijo, variable] = instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx }).split(CORTE_CACHE);
+  const system: Anthropic.TextBlockParam[] = [
+    { type: "text", text: fijo.trim(), cache_control: { type: "ephemeral" } },
     {
-      type: "text" as const,
+      type: "text",
       text:
-        instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx }) +
+        (variable ?? "").trim() +
         '\n\nIMPORTANTE: respondé SIEMPRE llamando a la herramienta "decidir" (una sola vez). No escribas texto fuera de ella.',
     },
   ];
+  // También la charla: si el cliente manda otro mensaje enseguida, lo ya leído sale más barato.
+  const ultimo = mensajes[mensajes.length - 1];
+  if (ultimo && Array.isArray(ultimo.content) && ultimo.content.length) {
+    const b = ultimo.content[ultimo.content.length - 1] as Anthropic.TextBlockParam;
+    b.cache_control = { type: "ephemeral" };
+  }
   // Algunos modelos no aceptan forzar la herramienta (tool_choice "tool"/"any"): se pide en
   // las instrucciones, con tool_choice "auto", y se reintenta una vez si no la usó.
   const llamar = (msgs: Anthropic.MessageParam[]) =>

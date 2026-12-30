@@ -75,7 +75,8 @@ const esFecha = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d
 
 /**
  * ¿Está respondiendo la API de Fastrax? Se deduce de la sincronización de precios y stock (corre cada
- * 30 min y toca todos los productos de Fastrax): si hace más de 2 horas que no entra ninguna, la API
+ * 30 min y toca todos los productos de Fastrax): si en las últimas 2 horas no se actualizaron al menos 50
+ * (una venta suelta también toca el stock de un producto, por eso no alcanza con mirar el último), la API
  * está caída. Mientras esté caída, "Pedir a Fastrax" deja de ser obligatorio para cobrar (decisión de
  * Alan, 30-dic-2026); apenas vuelve a sincronizar, vuelve a ser obligatorio solo.
  */
@@ -86,7 +87,7 @@ export async function fastraxDisponible(pool: Pool | PoolClient, empresaId: stri
   let arriba = true;
   try {
     const { rows } = await pool.query<{ arriba: boolean | null }>(
-      `SELECT max(updated_at) > now() - interval '120 minutes' AS arriba FROM neura.productos WHERE empresa_id = $1::uuid AND sku ~ '^[0-9]+$'`,
+      `SELECT count(*) FILTER (WHERE updated_at > now() - interval '120 minutes') >= 50 AS arriba FROM neura.productos WHERE empresa_id = $1::uuid AND sku ~ '^[0-9]+$'`,
       [empresaId]
     );
     arriba = rows[0]?.arriba !== false;

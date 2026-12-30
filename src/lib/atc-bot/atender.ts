@@ -12,7 +12,7 @@ import { transcribirAudio, transcripcionConfigurada } from "./transcribir";
 import { AUTOMATION_SOURCE_BOT, enHorarioAtencion, leerConfigAtcBot, type AtcBotConfig } from "./config";
 import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla, type TipoCierre } from "./motor";
 import { ESTADO_PARA_CLIENTE, limpiarAsunto, moverTicket } from "./tickets-resueltos";
-import { adjuntarAlTicket, adjuntosDelCliente, preguntasPendientes, registrarRespuestaCliente } from "./tickets-preguntas";
+import { adjuntarAlTicket, adjuntosDelCliente, agregarNotaATicket, preguntasPendientes, registrarRespuestaCliente, ticketsRecibiendoDatos } from "./tickets-preguntas";
 
 /** Tipificación de cierre de la cola para cada tipo (se busca por nombre, como la eligen los asesores). */
 const CIERRES: Record<TipoCierre, { estado: string; sub: string }> = {
@@ -432,10 +432,12 @@ export async function atenderConversacionAtc(args: {
     const ctxBase = await contextoDelCliente(sb, args.empresaId, conv.contact_id);
     const enRevision = pendientes.map((p) => ({ numero: p.numero, asunto: p.asunto }));
     const subestados = await subestadosTicket(sb, args.empresaId).catch(() => [] as SubestadoTicket[]);
+    const recibiendo = await ticketsRecibiendoDatos(sb, conv.id).catch(() => [] as { ticket_id: string; numero: number }[]);
     const ctx = {
       ...ctxBase,
       subestadosTicket: subestados.map((s) => ({ nombre: s.nombre, tipo: s.tipo })),
       ticketsFaltaInfo: preguntas.map((p) => ({ numero: p.numero, preguntas: p.preguntas })),
+      ticketsRecibiendoDatos: recibiendo.map((r) => ({ numero: r.numero, asunto: "" })),
       ticketsEnRevision: enRevision,
       ticketsAbiertos: ctxBase.clienteId
         ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
@@ -448,6 +450,36 @@ export async function atenderConversacionAtc(args: {
       instruccionesExtra: cfg.instrucciones,
     });
 
+    // Mientras pensaba llegó otro mensaje del cliente: esa otra vuelta responde con todo junto.
+    // (Evita respuestas dobles, tickets repetidos y avisos duplicados cuando escribe en ráfaga.)
+    {
+      const { data: ult } = await sb
+        .from("chat_messages")
+        .select("id, from_me")
+        .eq("conversation_id", conv.id)
+        .eq("from_me", false)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const ultimoCliente = ult as { id: string } | null;
+      if (ultimoCliente && ultimoCliente.id !== ultimo.id) return;
+    }
+
+    // Datos nuevos para tickets abiertos: van como nota (con fotos) en vez de abrir tickets repetidos.
+    if (decision.notas_tickets.length && ctx.clienteId) {
+      const { data: abiertos } = await sb
+        .from("soporte_tickets")
+        .select("id, numero")
+        .eq("empresa_id", args.empresaId)
+        .eq("cliente_id", ctx.clienteId)
+        .in("numero", decision.notas_tickets.map((n) => n.numero));
+      const idDe = new Map(((abiertos ?? []) as { id: string; numero: number }[]).map((t) => [t.numero, t.id]));
+      const desdeFotos = new Date(Date.now() - 2 * 3600_000).toISOString();
+      for (const n of decision.notas_tickets) {
+        const id = idDe.get(n.numero);
+        if (id) await agregarNotaATicket(sb, cfg, conv.id, id, n.nota, desdeFotos).catch((e) => console.error(LOG, "nota ticket", e instanceof Error ? e.message : e));
+      }
+    }
     // Respuestas a preguntas de desarrollo: van al ticket (con las fotos) y el ticket vuelve a "En proceso".
     for (const r of decision.respuestas_tickets) {
       const p = preguntas.find((x) => x.numero === r.numero);

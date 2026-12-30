@@ -285,6 +285,49 @@ export async function preguntasPendientes(sb: AppSupabaseClient, conversationId:
   return out;
 }
 
+/** Tickets de este chat cuyo cliente respondió a desarrollo en las últimas horas (para sumar lo que agregue). */
+export async function ticketsRecibiendoDatos(sb: AppSupabaseClient, conversationId: string): Promise<{ ticket_id: string; numero: number }[]> {
+  const desde = new Date(Date.now() - 3 * 3600_000).toISOString();
+  const { data } = await sb
+    .from("atc_bot_ticket_preguntas")
+    .select("ticket_id, numero")
+    .eq("conversation_id", conversationId)
+    .gte("respondido_at", desde)
+    .limit(20);
+  return ((data ?? []) as { ticket_id: string; numero: number | null }[]).filter((r) => r.numero != null) as { ticket_id: string; numero: number }[];
+}
+
+/** Agrega una nota del cliente a un ticket abierto (comentario + fotos nuevas), sin cambiarle el estado. */
+export async function agregarNotaATicket(
+  sb: AppSupabaseClient,
+  cfg: AtcBotConfig,
+  conversationId: string,
+  ticketId: string,
+  nota: string,
+  desdeIso: string
+): Promise<void> {
+  const { data: com } = await sb
+    .from("soporte_ticket_comentarios")
+    .insert({
+      empresa_id: cfg.empresa_id,
+      ticket_id: ticketId,
+      usuario_id: cfg.usuario_bot_id,
+      contenido: `Dato nuevo del cliente por WhatsApp (lo recibió el asistente virtual):\n\n${nota}`.slice(0, 8000),
+      es_rechazo_qa: false,
+    })
+    .select("id")
+    .single();
+  const comentarioId = (com as { id?: string } | null)?.id ?? null;
+  await adjuntarAlTicket(sb, cfg, ticketId, await adjuntosDelCliente(sb, conversationId, desdeIso), comentarioId);
+  await registrarHistorial(sb, {
+    empresaId: cfg.empresa_id,
+    ticketId,
+    usuarioId: cfg.usuario_bot_id,
+    eventos: [{ tipo_evento: "comentario", metadata: { comentario_id: comentarioId, bot_atc: true } }],
+  });
+  await sb.from("soporte_tickets").update({ updated_at: new Date().toISOString() }).eq("id", ticketId);
+}
+
 /** Deja la respuesta del cliente en el ticket (comentario + fotos) y lo vuelve a "En proceso". */
 export async function registrarRespuestaCliente(
   sb: AppSupabaseClient,

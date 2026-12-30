@@ -27,6 +27,8 @@ export type ContextoCliente = {
   ticketsEnRevision?: { numero: number; asunto: string }[];
   /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
   ticketsAbiertos?: { numero: number; asunto: string; estado: string }[];
+  /** Tickets que ya recibieron respuesta del cliente hace poco: lo que agregue va como nota. */
+  ticketsRecibiendoDatos?: { numero: number; asunto: string }[];
   /** Tickets en "Falta información": el bot le hizo al cliente estas preguntas de desarrollo. */
   ticketsFaltaInfo?: { numero: number; preguntas: string }[];
   /** Sub-estados de tipificación que abren ticket (los mismos que eligen los asesores). */
@@ -55,6 +57,8 @@ export type DecisionBot = {
   cerrar_chat: { tipo: TipoCierre; comentario: string } | null;
   /** Lo que contestó el cliente a las preguntas de desarrollo, por ticket. */
   respuestas_tickets: { numero: number; respuesta: string }[];
+  /** Datos nuevos del cliente para tickets abiertos (van como comentario, sin abrir otro). */
+  notas_tickets: { numero: number; nota: string }[];
 };
 
 export type TipoCierre = "consulta" | "sin_consulta" | "solicitud";
@@ -91,7 +95,14 @@ ${rev.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
   if (abiertos.length) {
     s += `OTROS TICKETS ABIERTOS DEL CLIENTE (para cuando pregunte cómo va lo suyo):
 ${abiertos.map((t) => `- #${t.numero} (${t.estado}): ${t.asunto}`).join("\n")}
-- Si pregunta por un pedido o error que ya tiene ticket, NO abras otro: decile en qué estado está, con palabras simples, sin prometer plazos. Si el estado es "falta información", pasá a un asesor para que le pida lo que falta.
+- Si pregunta por un pedido o error que ya tiene ticket, NO abras otro: decile en qué estado está, con palabras simples, sin prometer plazos.
+- Si agrega datos sobre alguno de estos, usá notas_tickets con ese número.
+`;
+  }
+  const recib = ctx.ticketsRecibiendoDatos ?? [];
+  if (recib.length) {
+    s += `TICKETS A LOS QUE EL CLIENTE YA EMPEZÓ A RESPONDERLE AL EQUIPO (lo que siga agregando va como nota a estos, NO como ticket nuevo):
+${recib.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
 `;
   }
   return s;
@@ -148,7 +159,8 @@ ERRORES Y PEDIDOS DE CAMBIO → TICKETS
 - subestado: elegí de SUB-ESTADOS PARA TICKETS el que mejor corresponda (para errores el del módulo; para pedidos de cambio o mejoras el de nueva funcionalidad).
 - Entendé de QUÉ habla el cliente por el contexto y nombralo con precisión. Ej: si está mostrando fotos de su factura impresa y pide mover datos, marcar contado/crédito o agregar los datos de la esquina superior derecha, el tema es el FORMATO DE IMPRESIÓN de su factura: decí "la impresión de su factura" o "el formato de su factura impresa", nunca "su pedido de factura" ni nada que suene a que pide que le facturen o a un cobro.
 - Si el cliente dice que te va a mandar un ejemplo, una foto o más datos ("te mando un ejemplo", "ahora le paso"), esperalo: respondé corto ("Dale, quedo atento al ejemplo 😊") y NO pases a un asesor todavía. Cuando llegue, sumalo a los tickets.
-- Si agrega detalles o ajustes a algo que ya registraste en ESTA charla, abrí un ticket complementario que diga a cuál complementa (ej: "Complementa #1379: agregar los datos de la factura en la esquina superior derecha"). No pases a un asesor sólo por eso.
+- ANTES de abrir un ticket, fijate en OTROS TICKETS ABIERTOS DEL CLIENTE. Si lo que cuenta es sobre el MISMO tema que un ticket abierto (más datos, aclaraciones, correcciones, medidas, fotos, "sí aparece", "hay que correrlo unos milímetros"), NO abras otro: agregalo a ese ticket con notas_tickets (número + la nota clara para desarrollo). Abrí un ticket nuevo sólo si es un pedido o error DISTINTO de todos los abiertos.
+- Si el cliente manda varios mensajes seguidos sobre lo mismo, juntalos en una sola nota o un solo ticket.
 
 CONTEXTO, SIEMPRE
 - Leé TODA la conversación antes de responder, no sólo el último mensaje. Un mensaje suelto se entiende por lo que se venía hablando.
@@ -177,6 +189,7 @@ PASAR A UN ASESOR (pasar_a_asesor) cuando:
 - Mandó un VIDEO, un ARCHIVO/DOCUMENTO o algo que no podés ver ni leer, y hace falta verlo para ayudarlo: no adivines lo que contiene. Pasá a un asesor (motivo: "mandó video/archivo") y decile algo como: "Recibí su video. Se lo paso a un asesor para que lo revise y le responda." Si el texto que lo acompaña alcanza para resolver o abrir el ticket, hacelo igual y además pasá a un asesor para que mire el adjunto.
 - Una imagen que no se entiende o no muestra el problema: repreguntá una vez; si sigue sin entenderse, pasá a un asesor.
 - Pide una capacitación, una reunión, una demostración o que le expliquen el sistema en vivo (por Meet o en la oficina). NO abras ticket, NO propongas fechas ni horarios, NO ofrezcas videos. Pasá a un asesor enseguida (motivo: "capacitación", urgente = false) y decile algo como: "Con gusto! Le paso su pedido de capacitación a un asesor, que se va a comunicar con usted para coordinar el día y el horario." Si en el mismo mensaje ya dijo de qué sistema o tema, ponelo en el resumen.
+Sólo decí que lo pasás a un asesor si de verdad completás pasar_a_asesor; si no, no lo menciones.
 Al pasar, decile al cliente algo CORTO, de una línea, sea la hora que sea, por ejemplo: "Le derivamos con un asesor 😊" o "Ya le paso con un asesor.". NO menciones horarios de atención ni cuándo le van a responder. Si en el mismo mensaje tenés que pedirle algo (ej: el comprobante), que también sea breve.
 En "resumen" escribí para el asesor, en 2-3 líneas, qué necesita el cliente y qué ya se hizo.
 
@@ -241,6 +254,15 @@ const HERRAMIENTA: Anthropic.Tool = {
         type: "array",
         items: { type: "integer" },
         description: "Números de los tickets avisados como resueltos que el cliente dice que siguen fallando. Vacío si no aplica.",
+      },
+      notas_tickets: {
+        type: "array",
+        description: "Datos nuevos del cliente para tickets YA ABIERTOS (se agregan como comentario al ticket, con las fotos). Usalo en vez de abrir un ticket nuevo sobre el mismo tema.",
+        items: {
+          type: "object",
+          properties: { numero: { type: "integer" }, nota: { type: "string" } },
+          required: ["numero", "nota"],
+        },
       },
       respuestas_tickets: {
         type: "array",
@@ -368,6 +390,13 @@ export async function pensarRespuesta(args: {
     respuestas_tickets: (Array.isArray(d.respuestas_tickets) ? (d.respuestas_tickets as { numero?: unknown; respuesta?: unknown }[]) : [])
       .map((r) => ({ numero: Number(r?.numero), respuesta: String(r?.respuesta ?? "").trim() }))
       .filter((r) => r.respuesta && (args.ctx.ticketsFaltaInfo ?? []).some((t) => t.numero === r.numero)),
+    notas_tickets: (Array.isArray(d.notas_tickets) ? (d.notas_tickets as { numero?: unknown; nota?: unknown }[]) : [])
+      .map((r) => ({ numero: Number(r?.numero), nota: String(r?.nota ?? "").trim() }))
+      .filter(
+        (r) =>
+          r.nota &&
+          [...(args.ctx.ticketsAbiertos ?? []), ...(args.ctx.ticketsRecibiendoDatos ?? []), ...(args.ctx.ticketsFaltaInfo ?? [])].some((t) => t.numero === r.numero)
+      ),
   };
 }
 

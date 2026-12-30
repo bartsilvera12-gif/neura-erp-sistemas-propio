@@ -33,12 +33,12 @@ export default function GastoBotAtc({ compacto = false }: { compacto?: boolean }
     return (
       <div
         className="flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-        title={`Gasto del bot de ATC · ${g.llamadas_hoy} respuestas hoy · este mes US$ ${usd(g.mes)}`}
+        title={`Gasto de Nora · ${g.llamadas_hoy} respuestas hoy · este mes US$ ${usd(g.mes)}`}
       >
         <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-50 text-indigo-500">
           <Bot className="h-3 w-3" aria-hidden />
         </span>
-        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Bot ATC hoy</span>
+        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Nora hoy</span>
         <span className="text-[12px] font-semibold text-slate-700">US$ {usd(g.hoy)}</span>
         <span className="h-4 w-px bg-slate-200" aria-hidden />
         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total</span>
@@ -56,7 +56,7 @@ export default function GastoBotAtc({ compacto = false }: { compacto?: boolean }
       </span>
       <div className="flex items-center gap-3.5">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Bot ATC hoy</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Nora hoy</p>
           <p className="text-[13px] font-semibold text-slate-700">US$ {usd(g.hoy)}</p>
         </div>
         <span className="h-7 w-px bg-slate-200" aria-hidden />

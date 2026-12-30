@@ -156,8 +156,8 @@ const MENU_STRUCTURE: MenuItem[] = [
     icon: MessagesSquare,
     children: [
       { label: "Bandeja", href: "/dashboard/conversaciones", exactMatch: true },
-      { label: "Bot ATC", href: "/dashboard/conversaciones/bot-atc", exactMatch: true },
-      { label: "Configuración del bot", href: "/dashboard/conversaciones/bot-atc/configuracion", exactMatch: true },
+      { label: "Nora", href: "/dashboard/conversaciones/bot-atc", exactMatch: true },
+      { label: "Configuración de Nora", href: "/dashboard/conversaciones/bot-atc/configuracion", exactMatch: true },
     ],
   },
   {

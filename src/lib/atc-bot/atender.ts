@@ -55,7 +55,7 @@ async function finalizarChat(
     closure_substate_id: sub?.id ?? null,
     closure_state_label: estado?.label ?? quiere.estado,
     closure_substate_label: sub?.label ?? quiere.sub,
-    comment: `Bot ATC: ${cierre.comentario}`.slice(0, 1000),
+    comment: `Nora: ${cierre.comentario}`.slice(0, 1000),
     closed_at: ahora,
     closed_by_usuario_id: cfg.usuario_bot_id,
   });
@@ -573,8 +573,8 @@ export async function atenderConversacionAtc(args: {
           {
             clienteId: ctx.clienteId,
             tipoGestion: t.tipo === "error" ? "Error" : "Cambio",
-            observacion: `Bot ATC: ${t.titulo}`.slice(0, 5000),
-            usuario: { id: cfg.usuario_bot_id, nombre: "Asistente virtual" },
+            observacion: `Nora: ${t.titulo}`.slice(0, 5000),
+            usuario: { id: cfg.usuario_bot_id, nombre: "Nora" },
             authUser: null,
             datosTicket: { proyecto_id: t.proyecto_id, clasificacion_codigo: t.clasificacion, descripcion: `${t.titulo.replace(/\*\*/g, "").trim()}\n\n${t.descripcion}` },
             exigirProyecto: false,

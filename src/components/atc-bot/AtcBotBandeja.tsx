@@ -5,7 +5,7 @@
  * Sólo lo ven los agentes de la cola ATC y los admin (el servidor decide con `visible`).
  *
  *  - Modo Asesor / Bot: separa las conversaciones que lleva el bot de las de los asesores.
- *  - Botón en la conversación: "Tomar conversación" (el bot se calla) o "Pasar al bot".
+ *  - Botón en la conversación: "Tomar conversación" (el bot se calla) o "Pasar a Nora".
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -114,7 +114,7 @@ export function AtcModoSelector({
           {contar("asesor") != null ? <span className="text-slate-400">{contar("asesor")}</span> : null}
         </button>
         <button type="button" className={btn(atc.modo === "bot")} onClick={() => atc.setModo("bot")}>
-          <Bot className="h-3.5 w-3.5" /> Bot
+          <Bot className="h-3.5 w-3.5" /> Nora
           <span className={`rounded-full px-1.5 text-[10px] ${enBot ? "bg-indigo-100 text-indigo-700" : "text-slate-400"}`}>{enBot}</span>
         </button>
       </div>
@@ -124,10 +124,10 @@ export function AtcModoSelector({
         className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
           atc.activo ? "text-emerald-700 hover:bg-emerald-50" : "text-slate-500 hover:bg-slate-100"
         }`}
-        title="Configurar y probar el bot"
+        title="Configurar y probar a Nora"
       >
         <Settings2 className="h-3.5 w-3.5" />
-        Bot {atc.activo ? "encendido" : "apagado"}
+        Nora {atc.activo ? "encendida" : "apagada"}
       </Link>
       ) : null}
     </div>
@@ -139,7 +139,7 @@ export function AtcBadgeBot({ atc, id }: { atc: AtcBotEstado; id: string }) {
   if (!atc.visible || !atc.botIds.has(id)) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-px text-[10px] font-semibold text-indigo-600">
-      <Bot className="h-3 w-3" /> Bot
+      <Bot className="h-3 w-3" /> Nora
     </span>
   );
 }
@@ -185,7 +185,7 @@ export function AtcBotonConversacion({
       type="button"
       disabled={ocupado}
       onClick={() => void cambiar()}
-      title={error ?? (lleva ? "El bot deja de responder y la atendés vos" : "El bot vuelve a responder desde el próximo mensaje del cliente")}
+      title={error ?? (lleva ? "Nora deja de responder y la atendés vos" : "Nora vuelve a responder desde el próximo mensaje del cliente")}
       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors disabled:opacity-50 ${
         lleva
           ? "bg-indigo-600 text-white hover:bg-indigo-700"
@@ -193,7 +193,7 @@ export function AtcBotonConversacion({
       }`}
     >
       {lleva ? <UserRound className="h-3.5 w-3.5 shrink-0" /> : <Bot className="h-3.5 w-3.5 shrink-0" />}
-      {error ? "Reintentar" : lleva ? "Tomar conversación" : "Pasar al bot"}
+      {error ? "Reintentar" : lleva ? "Tomar conversación" : "Pasar a Nora"}
     </button>
   );
 }

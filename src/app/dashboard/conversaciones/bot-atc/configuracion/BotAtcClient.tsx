@@ -132,7 +132,7 @@ export default function BotAtcClient() {
           <Bot className="h-5 w-5" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Bot de Atención al Cliente</h1>
+          <h1 className="text-xl font-bold text-slate-900">Nora · Atención al Cliente</h1>
           <p className="text-sm text-slate-500">Asistente virtual con IA para la cola de Atención al Cliente.</p>
         </div>
         <div className="ml-auto">
@@ -150,7 +150,7 @@ export default function BotAtcClient() {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-semibold text-slate-900">Bot {cfg?.activo ? "encendido" : "apagado"}</p>
+                <p className="font-semibold text-slate-900">Nora {cfg?.activo ? "encendida" : "apagada"}</p>
                 <p className="text-xs text-slate-500">
                   {cfg?.activo
                     ? "Responde a los clientes por WhatsApp en la cola de Atención al Cliente."
@@ -222,7 +222,7 @@ export default function BotAtcClient() {
               <li>Abre un ticket por cada pedido de error o cambio.</li>
               <li>Pasa a un asesor si el cliente escribe <b>asesor</b>, si es urgente, si hay enojo, pagos, precios o bajas.</li>
               <li>Al pasar, al asesor le sale el aviso con ventanita.</li>
-              <li>Si un asesor escribe en la charla, el bot se calla.</li>
+              <li>Si un asesor escribe en la charla, Nora se calla.</li>
               <li>Nunca da montos, plazos ni pide contraseñas.</li>
             </ul>
           </section>
@@ -231,7 +231,7 @@ export default function BotAtcClient() {
         {/* Prueba */}
         <section className="flex min-h-[620px] flex-col rounded-2xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
-            <p className="font-semibold text-slate-900">Probar el bot</p>
+            <p className="font-semibold text-slate-900">Probar a Nora</p>
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
               No manda nada por WhatsApp ni crea tickets
             </span>
@@ -302,7 +302,7 @@ export default function BotAtcClient() {
                     m.de === "cliente" ? "rounded-br-sm bg-[#d9fdd3] text-slate-800" : "rounded-bl-sm bg-white text-slate-800"
                   }`}
                 >
-                  {m.de === "bot" && <span className="mb-0.5 block text-[11px] font-semibold text-indigo-600">Asistente virtual</span>}
+                  {m.de === "bot" && <span className="mb-0.5 block text-[11px] font-semibold text-indigo-600">Nora</span>}
                   {m.texto || <i className="text-slate-400">(sin texto)</i>}
                 </div>
                 {m.decision && (m.decision.tickets.length > 0 || m.decision.pasar_a_asesor) && (

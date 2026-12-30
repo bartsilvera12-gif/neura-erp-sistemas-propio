@@ -351,7 +351,7 @@ export async function agregarNotaATicket(
   nota: string,
   desdeIso: string
 ): Promise<void> {
-  const c = await comentarioUnicoDelBot(sb, cfg, ticketId, "Dato nuevo del cliente por WhatsApp (lo recibió el asistente virtual):", nota);
+  const c = await comentarioUnicoDelBot(sb, cfg, ticketId, "Dato nuevo del cliente por WhatsApp (lo recibió Nora, la asistente virtual):", nota);
   const comentarioId = c.id;
   await adjuntarAlTicket(sb, cfg, ticketId, await adjuntosDelCliente(sb, conversationId, desdeIso), comentarioId);
   if (c.nuevo) {
@@ -373,7 +373,7 @@ export async function registrarRespuestaCliente(
   p: PreguntaPendiente,
   respuesta: string
 ): Promise<void> {
-  const c = await comentarioUnicoDelBot(sb, cfg, p.ticket_id, "Respuesta del cliente por WhatsApp (la recibió el asistente virtual):", respuesta);
+  const c = await comentarioUnicoDelBot(sb, cfg, p.ticket_id, "Respuesta del cliente por WhatsApp (la recibió Nora, la asistente virtual):", respuesta);
   const comentarioId = c.id;
   await adjuntarAlTicket(sb, cfg, p.ticket_id, await adjuntosDelCliente(sb, conversationId, p.preguntado_at), comentarioId);
   const ahora = new Date().toISOString();

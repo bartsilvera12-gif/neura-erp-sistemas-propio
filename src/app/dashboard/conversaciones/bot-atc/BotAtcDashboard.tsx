@@ -96,7 +96,7 @@ function GraficoDias({ serie }: { serie: Resp["serie"] }) {
         ))}
       </div>
       <div className="mt-3 flex gap-4 text-[11px] text-slate-500">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" /> Chats atendidos por el bot</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" /> Chats atendidos por Nora</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-orange-400" /> Pasados a un asesor</span>
       </div>
     </div>
@@ -166,9 +166,9 @@ export default function BotAtcDashboard() {
           <Bot className="h-5 w-5" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Bot ATC</h1>
+          <h1 className="text-xl font-bold text-slate-900">Nora</h1>
           <p className="text-sm text-slate-500">
-            Cómo viene atendiendo el asistente virtual de Atención al Cliente
+            Cómo viene atendiendo la asistente virtual de Atención al Cliente
             {d ? (
               <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${d.activo ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
                 {d.activo ? "Encendido" : "Apagado"}
@@ -222,7 +222,7 @@ export default function BotAtcDashboard() {
             <Dato
               etiqueta="Chats atendidos"
               valor={String(d.chats.atendidos)}
-              pie={`${d.chats.mensajes} mensajes del bot${d.gasto.porChat != null ? ` · ${usd(d.gasto.porChat, 3)} por chat` : ""}`}
+              pie={`${d.chats.mensajes} mensajes de Nora${d.gasto.porChat != null ? ` · ${usd(d.gasto.porChat, 3)} por chat` : ""}`}
               icono={MessagesSquare}
               tono="text-indigo-500"
             />
@@ -241,7 +241,7 @@ export default function BotAtcDashboard() {
               tono="text-orange-500"
             />
             <Dato etiqueta="Tickets cargados" valor={String(d.tickets.creados)} pie="Para desarrollo / Neurita" icono={Ticket} tono="text-sky-500" />
-            <Dato etiqueta="Chats finalizados" valor={String(d.cierres.total)} pie="Cerrados por el bot al terminar el tema" icono={CheckCircle2} tono="text-slate-400" />
+            <Dato etiqueta="Chats finalizados" valor={String(d.cierres.total)} pie="Cerrados por Nora al terminar el tema" icono={CheckCircle2} tono="text-slate-400" />
             <Dato
               etiqueta="Avisos de resueltos"
               valor={String(d.avisos.enviados)}

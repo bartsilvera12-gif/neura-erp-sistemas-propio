@@ -865,7 +865,8 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
     const access = (slug: string) => canAccessSidebarSlug(slug, slugs, esSuperAdmin);
     return MENU_STRUCTURE.filter(
       (item) =>
-        favoritos.includes(item.key) &&
+        // Un favorito guardado por ruta que es la del propio ítem (ej. Conversaciones) muestra el ítem entero, con su submenú.
+        (favoritos.includes(item.key) || favoritos.includes(favDeRuta(item.href))) &&
         esItemVisible(item, access, emailSesion, rolSesion, esTecnicoSesion, esSuperAdmin) &&
         menuItemMatchesQuery(item, menuSearchQuery)
     );
@@ -940,7 +941,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
     return familiasVisibles.flatMap((f) =>
       f.items.flatMap((it) =>
         (it.children ?? [])
-          .filter((c) => !ocultosSoporteMenu.has(c.href))
+          .filter((c) => !ocultosSoporteMenu.has(c.href) && c.href !== it.href)
           .map((c) => ({ id: favDeRuta(c.href), label: c.label, href: c.href, exactMatch: c.exactMatch, padre: it.label, icon: ICONO_DE_RUTA[c.href] ?? it.icon }))
           .filter((c) => {
             if (!favoritos.includes(c.id) || vistos.has(c.id)) return false;
@@ -1166,7 +1167,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
                   itemId={item.key}
                   isActive={isActive(item.slug, item.href)}
                   isFavorito={true}
-                  onToggleFavorito={handleToggleFavorito}
+                  onToggleFavorito={() => handleToggleFavorito(favoritos.includes(item.key) ? item.key : favDeRuta(item.href))}
                   hasAccess={hasAccess(item.slug)}
                   collapsed={collapsed}
                   expanded={expandedItems[item.key] ?? false}

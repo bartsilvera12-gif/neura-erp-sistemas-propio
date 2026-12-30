@@ -125,7 +125,7 @@ type TicketFalta = { id: string; numero: number; asunto: string | null; responsa
 export async function preguntarTicketsFaltaInfo(empresaId: string): Promise<number> {
   const sb = await getChatServiceClientForEmpresa(empresaId);
   const cfg = await leerConfigAtcBot(sb, empresaId);
-  if (!cfg.activo) return 0;
+  if (!cfg.activo || !cfg.usuario_bot_id) return 0;
   anotarGastosA(empresaId, "preguntas");
 
   const desde = new Date(Date.now() - DIAS_ATRAS * 24 * 3600_000).toISOString();
@@ -134,6 +134,8 @@ export async function preguntarTicketsFaltaInfo(empresaId: string): Promise<numb
     .select("id, numero, asunto, responsable_id, created_at")
     .eq("empresa_id", empresaId)
     .eq("estado_codigo", "falta_informacion")
+    // Sólo los que cargó el bot: los de los asesores los sigue cada asesor.
+    .eq("created_by", cfg.usuario_bot_id)
     .gte("updated_at", desde)
     .limit(100);
   const tickets = (ts ?? []) as TicketFalta[];

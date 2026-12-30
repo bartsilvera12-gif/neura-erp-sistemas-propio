@@ -82,7 +82,7 @@ type TicketResuelto = { id: string; numero: number; asunto: string | null; descr
 export async function avisarTicketsResueltos(empresaId: string): Promise<number> {
   const sb = await getChatServiceClientForEmpresa(empresaId);
   const cfg = await leerConfigAtcBot(sb, empresaId);
-  if (!cfg.activo) return 0;
+  if (!cfg.activo || !cfg.usuario_bot_id) return 0;
   anotarGastosA(empresaId, "aviso_resuelto");
 
   const desde = new Date(Date.now() - DIAS_ATRAS * 24 * 3600_000).toISOString();
@@ -91,6 +91,8 @@ export async function avisarTicketsResueltos(empresaId: string): Promise<number>
     .select("id, numero, asunto, descripcion, estado_codigo")
     .eq("empresa_id", empresaId)
     .eq("estado_codigo", "resuelto")
+    // Sólo los que cargó el bot: los de los asesores los avisa y los mueve cada asesor.
+    .eq("created_by", cfg.usuario_bot_id)
     .gte("resuelto_at", desde)
     .limit(100);
   let tickets = (ts ?? []) as TicketResuelto[];

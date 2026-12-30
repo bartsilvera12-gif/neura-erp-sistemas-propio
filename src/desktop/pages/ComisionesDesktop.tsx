@@ -47,6 +47,8 @@ type VendedorRow = {
   vendedor_usuario_id: string;
   vendedor_nombre: string;
   salario_base?: number;
+  /** Comisión del Neura Market (3% productos) del mes. Se suma a la comisión estimada. */
+  market_total?: number;
   cantidad_movimientos: number;
   revenue_base: number;
   revenue_cobrado_total?: number;
@@ -275,6 +277,13 @@ function marketClientesDe(market: NeuraMarketComisionesPayload | null, vendedorI
     out.set(cli, (out.get(cli) ?? 0) + (Number(vt.comision) || 0));
   }
   return out;
+}
+
+/** Comisión total del Market (3% productos) de un vendedor en el mes; 0 si no hay. */
+function marketTotalDe(market: NeuraMarketComisionesPayload | null | undefined, vendedorId: string): number {
+  if (!market) return 0;
+  const v = market.por_vendedor.find((x) => x.vendedor_id === vendedorId);
+  return v ? Number(v.comision) || 0 : 0;
 }
 
 const TIPO_CONS_LABEL: Record<string, string> = { saas: "SaaS", mixto: "Mixto" };
@@ -786,9 +795,20 @@ function MatrizMiniResumen({ row }: { row: VendedorRow }) {
 
 function TotalsStrip({ row }: { row: VendedorRow }) {
   const premio = row.premio_fijo_aplicado ?? 0;
-  const variable = row.comision_variable ?? row.comision_estimada;
+  const market = row.market_total ?? 0;
+  // Comisión estimada = SaaS/servicios (preview) + 3% de productos (Neura Market).
+  const comisionTotal = row.comision_estimada + market;
+  const variable = (row.comision_variable ?? row.comision_estimada) + market;
   const salarioBase = row.salario_base ?? 0;
-  const comisionMasSalario = row.comision_estimada + salarioBase;
+  const comisionMasSalario = comisionTotal + salarioBase;
+  const comisionSub =
+    premio > 0 && market > 0
+      ? `Variable ₲ ${fmtMoney(variable)} + Premio fijo ₲ ${fmtMoney(premio)} (incluye Market ₲ ${fmtMoney(market)})`
+      : premio > 0
+        ? `Variable ₲ ${fmtMoney(variable)} + Premio fijo ₲ ${fmtMoney(premio)}`
+        : market > 0
+          ? `SaaS ₲ ${fmtMoney(row.comision_estimada)} + Market ₲ ${fmtMoney(market)}`
+          : undefined;
   return (
     <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
       <Kpi label="Base comisionable" value={`₲ ${fmtMoney(row.revenue_base)}`} />
@@ -800,13 +820,9 @@ function TotalsStrip({ row }: { row: VendedorRow }) {
       />
       <Kpi
         label="Comisión estimada"
-        value={`₲ ${fmtMoney(row.comision_estimada)}`}
+        value={`₲ ${fmtMoney(comisionTotal)}`}
         accent="featured"
-        sub={
-          premio > 0
-            ? `Variable ₲ ${fmtMoney(variable)} + Premio fijo ₲ ${fmtMoney(premio)}`
-            : undefined
-        }
+        sub={comisionSub}
       />
       <Kpi
         label="Comisión + salario base"
@@ -814,7 +830,7 @@ function TotalsStrip({ row }: { row: VendedorRow }) {
         accent="success"
         sub={
           salarioBase > 0
-            ? `Salario ₲ ${fmtMoney(salarioBase)} + comisión ₲ ${fmtMoney(row.comision_estimada)}`
+            ? `Salario ₲ ${fmtMoney(salarioBase)} + comisión ₲ ${fmtMoney(comisionTotal)}`
             : "Sin salario base cargado"
         }
       />
@@ -1149,6 +1165,7 @@ function renderVendedorView({
     ? {
         ...sellerRow,
         a_cobrar_total: sellerACobrarTotal,
+        market_total: marketTotalDe(market, sellerRow.vendedor_usuario_id),
         recurrencia_mes: recurrencia?.total_recurrencia ?? 0,
         // En vista asesor el API ya viene scopeado a él → el único vendedor del payload es el propio.
         recurrencia_items: recurrencia?.por_vendedor?.[0]?.items ?? [],
@@ -1300,6 +1317,7 @@ function renderAdminView({
     ...r,
     a_cobrar_total:
       aCobrar.find((a) => a.vendedor_usuario_id === r.vendedor_usuario_id)?.total_a_cobrar ?? 0,
+    market_total: marketTotalDe(market, r.vendedor_usuario_id),
     recurrencia_mes: recByVend.get(r.vendedor_usuario_id)?.total ?? 0,
     recurrencia_items: recByVend.get(r.vendedor_usuario_id)?.items ?? [],
   }));
@@ -1394,12 +1412,14 @@ function renderAdminView({
             <Kpi label="Base comisionable" value={`₲ ${fmtMoney(kpis.revenue_base_total)}`} />
             <Kpi
               label="Comisión estimada"
-              value={`₲ ${fmtMoney(kpis.comision_estimada_total)}`}
+              value={`₲ ${fmtMoney(kpis.comision_estimada_total + (market?.total_comision ?? 0))}`}
               accent="featured"
               sub={
                 (kpis.premio_fijo_total ?? 0) > 0
-                  ? `Variable ₲ ${fmtMoney(kpis.comision_variable_total ?? 0)} + Premio fijo ₲ ${fmtMoney(kpis.premio_fijo_total ?? 0)}`
-                  : undefined
+                  ? `Variable ₲ ${fmtMoney(kpis.comision_variable_total ?? 0)} + Premio fijo ₲ ${fmtMoney(kpis.premio_fijo_total ?? 0)}${(market?.total_comision ?? 0) > 0 ? ` (+ Market ₲ ${fmtMoney(market?.total_comision ?? 0)})` : ""}`
+                  : (market?.total_comision ?? 0) > 0
+                    ? `SaaS ₲ ${fmtMoney(kpis.comision_estimada_total)} + Market ₲ ${fmtMoney(market?.total_comision ?? 0)}`
+                    : undefined
               }
             />
             <Kpi
@@ -1539,7 +1559,7 @@ function renderAdminView({
                           Comisión
                         </p>
                         <p className="text-sm font-semibold tabular-nums text-[#3F8E91]">
-                          ₲ {fmtMoney(r.comision_estimada)}
+                          ₲ {fmtMoney(r.comision_estimada + (r.market_total ?? 0))}
                         </p>
                       </div>
                       <div>

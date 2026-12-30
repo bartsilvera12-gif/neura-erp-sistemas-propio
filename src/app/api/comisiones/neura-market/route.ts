@@ -38,9 +38,8 @@ export type NeuraMarketComisionesPayload = {
  *
  * Cuenta las ventas que se cerraron (entregadas o facturadas) o que el cliente pagó en el
  * mes, de la web y del ERP. Las reglas están en `lib/neura-market/ventas-comision`.
- * Base = subtotal de los productos de Fastrax (sin envío). Comisión = 3% de la base;
- * sale del 20% de margen, no se suma al precio.
- * Producto de Fastrax = SKU numérico (API) o FTX-… (catálogo anterior).
+ * Base = subtotal de los productos vendidos (sin envío), sean de Fastrax o del inventario
+ * propio. Comisión = 3% de la base.
  */
 export async function GET(request: Request) {
   const auth = await requireComisionesModuleAccess(request);

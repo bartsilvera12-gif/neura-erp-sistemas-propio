@@ -33,7 +33,7 @@ WITH ev AS (
          (SELECT COALESCE(sum(i.precio::numeric * i.cantidad), 0)
             FROM neura_market.nm_pedido_items i
             JOIN neura.productos pr ON pr.id::text = i.producto AND pr.empresa_id = $1::uuid
-           WHERE i.pedido = p.id AND (pr.sku ~ '^[0-9]+$' OR pr.sku LIKE 'FTX-%')) AS base
+           WHERE i.pedido = p.id) AS base
     FROM neura_market.nm_pedidos p
     LEFT JOIN neura.pedidos_venta pv ON pv.nm_pedido_id = p.id
     LEFT JOIN ev ON ev.pedido_id = pv.id
@@ -62,7 +62,7 @@ WITH ev AS (
                   UNION ALL
                   SELECT pedido_id, producto_id, subtotal FROM neura.pedido_venta_items) it
             JOIN neura.productos pr ON pr.id = it.producto_id
-           WHERE it.pedido_id = pv.id AND (pr.sku ~ '^[0-9]+$' OR pr.sku LIKE 'FTX-%'))
+           WHERE it.pedido_id = pv.id)
     FROM neura.pedidos_venta pv
     LEFT JOIN ev ON ev.pedido_id = pv.id
    WHERE pv.empresa_id = $1::uuid AND pv.origen = 'erp' AND pv.estado IN ('entregado', 'facturado')

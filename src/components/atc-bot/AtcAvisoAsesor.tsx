@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
-import { AlertTriangle, Bot } from "lucide-react";
+import { AlertTriangle, Bot, X } from "lucide-react";
 
 export const EVENTO_ATC_PIDE_ASESOR = "neura:atc-pide-asesor";
 /** La campanita manda, en cada consulta, los ids de avisos de ATC que siguen sin leer. */
@@ -171,6 +171,15 @@ export default function AtcAvisoAsesor() {
               <p className="mt-0.5 line-clamp-3 text-xs text-slate-600">{a.cuerpo}</p>
               {a.motivo ? <p className="mt-1 text-[11px] text-slate-400">Motivo: {a.motivo}</p> : null}
             </div>
+            <button
+              type="button"
+              onClick={() => atender([a.id])}
+              className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Cerrar aviso"
+              title="Cerrar"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
           <button
             type="button"

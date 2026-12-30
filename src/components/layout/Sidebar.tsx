@@ -154,6 +154,10 @@ const MENU_STRUCTURE: MenuItem[] = [
     label: "Conversaciones",
     href: "/dashboard/conversaciones",
     icon: MessagesSquare,
+    children: [
+      { label: "Bandeja", href: "/dashboard/conversaciones", exactMatch: true },
+      { label: "Bot ATC", href: "/dashboard/conversaciones/bot-atc", exactMatch: true },
+    ],
   },
   {
     key: "historial-omnicanal",

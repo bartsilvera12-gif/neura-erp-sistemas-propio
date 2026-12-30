@@ -31,6 +31,8 @@ type Solicitud = {
   cantidad_items: number;
   unidades: number;
   usuario_nombre: string | null;
+  espera_directorio?: boolean;
+  de_venta?: boolean;
 };
 
 type ItemDetalle = {
@@ -201,6 +203,7 @@ export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClos
     try {
       const items = lineas.map((l) => ({ producto_id: l.producto_id, cantidad: Number(l.cantidad), costo_unitario: Number(l.costo_unitario) || 0 }));
       await apiFetch(`/api/v2/compras/solicitudes/${id}/confirmar`, { method: "POST", body: JSON.stringify({ items }) });
+      window.dispatchEvent(new Event("neura:compra-directorio"));
       onCambio();
       onClose();
     } catch (e) {
@@ -260,7 +263,15 @@ export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClos
             </div>
           ) : null}
 
-          {porConfirmar ? (
+          {porConfirmar && o.espera_directorio ? (
+            <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800">
+              Ya tiene el visto bueno de Compras. Falta la aprobación final de Directorio: recién ahí pasa a “Por pagar”.
+            </p>
+          ) : porConfirmar && o.de_venta ? (
+            <p className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-3 py-2 text-xs text-amber-800">
+              Compra de una venta ya cobrada. Revisala y tocá Aprobar para dar el visto bueno: se le avisa a Directorio, que da la aprobación final.
+            </p>
+          ) : porConfirmar ? (
             <p className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-3 py-2 text-xs text-amber-800">
               Revisá y ajustá lo que se pueda conseguir. Al aprobar queda firme para pagar y recibir.
             </p>

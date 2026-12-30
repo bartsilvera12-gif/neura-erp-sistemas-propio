@@ -88,6 +88,9 @@ function fila(o: Record<string, unknown>) {
     cliente_id: (o.cliente_id as string | null) ?? null,
     cliente_nombre: (o.cliente_nombre as string | null) ?? null,
     venta_id: (o.venta_id as string | null) ?? null,
+    /** Compra de una venta: ya tiene el visto bueno del encargado y espera a Directorio. */
+    espera_directorio: o.estado === "solicitada" && !!o.venta_id && !!o.aprobada_at,
+    de_venta: !!o.venta_id,
     pago_estado: o.pago_estado === "confirmado" ? "confirmado" : "pendiente",
     pago_metodo: (o.pago_metodo as string | null) ?? null,
     pago_referencia: (o.pago_referencia as string | null) ?? null,
@@ -354,7 +357,9 @@ export async function confirmarSolicitud(
   pool: Pool,
   q: { empresaId: string; usuarioId: string },
   id: string,
-  b: Record<string, unknown>
+  b: Record<string, unknown>,
+  /** soloVistoBueno: compra de una venta — queda 'solicitada' con el visto bueno, esperando a Directorio. */
+  op: { soloVistoBueno?: boolean } = {}
 ) {
   // Si vienen líneas editadas, se revalidan (producto real + cantidad > 0) antes de tocar nada.
   const items =Array.isArray(b.items) && (b.items as unknown[]).length ? await lineas(pool, q.empresaId, b) : null;
@@ -383,11 +388,11 @@ export async function confirmarSolicitud(
       );
     }
     await c.query(
-      `UPDATE neura.ordenes_compra SET estado = 'aprobada', aprobada_by = $3::uuid, aprobada_at = now(), updated_at = now()
+      `UPDATE neura.ordenes_compra SET estado = $4, aprobada_by = $3::uuid, aprobada_at = now(), updated_at = now()
         WHERE id = $1::uuid AND empresa_id = $2::uuid`,
-      [id, q.empresaId, q.usuarioId]
+      [id, q.empresaId, q.usuarioId, op.soloVistoBueno ? "solicitada" : "aprobada"]
     );
-    return { id, estado: "aprobada" as const };
+    return { id, estado: op.soloVistoBueno ? ("solicitada" as const) : ("aprobada" as const) };
   });
 }
 

@@ -264,7 +264,7 @@ export function DetalleOrden({ id, editarInicial, onClose, onCambio }: { id: str
             ) : null}
             {abierta ? (
               <Link href={`/compras/nueva?oc=${o.id}`} className="inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white hover:brightness-95 max-sm:flex-[2] max-sm:px-3" style={{ backgroundColor: TEAL }}>
-                <PackageCheck className="h-4 w-4" /> Aprobar
+                <PackageCheck className="h-4 w-4" /> Recibir mercadería
               </Link>
             ) : null}
           </>

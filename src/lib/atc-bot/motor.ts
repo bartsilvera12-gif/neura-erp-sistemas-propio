@@ -45,7 +45,11 @@ export type DecisionBot = {
   tickets_confirmados: number[];
   /** Números de tickets en revisión que el cliente dice que siguen fallando (se reabren). */
   tickets_con_problema: number[];
+  /** El tema quedó terminado: el bot finaliza el chat con esta tipificación. */
+  cerrar_chat: { tipo: TipoCierre; comentario: string } | null;
 };
+
+export type TipoCierre = "consulta" | "sin_consulta" | "solicitud";
 
 const MODELO = process.env.ATC_BOT_MODEL?.trim() || "claude-sonnet-5-6";
 
@@ -119,6 +123,13 @@ CONTEXTO, SIEMPRE
 - Si un asesor ya venía atendiendo un tema HOY (hace poco), seguí ese hilo; no empieces de cero ni repitas preguntas ya respondidas.
 - Si el cliente SÓLO saluda ("Buen día", "Hola", "Buenas tardes") y lo anterior es de otro día o ya se derivó, NO adivines el motivo ni retomes temas viejos y NO derives: devolvé el saludo y preguntá en qué le podés ayudar. Ej: "Buen día, señora Cindy! Le saluda el asistente virtual de Neura 😊 En qué le puedo ayudar?". Lo de días anteriores sirve de contexto cuando el cliente cuente qué necesita, no para suponerlo.
 
+FINALIZAR EL CHAT (cerrar_chat)
+- Cuando el tema del cliente quedó TERMINADO, finalizá el chat, como hace un asesor. Ej: el cliente agradece o dice "listo", "perfecto", "ya está", "ok gracias" después de que se resolvió lo suyo; confirmó que un ticket resuelto anda bien; le respondiste una duda y quedó conforme; ya registraste sus tickets y no queda nada por preguntarle.
+- tipo: "consulta" (dudas, consultas o soporte resuelto), "sin_consulta" (sólo saludó o agradeció, sin pedir nada), "solicitud" (en esta charla se registraron pedidos de cambio o errores).
+- comentario: una línea para el equipo con qué se trató y cómo quedó (ej: "Agradeció la entrega de los 22 envíos. Sin pendientes.").
+- NO finalices si: pasás a un asesor; le hiciste una pregunta y esperás respuesta; el cliente sigue contando cosas; quedan tickets avisados como resueltos sin confirmar; hay un pago, campaña o capacitación en curso. En la duda, no finalices.
+- Al finalizar, despedite corto y cálido ("Con gusto, señora Cindy! Cualquier cosa nos escribe 😊"). No digas que cerrás o finalizás el chat.
+
 PASAR A UN ASESOR (pasar_a_asesor) cuando:
 - Tiene que ver con CAMPAÑAS: envíos masivos o difusiones, material para una campaña (audios, videos, imágenes o textos para mandar), a quién mandarlas (segmentos, embudo, los que no compraron), cuándo mandarlas, cómo va una campaña o sus resultados. TODO lo de campañas va con un asesor. No opines ni recomiendes nada: decile algo como "Recibido, se lo paso a un asesor para que coordine su campaña." (motivo: "campaña"; en el resumen poné qué pidió y, si mandó material, para quiénes es cada cosa según lo que escribió).
 - El cliente escribe "asesor", pide hablar con una persona o que lo llamen.
@@ -184,6 +195,15 @@ const HERRAMIENTA: Anthropic.Tool = {
         type: "array",
         items: { type: "integer" },
         description: "Números de los tickets avisados como resueltos que el cliente dice que siguen fallando. Vacío si no aplica.",
+      },
+      cerrar_chat: {
+        type: ["object", "null"],
+        description: "Finalizar el chat porque el tema quedó terminado. null si no corresponde.",
+        properties: {
+          tipo: { type: "string", enum: ["consulta", "sin_consulta", "solicitud"] },
+          comentario: { type: "string", description: "Una línea para el equipo: qué se trató y cómo quedó." },
+        },
+        required: ["tipo", "comentario"],
       },
       pasar_a_asesor: {
         type: ["object", "null"],
@@ -277,7 +297,16 @@ export async function pensarRespuesta(args: {
     pasar_a_asesor: d.pasar_a_asesor && typeof d.pasar_a_asesor === "object" ? d.pasar_a_asesor : null,
     tickets_confirmados: numerosValidos(d.tickets_confirmados, args.ctx),
     tickets_con_problema: numerosValidos(d.tickets_con_problema, args.ctx),
+    cerrar_chat: cierreValido(d.cerrar_chat),
   };
+}
+
+function cierreValido(v: unknown): DecisionBot["cerrar_chat"] {
+  if (!v || typeof v !== "object") return null;
+  const o = v as { tipo?: unknown; comentario?: unknown };
+  const tipo: TipoCierre = o.tipo === "sin_consulta" || o.tipo === "solicitud" ? o.tipo : "consulta";
+  const comentario = String(o.comentario ?? "").trim() || "Atendido por el asistente virtual. Sin pendientes.";
+  return { tipo, comentario };
 }
 
 /** Sólo números de tickets que de verdad están esperando confirmación. */

@@ -10,8 +10,63 @@ import { crearTipificacionConTicket } from "@/lib/soporte/tipificacion-ticket";
 import { avisarPorPush } from "@/lib/cc/push-usuarios";
 import { transcribirAudio, transcripcionConfigurada } from "./transcribir";
 import { AUTOMATION_SOURCE_BOT, enHorarioAtencion, leerConfigAtcBot, type AtcBotConfig } from "./config";
-import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla } from "./motor";
+import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla, type TipoCierre } from "./motor";
 import { ESTADO_PARA_CLIENTE, limpiarAsunto, moverTicket } from "./tickets-resueltos";
+
+/** Tipificación de cierre de la cola para cada tipo (se busca por nombre, como la eligen los asesores). */
+const CIERRES: Record<TipoCierre, { estado: string; sub: string }> = {
+  consulta: { estado: "Consulta", sub: "Detalles" },
+  sin_consulta: { estado: "Consulta", sub: "Sin consulta" },
+  solicitud: { estado: "Soporte - Solicitud", sub: "CLIENTE SOLICITA NUEVA FUNCIONALIDAD" },
+};
+
+/** Finaliza el chat como lo haría un asesor: registro de cierre + conversación cerrada. */
+async function finalizarChat(
+  sb: AppSupabaseClient,
+  cfg: AtcBotConfig,
+  conv: { id: string; queue_id: string | null },
+  cierre: NonNullable<DecisionBot["cerrar_chat"]>
+) {
+  const quiere = CIERRES[cierre.tipo];
+  const { data: estados } = await sb
+    .from("chat_queue_closure_states")
+    .select("id, label")
+    .eq("empresa_id", cfg.empresa_id)
+    .eq("queue_id", conv.queue_id ?? cfg.queue_id);
+  const estado = ((estados ?? []) as { id: string; label: string }[]).find((e) => e.label.trim().toLowerCase() === quiere.estado.toLowerCase()) ?? null;
+  let sub: { id: string; label: string } | null = null;
+  if (estado) {
+    const { data: subs } = await sb
+      .from("chat_queue_closure_substates")
+      .select("id, label")
+      .eq("empresa_id", cfg.empresa_id)
+      .eq("closure_state_id", estado.id)
+      .eq("is_active", true);
+    sub = ((subs ?? []) as { id: string; label: string }[]).find((s) => s.label.trim().toLowerCase() === quiere.sub.toLowerCase()) ?? null;
+  }
+  const ahora = new Date().toISOString();
+  const { error } = await sb.from("chat_conversation_closures").insert({
+    empresa_id: cfg.empresa_id,
+    conversation_id: conv.id,
+    queue_id: conv.queue_id,
+    closure_state_id: estado?.id ?? null,
+    closure_substate_id: sub?.id ?? null,
+    closure_state_label: estado?.label ?? quiere.estado,
+    closure_substate_label: sub?.label ?? quiere.sub,
+    comment: `Bot ATC: ${cierre.comentario}`.slice(0, 1000),
+    closed_at: ahora,
+    closed_by_usuario_id: cfg.usuario_bot_id,
+  });
+  if (error) {
+    console.error(LOG, "cierre", error.message);
+    return;
+  }
+  await sb
+    .from("chat_conversations")
+    .update({ status: "closed", closed_at: ahora, closed_by_usuario_id: cfg.usuario_bot_id, updated_at: ahora, atc_bot_atiende: false })
+    .eq("id", conv.id)
+    .eq("empresa_id", cfg.empresa_id);
+}
 
 type AvisoPendiente = { ticket_id: string; numero: number; asunto: string; estado_codigo: string; avisado_at: string };
 
@@ -425,6 +480,20 @@ export async function atenderConversacionAtc(args: {
         senderType: "ai",
         automationSource: AUTOMATION_SOURCE_BOT,
       });
+    }
+
+    // Tema terminado: finaliza el chat (se vuelve a abrir solo si el cliente escribe de nuevo).
+    // No si pasa a un asesor, si quedan tickets por confirmar o si un pedido de asesor sigue sin respuesta.
+    const quedanPorConfirmar = pendientes.some(
+      (p) => !decision.tickets_confirmados.includes(p.numero) && !decision.tickets_con_problema.includes(p.numero)
+    );
+    const pidioAsesorSinRespuesta = Boolean(
+      conv.atc_bot_pidio_asesor_at &&
+        Date.now() - new Date(conv.atc_bot_pidio_asesor_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000 &&
+        (!ultimoAsesor || new Date(ultimoAsesor.created_at) < new Date(conv.atc_bot_pidio_asesor_at))
+    );
+    if (decision.cerrar_chat && decision.respuesta && !pasar && !quedanPorConfirmar && !pidioAsesorSinRespuesta) {
+      await finalizarChat(sb, cfg, conv, decision.cerrar_chat);
     }
 
     if (pasar) {

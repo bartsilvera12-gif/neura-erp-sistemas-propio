@@ -99,6 +99,26 @@ async function avisosPendientes(sb: AppSupabaseClient, conversationId: string): 
   return out;
 }
 
+type SubestadoTicket = { familia_id: string; familia: string; estado_id: string; nombre: string; tipo: "error" | "cambio" };
+
+/** Sub-estados de tipificación que abren ticket (los mismos que eligen los asesores en "Soporte"). */
+async function subestadosTicket(sb: AppSupabaseClient, empresaId: string): Promise<SubestadoTicket[]> {
+  const [{ data: ests }, { data: fams }] = await Promise.all([
+    sb.from("tipificacion_estados").select("id, familia_id, nombre, activo, comportamiento").eq("empresa_id", empresaId),
+    sb.from("tipificacion_familias").select("id, nombre").eq("empresa_id", empresaId),
+  ]);
+  const famNombre = new Map(((fams ?? []) as { id: string; nombre: string }[]).map((f) => [f.id, f.nombre]));
+  return ((ests ?? []) as { id: string; familia_id: string; nombre: string; activo: boolean; comportamiento: string | null }[])
+    .filter((e) => e.activo && (e.comportamiento === "ticket_error" || e.comportamiento === "ticket_cambio"))
+    .map((e) => ({
+      familia_id: e.familia_id,
+      familia: famNombre.get(e.familia_id) ?? "",
+      estado_id: e.id,
+      nombre: e.nombre,
+      tipo: e.comportamiento === "ticket_cambio" ? ("cambio" as const) : ("error" as const),
+    }));
+}
+
 /** Tickets abiertos del cliente, para responder "ya está lo mío?". */
 async function ticketsAbiertosDelCliente(sb: AppSupabaseClient, empresaId: string, clienteId: string, excluir: Set<number>) {
   const { data } = await sb
@@ -393,8 +413,10 @@ export async function atenderConversacionAtc(args: {
     await transcribirAudiosRecientes(sb, filas);
     const ctxBase = await contextoDelCliente(sb, args.empresaId, conv.contact_id);
     const enRevision = pendientes.map((p) => ({ numero: p.numero, asunto: p.asunto }));
+    const subestados = await subestadosTicket(sb, args.empresaId).catch(() => [] as SubestadoTicket[]);
     const ctx = {
       ...ctxBase,
+      subestadosTicket: subestados.map((s) => ({ nombre: s.nombre, tipo: s.tipo })),
       ticketsEnRevision: enRevision,
       ticketsAbiertos: ctxBase.clienteId
         ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
@@ -454,13 +476,25 @@ export async function atenderConversacionAtc(args: {
             observacion: `Bot ATC: ${t.titulo}`.slice(0, 5000),
             usuario: { id: cfg.usuario_bot_id, nombre: "Asistente virtual" },
             authUser: null,
-            datosTicket: { proyecto_id: t.proyecto_id, clasificacion_codigo: t.clasificacion, descripcion: `${t.titulo}\n\n${t.descripcion}` },
+            datosTicket: { proyecto_id: t.proyecto_id, clasificacion_codigo: t.clasificacion, descripcion: `${t.titulo.replace(/\*\*/g, "").trim()}\n\n${t.descripcion}` },
             exigirProyecto: false,
             origen: "conversacion",
             conversationId: conv.id,
           }
         ).catch((e) => ({ ok: false as const, mensaje: e instanceof Error ? e.message : String(e), status: 500 }));
-        if (!r.ok) console.error(LOG, "ticket", r.mensaje);
+        if (!r.ok) {
+          console.error(LOG, "ticket", r.mensaje);
+          continue;
+        }
+        // Motivo (Estado / Sub-estado) como lo cargan los asesores, para que no quede "Sub-estado no cargado".
+        const sub = subestados.find((s) => s.nombre === t.subestado);
+        if (sub) {
+          await sb
+            .from("tipificaciones")
+            .update({ tipo_gestion: sub.familia, resultado: sub.nombre, familia_id: sub.familia_id, estado_id: sub.estado_id })
+            .eq("empresa_id", args.empresaId)
+            .eq("id", r.tipificacion_id);
+        }
       }
     }
 

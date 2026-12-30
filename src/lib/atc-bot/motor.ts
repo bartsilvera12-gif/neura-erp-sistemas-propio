@@ -27,6 +27,8 @@ export type ContextoCliente = {
   ticketsEnRevision?: { numero: number; asunto: string }[];
   /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
   ticketsAbiertos?: { numero: number; asunto: string; estado: string }[];
+  /** Sub-estados de tipificación que abren ticket (los mismos que eligen los asesores). */
+  subestadosTicket?: { nombre: string; tipo: "error" | "cambio" }[];
 };
 
 export type TicketPropuesto = {
@@ -35,6 +37,8 @@ export type TicketPropuesto = {
   proyecto_id: string | null;
   titulo: string;
   descripcion: string;
+  /** Nombre del sub-estado de tipificación (motivo), de la lista del contexto. */
+  subestado: string | null;
 };
 
 export type DecisionBot = {
@@ -54,9 +58,15 @@ export type TipoCierre = "consulta" | "sin_consulta" | "solicitud";
 const MODELO = process.env.ATC_BOT_MODEL?.trim() || "claude-sonnet-5-6";
 
 function bloqueTickets(ctx: ContextoCliente): string {
+  const subs = ctx.subestadosTicket ?? [];
   const rev = ctx.ticketsEnRevision ?? [];
   const abiertos = ctx.ticketsAbiertos ?? [];
   let s = "";
+  if (subs.length) {
+    s += `SUB-ESTADOS PARA TICKETS (motivo; usá el nombre exacto):
+${subs.map((x) => `- [${x.tipo}] ${x.nombre}`).join("\n")}
+`;
+  }
   if (rev.length) {
     s += `TICKETS QUE LE AVISAMOS COMO RESUELTOS (esperan su confirmación):
 ${rev.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
@@ -116,6 +126,8 @@ ERRORES Y PEDIDOS DE CAMBIO → TICKETS
 - El ticket va sobre uno de los sistemas del cliente (proyecto_id de la lista de abajo). Si tiene uno solo, usá ese. Si tiene varios y no está claro, preguntá cuál.
 - Clasificación: error_alto (no puede facturar / vender / el sistema no anda), error_medio, error_bajo, cambio_funcional, cambio_estetico.
 - Al abrir tickets avisá al cliente que quedó registrado y que el equipo lo va a revisar. NO prometas plazos.
+- Cada ticket se carga con la plantilla de desarrollo: titulo (corto, con el nombre del cliente al principio, ej: "GLACIAL - El filtro de fechas de Ventas no usa la hora de Paraguay"), sistema, pantalla, que_pasa, ejemplo_real, que_deberia_pasar, datos_excepciones y como_se_ve_terminado. Texto plano, sin negritas ni asteriscos. Que lo entienda un desarrollador que no leyó la charla.
+- subestado: elegí de SUB-ESTADOS PARA TICKETS el que mejor corresponda (para errores el del módulo; para pedidos de cambio o mejoras el de nueva funcionalidad).
 - Entendé de QUÉ habla el cliente por el contexto y nombralo con precisión. Ej: si está mostrando fotos de su factura impresa y pide mover datos, marcar contado/crédito o agregar los datos de la esquina superior derecha, el tema es el FORMATO DE IMPRESIÓN de su factura: decí "la impresión de su factura" o "el formato de su factura impresa", nunca "su pedido de factura" ni nada que suene a que pide que le facturen o a un cobro.
 - Si el cliente dice que te va a mandar un ejemplo, una foto o más datos ("te mando un ejemplo", "ahora le paso"), esperalo: respondé corto ("Dale, quedo atento al ejemplo 😊") y NO pases a un asesor todavía. Cuando llegue, sumalo a los tickets.
 - Si agrega detalles o ajustes a algo que ya registraste en ESTA charla, abrí un ticket complementario que diga a cuál complementa (ej: "Complementa #1379: agregar los datos de la factura en la esquina superior derecha"). No pases a un asesor sólo por eso.
@@ -184,9 +196,20 @@ const HERRAMIENTA: Anthropic.Tool = {
             },
             proyecto_id: { type: ["string", "null"], description: "id de la lista de sistemas del cliente" },
             titulo: { type: "string", description: "Asunto corto" },
-            descripcion: { type: "string", description: "Detalle completo para desarrollo" },
+            subestado: {
+              type: ["string", "null"],
+              description: "Motivo: nombre EXACTO de uno de los SUB-ESTADOS PARA TICKETS de la lista (el que mejor corresponda).",
+            },
+            sistema: { type: "string", description: "Sistema del cliente (nombre del proyecto)." },
+            pantalla: { type: "string", description: "Pantalla o módulo donde pasa." },
+            que_pasa: { type: "string", description: "Qué pasa hoy, en palabras claras." },
+            ejemplo_real: { type: "string", description: "Un caso concreto: número de factura/venta/pedido, fecha, producto. Vacío si no hay." },
+            que_deberia_pasar: { type: "string", description: "Qué debería pasar / qué hay que hacer (puede ser una lista numerada)." },
+            datos_excepciones: { type: "string", description: "Datos extra, excepciones, qué NO tocar. Vacío si no hay." },
+            como_se_ve_terminado: { type: "string", description: "Cómo se comprueba que quedó listo." },
+            descripcion: { type: "string", description: "Opcional: cualquier otro detalle que no entre arriba." },
           },
-          required: ["tipo", "clasificacion", "proyecto_id", "titulo", "descripcion"],
+          required: ["tipo", "clasificacion", "proyecto_id", "titulo", "subestado", "sistema", "pantalla", "que_pasa", "que_deberia_pasar", "como_se_ve_terminado"],
         },
       },
       tickets_confirmados: {
@@ -292,9 +315,11 @@ export async function pensarRespuesta(args: {
     // Sólo signos de cierre (? !), como se escribe en WhatsApp.
     respuesta: String(d.respuesta ?? "").replace(/[¿¡]/g, "").trim(),
     tickets: (Array.isArray(d.tickets) ? d.tickets : [])
+      .map((t) => ({ ...t, descripcion: armarDescripcion(t as unknown as Record<string, unknown>) }))
       .filter((t) => t && (t.tipo === "error" || t.tipo === "cambio") && String(t.descripcion ?? "").trim())
       .map((t) => ({
         ...t,
+        subestado: subestadoValido(t.subestado, t.tipo, args.ctx),
         proyecto_id: t.proyecto_id && idsValidos.has(t.proyecto_id) ? t.proyecto_id : args.ctx.proyectos.length === 1 ? args.ctx.proyectos[0].id : null,
       })),
     pasar_a_asesor: d.pasar_a_asesor && typeof d.pasar_a_asesor === "object" ? d.pasar_a_asesor : null,
@@ -302,6 +327,36 @@ export async function pensarRespuesta(args: {
     tickets_con_problema: numerosValidos(d.tickets_con_problema, args.ctx),
     cerrar_chat: cierreValido(d.cerrar_chat),
   };
+}
+
+/** Arma la descripción con la plantilla que usa desarrollo (texto plano, sin negritas). */
+function armarDescripcion(t: Record<string, unknown>): string {
+  const txt = (k: string) => String(t[k] ?? "").replace(/\*\*/g, "").trim();
+  const campos: [string, string][] = [
+    ["Sistema", txt("sistema")],
+    ["Pantalla", txt("pantalla")],
+    ["Qué pasa", txt("que_pasa")],
+    ["Ejemplo real", txt("ejemplo_real")],
+    ["Qué debería pasar", txt("que_deberia_pasar")],
+    ["Datos o excepciones", txt("datos_excepciones")],
+    ["Cómo se ve terminado", txt("como_se_ve_terminado")],
+  ];
+  const cuerpo = campos.filter(([, v]) => v).map(([k, v]) => (v.includes("\n") ? `${k}:\n${v}` : `${k}: ${v}`));
+  const extra = txt("descripcion");
+  if (extra && !cuerpo.length) return extra;
+  if (extra) cuerpo.push(`Otros detalles: ${extra}`);
+  return cuerpo.join("\n");
+}
+
+function subestadoValido(v: unknown, tipo: string, ctx: ContextoCliente): string | null {
+  const subs = ctx.subestadosTicket ?? [];
+  const pedido = String(v ?? "").trim().toLowerCase();
+  const exacto = subs.find((s) => s.nombre.toLowerCase() === pedido);
+  if (exacto) return exacto.nombre;
+  const parecido = pedido ? subs.find((s) => s.nombre.toLowerCase().includes(pedido) || pedido.includes(s.nombre.toLowerCase())) : null;
+  if (parecido) return parecido.nombre;
+  // Sin match: los cambios van a "nueva funcionalidad"; los errores quedan sin motivo.
+  return tipo === "cambio" ? (subs.find((s) => s.tipo === "cambio")?.nombre ?? null) : null;
 }
 
 function cierreValido(v: unknown): DecisionBot["cerrar_chat"] {

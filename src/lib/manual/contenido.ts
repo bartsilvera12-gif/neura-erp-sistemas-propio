@@ -1038,7 +1038,7 @@ export const GUIAS: Guia[] = [
       ] },
       { img: "pedido-nuevo", alt: "Formulario de nuevo pedido", pasos: [
         { t: "Buscá al cliente si ya existe.", marca: "Buscar cliente existente (nombre, RUC, documento)" },
-        { t: "Si es nuevo, escribí su nombre y su teléfono.", marca: "Teléfono / WhatsApp" },
+        { t: "Si es nuevo, tocá Crear cliente nuevo y cargalo en la ventana que se abre.", d: "El teléfono es obligatorio." },
         { t: "Buscá los productos por nombre, SKU o código y cargá las cantidades.", marca: "Productos" },
         { t: "Elegí si retira en el local o va por delivery.", marca: "Delivery" },
         { t: "Cargá la fecha de entrega y el método de pago.", marca: "Fecha de entrega" },
@@ -1049,7 +1049,7 @@ export const GUIAS: Guia[] = [
         { t: "Después, el cliente y cómo se entrega.", marca: "Entrega" },
         { t: "Con «cambiar» corregís la fecha de entrega.", marca: "cambiar" },
         { t: "Historial muestra cada paso que dio el pedido y quién lo movió.", marca: "Historial" },
-      ], consejo: "Un pedido no es una venta: no cobra ni baja el stock hasta que se factura." },
+      ], consejo: "Un pedido no es una venta: no cobra ni baja el stock hasta que se cobra en caja. Al cobrarlo, el sistema arma sola la compra de esos productos y le avisa a Compras." },
     ],
   },
   {
@@ -1444,20 +1444,54 @@ export const GUIAS: Guia[] = [
   },
   {
     id: "compras", grupo: "Gastos y compras", ruta: "/compras", titulo: "Seguir las compras",
-    resumen: "Qué está por aprobar y qué mercadería falta recibir.",
+    resumen: "Qué falta aprobar, qué falta pagar y dónde queda el registro.",
     bloques: [
-      { img: "compras", alt: "Pantalla de Compras", pasos: [
-        { t: "Arriba están las solicitudes de compra que esperan aprobación.", marca: "Solicitudes de compra por aprobar" },
-        { t: "Si te toca aprobar, tocá Revisar en el renglón." },
-        { t: "Abajo están las órdenes ya aprobadas, que esperan la mercadería.", marca: "Órdenes aprobadas por recibir" },
-        { t: "Cuando llega, tocá Recibir mercadería y cargá lo que llegó.", d: "Recién ahí entra al stock.", marca: "Recibir mercadería" },
-        { t: "Ver reporte muestra las facturas de proveedor ya registradas." },
-      ], ojo: "Recibí solo lo que llegó de verdad. Si vino menos de lo pedido, cargá la cantidad real: el stock se mueve con lo que recibís, no con lo que se pidió." },
-      { img: "compras-ordenes", alt: "Lista de órdenes de compra", pasos: [
-        { t: "En la pestaña Órdenes de compra está la lista completa, con el estado de cada una.", marca: "Estado" },
-        { t: "Buscá por número de orden o por proveedor.", marca: "Buscar por N° OC o proveedor…" },
-        { t: "Con Ver abrís la orden para leerla o bajar el PDF." },
+      { img: "compras-en-curso", alt: "Listado de compras en curso", pasos: [
+        { t: "Hay un solo listado: Compras en curso." },
+        { t: "La columna Estado dice en qué está cada compra.", d: "Falta visto bueno, Espera a Directorio o Por pagar." },
+        { t: "Cada renglón tiene un solo botón: el que corresponde a su estado.", d: "Aprobar, Ver o Pagar." },
+        { t: "Detalle muestra de qué pedido, cliente y venta viene la compra." },
+        { t: "Cuando se paga, la compra sale del listado y queda en el registro." },
+      ], consejo: "El costo que se ve es el precio de compra, no el de venta." },
+      { img: "compra-venta-registro", alt: "Registro de compras aprobadas y pagadas", texto: "Abajo del listado, tocá Ver registro. También está en Reportes, como «Compras aprobadas y pagadas».", pasos: [
+        { t: "Están las compras pagadas y las rechazadas." },
+        { t: "De cada una ves quién la aprobó, quién la pagó y cuándo." },
+        { t: "En las rechazadas figura quién la rechazó y el motivo." },
+        { t: "Buscá por número, proveedor, cliente o persona." },
       ] },
+    ],
+  },
+  {
+    id: "compra-de-venta", grupo: "Gastos y compras", ruta: "/compras", titulo: "Aprobar y pagar la compra de una venta",
+    resumen: "Lo que pasa después de cobrar un pedido: visto bueno, Directorio y pago.",
+    bloques: [
+      { texto: "Cuando un pedido se cobra en caja, el sistema arma solo la compra de esos productos, a precio de costo, y le avisa a Compras por la campanita. Nadie tiene que cargarla." },
+      { img: "compra-venta-solicitud", alt: "Ventana de la solicitud de compra", texto: "Paso 1 · Visto bueno de Compras. En Compras, tocá Aprobar en la compra que dice «Falta visto bueno».", pasos: [
+        { t: "Arriba está la venta de la que viene: pedido, cliente, vendedor y entrega." },
+        { t: "Revisá los productos y el costo de cada uno.", d: "Si hace falta, corregí la cantidad o el costo." },
+        { t: "Tocá Aprobar.", d: "Es el visto bueno: todavía no pasa a pago. Se le avisa a Directorio." },
+        { t: "Si no corresponde, tocá Rechazar y escribí el motivo." },
+      ] },
+      { img: "compra-venta-aviso", alt: "Aviso emergente de compra por aprobar", texto: "Paso 2 · Aprobación de Directorio. A Directorio le suena la campanita y le aparece un aviso chico arriba a la derecha.", pasos: [
+        { t: "El aviso dice la compra, el proveedor, el costo, quién vendió y quién dio el visto bueno." },
+        { t: "Tocá Aprobar para que pase a pago." },
+        { t: "Si cerrás el aviso con la X, no se pierde: queda en la campanita y en Compras." },
+      ] },
+      { img: "compra-venta-rechazo", alt: "Rechazo de una compra desde el aviso", pasos: [
+        { t: "Para rechazar, tocá Rechazar." },
+        { t: "Escribí el motivo: es obligatorio." },
+        { t: "Tocá Confirmar rechazo.", d: "Le llega el aviso, con el motivo, a quien hizo la venta." },
+      ] },
+      { img: "compra-venta-pago", alt: "Ventana para pagar la compra", texto: "Paso 3 · Pago. Aprobada por Directorio, la compra queda «Por pagar» y le avisa a quien paga. En Compras, tocá Pagar.", pasos: [
+        { t: "Revisá el total a pagar, que es el costo." },
+        { t: "Si hay productos de Fastrax, se ve cuánto es de Fastrax y el número de pedido." },
+        { t: "Hacé la transferencia y después confirmá el pago acá." },
+      ] },
+      { img: "compra-venta-transferencia", alt: "Datos para transferencia con botones de copiar", pasos: [
+        { t: "Datos para transferencia trae el banco, la cuenta, el titular y el RUC del proveedor." },
+        { t: "Copiar copia un dato; Copiar todo los copia juntos." },
+        { t: "Monto a transferir se copia como número solo, listo para pegar en el banco." },
+      ], ojo: "Estas compras no se reciben ni suman stock: el stock ya lo movió la venta. Terminan cuando se pagan." },
     ],
   },
   {

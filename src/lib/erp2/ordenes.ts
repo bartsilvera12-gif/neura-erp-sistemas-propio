@@ -96,6 +96,13 @@ function fila(o: Record<string, unknown>) {
     pago_metodo: (o.pago_metodo as string | null) ?? null,
     pago_referencia: (o.pago_referencia as string | null) ?? null,
     pago_confirmado_at: (o.pago_confirmado_at as string | null) ?? null,
+    // Registro: quién aprobó, quién pagó y, si se rechazó, quién y por qué.
+    aprobada_at: o.estado === "solicitada" ? null : ((o.aprobada_at as string | null) ?? null),
+    aprobada_por: o.estado === "solicitada" ? null : ((o.aprobada_por as string | null) ?? null),
+    pago_por: (o.pago_por as string | null) ?? null,
+    rechazada_at: (o.rechazada_at as string | null) ?? null,
+    rechazada_por: (o.rechazada_por as string | null) ?? null,
+    motivo_rechazo: (o.motivo_rechazo as string | null) ?? null,
     observacion: cond.observacion,
     usuario_nombre: o.usuario_nombre,
     cancelada_at: o.cancelada_at,
@@ -115,6 +122,9 @@ export async function listarOrdenes(pool: Pool, empresaId: string, sp: URLSearch
   };
   const estado = sp.get("estado") ?? "";
   if (ESTADOS_DE[estado]) where.push(`o.estado = ANY(${arg(ESTADOS_DE[estado])}::text[])`);
+  // Registro de lo ya resuelto: compras pagadas y solicitudes rechazadas.
+  const historial = sp.get("historial") === "1";
+  if (historial) where.push(`(o.pago_estado = 'confirmado' OR o.estado = 'rechazada')`);
   const prov = sp.get("proveedor") ?? "";
   if (esUuid(prov)) where.push(`o.proveedor_id = ${arg(prov)}::uuid`);
   const q = (sp.get("q") ?? "").trim();
@@ -130,11 +140,14 @@ export async function listarOrdenes(pool: Pool, empresaId: string, sp: URLSearch
   const [{ rows }, { rows: tot }] = await Promise.all([
     pool.query(
       `SELECT o.*,
+              (SELECT u.nombre FROM neura.usuarios u WHERE u.id = o.aprobada_by) AS aprobada_por,
+              (SELECT u.nombre FROM neura.usuarios u WHERE u.id = o.pago_confirmado_by) AS pago_por,
+              (SELECT u.nombre FROM neura.usuarios u WHERE u.id = o.rechazada_by) AS rechazada_por,
               (SELECT count(*) FROM neura.orden_compra_items i WHERE i.orden_id = o.id)::int AS cantidad_items,
               COALESCE((SELECT SUM(i.cantidad) FROM neura.orden_compra_items i WHERE i.orden_id = o.id), 0)::float AS unidades,
               COALESCE((SELECT SUM(LEAST(i.cantidad, ${SQL_RECIBIDA})) FROM neura.orden_compra_items i WHERE i.orden_id = o.id), 0)::float AS recibidas
          FROM neura.ordenes_compra o WHERE ${w}
-        ORDER BY o.fecha DESC, o.numero DESC LIMIT ${lim} OFFSET ${off}`,
+        ORDER BY ${historial ? "COALESCE(o.pago_confirmado_at, o.rechazada_at) DESC NULLS LAST," : ""} o.fecha DESC, o.numero DESC LIMIT ${lim} OFFSET ${off}`,
       args
     ),
     pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM neura.ordenes_compra o WHERE ${w}`, args.slice(0, n)),

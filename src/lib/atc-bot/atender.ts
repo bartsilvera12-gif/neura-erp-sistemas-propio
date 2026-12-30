@@ -136,6 +136,47 @@ async function ticketsAbiertosDelCliente(sb: AppSupabaseClient, empresaId: strin
     .map((t) => ({ numero: t.numero, asunto: limpiarAsunto(t.asunto), estado: ESTADO_PARA_CLIENTE[t.estado_codigo] ?? t.estado_codigo }));
 }
 
+/**
+ * Tickets de este chat avisados como resueltos en los últimos días, con la última nota de
+ * desarrollo (la del cierre): así el bot puede contestar "¿por qué pasó?", "¿hay más casos?".
+ */
+async function resolucionesRecientes(
+  sb: AppSupabaseClient,
+  cfg: AtcBotConfig,
+  conversationId: string
+): Promise<{ numero: number; asunto: string; nota: string }[]> {
+  const desde = new Date(Date.now() - 4 * 86400_000).toISOString();
+  const { data: av } = await sb
+    .from("atc_bot_ticket_avisos")
+    .select("ticket_id")
+    .eq("conversation_id", conversationId)
+    .eq("enviado", true)
+    .gte("avisado_at", desde)
+    .limit(10);
+  const ids = ((av ?? []) as { ticket_id: string }[]).map((a) => a.ticket_id);
+  if (!ids.length) return [];
+  const [{ data: ts }, { data: cs }] = await Promise.all([
+    sb.from("soporte_tickets").select("id, numero, asunto").in("id", ids),
+    sb
+      .from("soporte_ticket_comentarios")
+      .select("ticket_id, usuario_id, contenido, created_at")
+      .in("ticket_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(80),
+  ]);
+  const nota = new Map<string, string>();
+  for (const c of (cs ?? []) as { ticket_id: string; usuario_id: string | null; contenido: string | null }[]) {
+    if (nota.has(c.ticket_id) || c.usuario_id === cfg.usuario_bot_id) continue;
+    const t = (c.contenido ?? "").trim();
+    // Saltea los avisos cortos de "recibí el ticket / tomé el ticket".
+    if (t.length < 120) continue;
+    nota.set(c.ticket_id, t);
+  }
+  return ((ts ?? []) as { id: string; numero: number; asunto: string | null }[])
+    .filter((t) => nota.has(t.id))
+    .map((t) => ({ numero: t.numero, asunto: limpiarAsunto(t.asunto), nota: nota.get(t.id)! }));
+}
+
 const LOG = "[atc-bot]";
 /** Espera antes de responder: el cliente suele mandar varios mensajes seguidos. */
 const ESPERA_AGRUPAR_MS = 30_000;
@@ -441,6 +482,7 @@ export async function atenderConversacionAtc(args: {
       ticketsFaltaInfo: preguntas.map((p) => ({ numero: p.numero, preguntas: p.preguntas })),
       ticketsRecibiendoDatos: recibiendo.map((r) => ({ numero: r.numero, asunto: "" })),
       ticketsEnRevision: enRevision,
+      resolucionesTickets: await resolucionesRecientes(sb, cfg, conv.id).catch(() => []),
       ticketsAbiertos: ctxBase.clienteId
         ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
         : [],

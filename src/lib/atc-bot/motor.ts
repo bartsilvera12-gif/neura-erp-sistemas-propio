@@ -26,6 +26,8 @@ export type ContextoCliente = {
   proyectos: { id: string; titulo: string; temas?: string[] }[];
   /** Tickets que el bot le avisó como resueltos y esperan que el cliente confirme. */
   ticketsEnRevision?: { numero: number; asunto: string }[];
+  /** Lo que escribió desarrollo al resolver tickets recientes de este chat (qué pasaba y qué se hizo). */
+  resolucionesTickets?: { numero: number; asunto: string; nota: string }[];
   /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
   ticketsAbiertos?: { numero: number; asunto: string; estado: string }[];
   /** Tickets que ya recibieron respuesta del cliente hace poco: lo que agregue va como nota. */
@@ -91,6 +93,14 @@ ${rev.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
 - Si el cliente dice que ya anda bien / gracias / perfecto refiriéndose a eso, poné esos números en tickets_confirmados y agradecé corto ("Excelente, gracias por confirmar! Cualquier cosa nos escribe 😊").
 - Si dice que sigue fallando o que no quedó como pidió, poné esos números en tickets_con_problema, pedí disculpas en una frase, y pasá a un asesor (motivo: "ticket sigue con problema"; en el resumen poné qué ticket y qué dijo el cliente). Si da detalles nuevos, ponelos en el resumen.
 - Si no queda claro a cuál se refiere o si responde otra cosa, no pongas nada en esas listas.
+`;
+  }
+  const resol = ctx.resolucionesTickets ?? [];
+  if (resol.length) {
+    s += `QUÉ ENCONTRÓ Y QUÉ HIZO EL EQUIPO EN SUS TICKETS RECIENTES (nota interna de desarrollo):
+${resol.map((t) => `- #${t.numero} (${t.asunto}):\n${t.nota.replace(/\n{3,}/g, "\n\n").slice(0, 2500)}`).join("\n\n")}
+- Si el cliente pregunta algo sobre eso (por qué pasó, si hay más casos, qué se cambió, cómo probar), RESPONDÉ con lo que dice esta nota, en palabras simples y cortas. No lo pases a un asesor si la respuesta está acá.
+- Contalo para el cliente: sin nombres de tablas, flujos internos, servidores, código ni "agente IA". Ej: "Sí, había otros 130 números en la misma situación y ya quedaron todos corregidos".
 `;
   }
   if (abiertos.length) {

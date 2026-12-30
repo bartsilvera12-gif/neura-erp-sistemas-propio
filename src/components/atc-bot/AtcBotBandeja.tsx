@@ -9,15 +9,18 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bot, Settings2, UserRound } from "lucide-react";
+import { Bot, Briefcase, Settings2, UserRound } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
-export type AtcModo = "asesor" | "bot";
+export type AtcModo = "pm" | "asesor" | "bot";
 
 export type AtcBotEstado = {
   visible: boolean;
   activo: boolean;
   queueId: string | null;
+  /** Cola de project manager, sólo para quien tiene la pestaña PM. */
+  pmQueueId: string | null;
+  puedeConfigurar: boolean;
   botIds: Set<string>;
   modo: AtcModo;
   setModo: (m: AtcModo) => void;
@@ -32,14 +35,18 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
   const [activo, setActivo] = useState(false);
   const [queueId, setQueueId] = useState<string | null>(null);
   const [botIds, setBotIds] = useState<Set<string>>(VACIO);
+  const [pmQueueId, setPmQueueId] = useState<string | null>(null);
+  const [puedeConfigurar, setPuedeConfigurar] = useState(true);
   const [modo, setModo] = useState<AtcModo>("asesor");
 
   const recargar = useCallback(() => {
     if (!habilitado) return;
     fetchWithSupabaseSession("/api/atc-bot/estado", { cache: "no-store" })
       .then((r) => r.json())
-      .then((j: { ok?: boolean; visible?: boolean; activo?: boolean; queue_id?: string; bot_ids?: string[] }) => {
+      .then((j: { ok?: boolean; visible?: boolean; activo?: boolean; queue_id?: string; bot_ids?: string[]; pm_queue_id?: string | null; puede_configurar?: boolean }) => {
         if (!j?.ok) return;
+        setPmQueueId(j.pm_queue_id ?? null);
+        setPuedeConfigurar(j.puede_configurar !== false);
         setVisible(Boolean(j.visible));
         setActivo(Boolean(j.activo));
         setQueueId(j.queue_id ?? null);
@@ -64,7 +71,15 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
     });
   }, []);
 
-  return { visible, activo, queueId, botIds, modo, setModo, recargar, marcar };
+  return { visible, activo, queueId, pmQueueId, puedeConfigurar, botIds, modo, setModo, recargar, marcar };
+}
+
+/** Qué conversaciones entran en la pestaña elegida. */
+export function filtrarPorModoAtc<T extends { id: string; queue_id?: string | null }>(atc: AtcBotEstado, lista: T[]): T[] {
+  if (atc.modo === "bot") return lista.filter((c) => atc.botIds.has(c.id));
+  const humanas = lista.filter((c) => !atc.botIds.has(c.id));
+  if (!atc.pmQueueId) return humanas;
+  return atc.modo === "pm" ? humanas.filter((c) => c.queue_id === atc.pmQueueId) : humanas.filter((c) => c.queue_id !== atc.pmQueueId);
 }
 
 /** Selector Asesor / Bot arriba de la lista. */
@@ -78,6 +93,12 @@ export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: numb
   return (
     <div className="flex items-center gap-1.5">
       <div className="flex gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1" title="Atención al Cliente">
+        {atc.pmQueueId ? (
+          <button type="button" className={btn(atc.modo === "pm")} onClick={() => atc.setModo("pm")}>
+            <Briefcase className="h-3.5 w-3.5" /> PM
+            {atc.modo === "pm" ? <span className="text-slate-400">{total}</span> : null}
+          </button>
+        ) : null}
         <button type="button" className={btn(atc.modo === "asesor")} onClick={() => atc.setModo("asesor")}>
           <UserRound className="h-3.5 w-3.5" /> Asesor
           {atc.modo === "asesor" ? <span className="text-slate-400">{total}</span> : null}
@@ -87,6 +108,7 @@ export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: numb
           <span className={`rounded-full px-1.5 text-[10px] ${enBot ? "bg-indigo-100 text-indigo-700" : "text-slate-400"}`}>{enBot}</span>
         </button>
       </div>
+      {atc.puedeConfigurar ? (
       <Link
         href="/dashboard/conversaciones/bot-atc/configuracion"
         className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
@@ -97,6 +119,7 @@ export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: numb
         <Settings2 className="h-3.5 w-3.5" />
         Bot {atc.activo ? "encendido" : "apagado"}
       </Link>
+      ) : null}
     </div>
   );
 }

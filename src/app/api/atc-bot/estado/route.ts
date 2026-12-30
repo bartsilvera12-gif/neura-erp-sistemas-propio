@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { accesoAtcBot } from "@/lib/atc-bot/acceso";
+import { VISTA_PM_POR_USUARIO } from "@/lib/atc-bot/config";
 
 export const dynamic = "force-dynamic";
 
@@ -25,5 +26,7 @@ export async function GET(request: Request) {
     activo: a.cfg.activo,
     queue_id: a.cfg.queue_id,
     bot_ids: ((data ?? []) as { id: string }[]).map((r) => r.id),
+    pm_queue_id: VISTA_PM_POR_USUARIO[a.usuarioId]?.pmQueueId ?? null,
+    puede_configurar: !VISTA_PM_POR_USUARIO[a.usuarioId],
   });
 }

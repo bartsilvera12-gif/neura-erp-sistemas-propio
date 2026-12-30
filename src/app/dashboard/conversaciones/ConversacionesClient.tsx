@@ -1,7 +1,7 @@
 "use client";
 
 import ImagenPegada, { imagenDelPortapapeles } from "@/components/chat/ImagenPegada";
-import { useAtcBot, AtcModoSelector, AtcBadgeBot, AtcBotonConversacion } from "@/components/atc-bot/AtcBotBandeja";
+import { useAtcBot, AtcModoSelector, AtcBadgeBot, AtcBotonConversacion, filtrarPorModoAtc } from "@/components/atc-bot/AtcBotBandeja";
 import GastoBotAtc from "@/components/atc-bot/GastoBotAtc";
 import TextoConEnlaces from "@/components/chat/TextoConEnlaces";
 import PanelArchivosChat, { type MensajeArchivo } from "./PanelArchivosChat";
@@ -3231,7 +3231,7 @@ export function ConversacionesClient({
   const atcBot = useAtcBot(mode === "inbox");
   const visibleConversations =
     atcBot.visible && mode === "inbox"
-      ? conversations.filter((c) => (atcBot.modo === "bot" ? atcBot.botIds.has(c.id) : !atcBot.botIds.has(c.id)))
+      ? filtrarPorModoAtc(atcBot, conversations)
       : conversations;
 
   const selected = conversations.find((c) => c.id === selectedId);

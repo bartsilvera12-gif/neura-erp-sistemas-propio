@@ -13,6 +13,15 @@ export const COLA_ATC_DEFAULT = "22c277ed-1250-4269-849c-772907128284";
 /** Lo que escribe el bot queda con este automation_source (para distinguirlo en el hilo). */
 export const AUTOMATION_SOURCE_BOT = "bot_atc";
 
+/**
+ * Usuarios con vista propia en la bandeja: pestaña "PM" (cola de project manager) además de
+ * Asesor / Bot, y sin el acceso a la configuración del bot.
+ */
+export const VISTA_PM_POR_USUARIO: Record<string, { pmQueueId: string }> = {
+  // Milagros Luján
+  "5566a978-05b6-4300-8df1-b35e6b7d74dc": { pmQueueId: "18d6cd97-b793-4dfd-8add-d0584dc739c6" },
+};
+
 export type AtcBotConfig = {
   empresa_id: string;
   activo: boolean;

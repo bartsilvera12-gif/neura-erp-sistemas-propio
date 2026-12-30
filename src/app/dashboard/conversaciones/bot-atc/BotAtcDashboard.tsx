@@ -66,7 +66,26 @@ function Caja({ titulo, children, accion }: { titulo: string; children: React.Re
   );
 }
 
-/** Barras por día: chats atendidos (alto) y derivados a asesor (parte naranja). */
+/**
+ * Eje de días: cada etiqueta va en la misma columna que su barra (así nunca se corren), y se
+ * muestran sólo cada tantas para que no se encimen cuando el gráfico es angosto.
+ */
+function EjeDias({ serie, maxEtiquetas }: { serie: Resp["serie"]; maxEtiquetas: number }) {
+  const paso = Math.max(1, Math.ceil(serie.length / maxEtiquetas));
+  return (
+    <div className="mt-1.5 flex gap-1.5">
+      {serie.map((s, i) => (
+        <div key={s.fecha} className="relative h-3.5 min-w-0 flex-1">
+          {(serie.length - 1 - i) % paso === 0 ? (
+            <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-slate-400">{diaCorto(s.fecha)}</span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Barras por día: chats atendidos (alto) y pasados a un asesor (parte naranja). */
 function GraficoDias({ serie }: { serie: Resp["serie"] }) {
   const max = Math.max(1, ...serie.map((s) => s.chats));
   return (
@@ -78,8 +97,8 @@ function GraficoDias({ serie }: { serie: Resp["serie"] }) {
           return (
             <div
               key={s.fecha}
-              className="group relative flex h-full flex-1 flex-col justify-end"
-              title={`${diaCorto(s.fecha)} · ${s.chats} chats · ${s.derivados} derivados · ${s.mensajes} mensajes · ${usd(s.usd)}`}
+              className="group flex h-full min-w-0 flex-1 flex-col justify-end"
+              title={`${diaCorto(s.fecha)} · ${s.chats} chats · ${s.derivados} pasados a asesor · ${s.mensajes} mensajes · ${usd(s.usd)}`}
             >
               <div className="flex w-full flex-col overflow-hidden rounded-t-md bg-indigo-400/90 group-hover:bg-indigo-500" style={{ height: `${alto}%`, minHeight: s.chats ? 4 : 0 }}>
                 <div className="mt-auto w-full bg-orange-400" style={{ height: `${der}%` }} />
@@ -88,13 +107,7 @@ function GraficoDias({ serie }: { serie: Resp["serie"] }) {
           );
         })}
       </div>
-      <div className="mt-1.5 flex gap-1.5">
-        {serie.map((s, i) => (
-          <span key={s.fecha} className="flex-1 text-center text-[10px] text-slate-400">
-            {serie.length <= 16 || i % Math.ceil(serie.length / 12) === 0 ? diaCorto(s.fecha) : ""}
-          </span>
-        ))}
-      </div>
+      <EjeDias serie={serie} maxEtiquetas={10} />
       <div className="mt-3 flex gap-4 text-[11px] text-slate-500">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" /> Chats atendidos por Nora</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-orange-400" /> Pasados a un asesor</span>
@@ -109,18 +122,12 @@ function GraficoGasto({ serie }: { serie: Resp["serie"] }) {
     <div>
       <div className="flex h-28 items-end gap-1.5">
         {serie.map((s) => (
-          <div key={s.fecha} className="flex h-full flex-1 flex-col justify-end" title={`${diaCorto(s.fecha)} · ${usd(s.usd)}`}>
+          <div key={s.fecha} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${diaCorto(s.fecha)} · ${usd(s.usd)}`}>
             <div className="w-full rounded-t-md bg-emerald-400/90 hover:bg-emerald-500" style={{ height: `${(s.usd / max) * 100}%`, minHeight: s.usd ? 3 : 0 }} />
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex gap-1.5">
-        {serie.map((s, i) => (
-          <span key={s.fecha} className="flex-1 text-center text-[10px] text-slate-400">
-            {serie.length <= 16 || i % Math.ceil(serie.length / 12) === 0 ? diaCorto(s.fecha) : ""}
-          </span>
-        ))}
-      </div>
+      <EjeDias serie={serie} maxEtiquetas={5} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { Select } from "@/erp2/components/Select";
 import { Drawer } from "@/erp2/components/Drawer";
+import { DatosTransferencia } from "@/erp2/modules/compras/DatosTransferencia";
 import { equivGs, MiniaturaProducto, montoMoneda } from "@/erp2/modules/compras/partes";
 
 const TEAL = clienteConfig.color;
@@ -268,6 +269,11 @@ export function DetallePago({ id, onClose, onCambio }: { id: string; onClose: ()
               </div>
             );
           })() : null}
+
+          {(o.items ?? []).some((l) => l.es_fastrax) || /fastrax/i.test(o.proveedor_nombre ?? "") ? (
+            <DatosTransferencia proveedor="Fastrax"
+              monto={((o.items ?? []).some((l) => l.es_fastrax) ? (o.items ?? []).filter((l) => l.es_fastrax) : (o.items ?? [])).reduce((t, l) => t + Number(l.cantidad) * Number(l.costo_unitario), 0)} />
+          ) : null}
 
           <div>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Productos ({(o.items ?? []).length})</p>

@@ -15,6 +15,7 @@ import { apiFetch } from "@/erp2/lib/api/client-fetch";
 import { clienteConfig } from "@/erp2/cliente.config";
 import { Select } from "@/erp2/components/Select";
 import { Drawer } from "@/erp2/components/Drawer";
+import { DatosTransferencia } from "@/erp2/modules/compras/DatosTransferencia";
 import { equivGs, MiniaturaProducto, montoMoneda } from "@/erp2/modules/compras/partes";
 
 const TEAL = clienteConfig.color;
@@ -356,6 +357,12 @@ export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClos
               {equivGs(totalEst, o.moneda, o.tipo_cambio) ? <span className="block text-[11px] font-medium text-slate-500">{equivGs(totalEst, o.moneda, o.tipo_cambio)}</span> : null}
             </span>
           </div>
+
+          {/* Datos bancarios para abonar (hoy solo Fastrax): monto = lo que es de Fastrax, a costo. */}
+          {lineas.some((l) => l.es_fastrax) || /fastrax/i.test(o.proveedor_nombre ?? "") ? (
+            <DatosTransferencia proveedor="Fastrax"
+              monto={o.moneda === "USD" ? null : (lineas.some((l) => l.es_fastrax) ? lineas.filter((l) => l.es_fastrax) : lineas).reduce((t, l) => t + Number(l.cantidad) * Number(l.costo_unitario), 0)} />
+          ) : null}
 
           {o.observacion ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50/60 px-4 py-3">

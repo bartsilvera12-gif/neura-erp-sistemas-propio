@@ -152,7 +152,7 @@ export async function detalleOrden(pool: Pool, empresaId: string, id: string) {
     `SELECT i.id, i.producto_id, i.producto_nombre, p.sku AS producto_sku, i.cantidad::float AS cantidad,
             ${SQL_RECIBIDA}::float AS cantidad_recibida, i.costo_unitario_estimado::float AS costo, i.iva_tipo,
             i.precio_venta::float AS precio_venta,
-            p.imagen_url AS producto_imagen_url, p.imagen_path AS producto_imagen_path
+            CASE WHEN p.imagen_url NOT LIKE '%/object/sign/%' THEN NULLIF(p.imagen_url, '') END AS producto_imagen_url, p.imagen_path AS producto_imagen_path
        FROM neura.orden_compra_items i LEFT JOIN neura.productos p ON p.id = i.producto_id
       WHERE i.orden_id = $1::uuid ORDER BY i.orden_linea NULLS LAST, i.created_at`,
     [id]

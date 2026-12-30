@@ -266,7 +266,7 @@ async function contextoDelCliente(
     if (m && m.via !== "nombre") clienteId = m.cliente_id;
   }
   let clienteNombre: string | null = null;
-  let proyectos: { id: string; titulo: string }[] = [];
+  let proyectos: { id: string; titulo: string; temas?: string[] }[] = [];
   if (clienteId) {
     const [{ data: cl }, { data: pr }] = await Promise.all([
       sb.from("clientes").select("nombre, empresa").eq("id", clienteId).maybeSingle(),
@@ -275,6 +275,22 @@ async function contextoDelCliente(
     const clr = (cl ?? {}) as { nombre?: string | null; empresa?: string | null };
     clienteNombre = clr.empresa?.trim() || clr.nombre?.trim() || null;
     proyectos = ((pr ?? []) as { id: string; titulo: string | null }[]).map((p) => ({ id: p.id, titulo: p.titulo ?? "Sistema" }));
+    // Con varios sistemas, de qué trata cada uno según sus últimos tickets (el nombre no siempre lo dice).
+    if (proyectos.length > 1) {
+      const { data: ts } = await sb
+        .from("soporte_tickets")
+        .select("proyecto_id, asunto")
+        .eq("empresa_id", empresaId)
+        .eq("cliente_id", clienteId)
+        .order("created_at", { ascending: false })
+        .limit(60);
+      for (const p of proyectos) {
+        p.temas = ((ts ?? []) as { proyecto_id: string | null; asunto: string | null }[])
+          .filter((t) => t.proyecto_id === p.id && t.asunto)
+          .slice(0, 6)
+          .map((t) => limpiarAsunto(t.asunto).slice(0, 90));
+      }
+    }
   }
   return { clienteId, clienteNombre, contactoNombre: contacto.name ?? null, proyectos };
 }

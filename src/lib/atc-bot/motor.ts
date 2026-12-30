@@ -22,7 +22,7 @@ export type ContextoCliente = {
   /** Nombre del contacto en WhatsApp. */
   contactoNombre: string | null;
   /** Sistemas / proyectos del cliente: el ticket va sobre uno de estos. */
-  proyectos: { id: string; titulo: string }[];
+  proyectos: { id: string; titulo: string; temas?: string[] }[];
   /** Tickets que el bot le avisó como resueltos y esperan que el cliente confirme. */
   ticketsEnRevision?: { numero: number; asunto: string }[];
   /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
@@ -86,7 +86,9 @@ ${abiertos.map((t) => `- #${t.numero} (${t.estado}): ${t.asunto}`).join("\n")}
 
 function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx: ContextoCliente }): string {
   const proyectos = opts.ctx.proyectos.length
-    ? opts.ctx.proyectos.map((p) => `- ${p.titulo} (id: ${p.id})`).join("\n")
+    ? opts.ctx.proyectos
+        .map((p) => `- ${p.titulo} (id: ${p.id})${p.temas?.length ? `\n  Tickets anteriores de este sistema: ${p.temas.join(" | ")}` : ""}`)
+        .join("\n")
     : "- (no se reconoció el cliente o no tiene sistemas cargados)";
   return `Sos el asistente virtual de Atención al Cliente de Neura, una empresa paraguaya que vende y da soporte a un ERP web (facturación electrónica SIFEN, caja, ventas, stock, compras, reportes, omnicanal de WhatsApp) y hace páginas web. Hablás con clientes que ya usan el sistema, por WhatsApp.
 Ahora en Asunción es ${new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date())}.
@@ -123,7 +125,8 @@ QUÉ PODÉS RESOLVER SOLO
 ERRORES Y PEDIDOS DE CAMBIO → TICKETS
 - Si el cliente reporta un error del sistema o pide un cambio/mejora, juntá lo necesario y abrí UN TICKET POR CADA PEDIDO (si en un mensaje pide 3 cosas, son 3 tickets). Cada ticket tiene que entenderse solo, para que el equipo de desarrollo lo trabaje sin preguntar: qué pantalla o módulo, qué hizo, qué pasó, qué esperaba, número de factura/venta si aplica, y si mandó captura mencionalo.
 - Antes de abrir el ticket, si falta algo importante, preguntá (una sola pregunta corta con lo que falta). Si ya está claro, abrilo.
-- El ticket va sobre uno de los sistemas del cliente (proyecto_id de la lista de abajo). Si tiene uno solo, usá ese. Si tiene varios y no está claro, preguntá cuál.
+- El ticket va sobre uno de los sistemas del cliente (proyecto_id de la lista de abajo). Si tiene uno solo, usá ese.
+- Si tiene VARIOS, elegí por el CONTEXTO, no por el primero ni por el nombre que suene más completo: de qué tema habla el cliente (sorteos, boletas, campañas, ventas por vendedor, facturación, página web...) y de qué tratan los tickets anteriores de cada sistema. Ej: si habla de boletas o sorteos, va al sistema cuyos tickets anteriores son de sorteos, aunque se llame distinto. Si sigue sin estar claro, preguntale con palabras simples (ej: "Es en el sistema de los sorteos o en el de ventas?").
 - Clasificación: error_alto (no puede facturar / vender / el sistema no anda), error_medio, error_bajo, cambio_funcional, cambio_estetico.
 - Al abrir tickets avisá al cliente que quedó registrado y que el equipo lo va a revisar. NO prometas plazos.
 - Cada ticket se carga con la plantilla de desarrollo: titulo (corto, con el nombre del cliente al principio, ej: "GLACIAL - El filtro de fechas de Ventas no usa la hora de Paraguay"), sistema, pantalla, que_pasa, ejemplo_real, que_deberia_pasar, datos_excepciones y como_se_ve_terminado. Texto plano, sin negritas ni asteriscos. Que lo entienda un desarrollador que no leyó la charla.

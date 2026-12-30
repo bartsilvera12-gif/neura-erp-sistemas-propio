@@ -21,6 +21,8 @@ export type AtcBotEstado = {
   /** Cola de project manager, sólo para quien tiene la pestaña PM. */
   pmQueueId: string | null;
   puedeConfigurar: boolean;
+  /** Sólo vista PM: chats suyos con mensajes sin leer en cada pestaña. */
+  noLeidos: { pm: number; asesor: number } | null;
   botIds: Set<string>;
   modo: AtcModo;
   setModo: (m: AtcModo) => void;
@@ -37,6 +39,7 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
   const [botIds, setBotIds] = useState<Set<string>>(VACIO);
   const [pmQueueId, setPmQueueId] = useState<string | null>(null);
   const [puedeConfigurar, setPuedeConfigurar] = useState(true);
+  const [noLeidos, setNoLeidos] = useState<{ pm: number; asesor: number } | null>(null);
   const [modo, setModo] = useState<AtcModo>("asesor");
 
   const recargar = useCallback(() => {
@@ -47,6 +50,7 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
         if (!j?.ok) return;
         setPmQueueId(j.pm_queue_id ?? null);
         setPuedeConfigurar(j.puede_configurar !== false);
+        setNoLeidos((j as { no_leidos?: { pm: number; asesor: number } | null }).no_leidos ?? null);
         setVisible(Boolean(j.visible));
         setActivo(Boolean(j.activo));
         setQueueId(j.queue_id ?? null);
@@ -58,7 +62,7 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
   useEffect(() => {
     recargar();
     if (!habilitado) return;
-    const t = window.setInterval(recargar, 20_000);
+    const t = window.setInterval(recargar, 15_000);
     return () => window.clearInterval(t);
   }, [recargar, habilitado]);
 
@@ -71,7 +75,7 @@ export function useAtcBot(habilitado: boolean): AtcBotEstado {
     });
   }, []);
 
-  return { visible, activo, queueId, pmQueueId, puedeConfigurar, botIds, modo, setModo, recargar, marcar };
+  return { visible, activo, queueId, pmQueueId, puedeConfigurar, noLeidos, botIds, modo, setModo, recargar, marcar };
 }
 
 /** Qué conversaciones entran en la pestaña elegida. */
@@ -80,6 +84,17 @@ export function filtrarPorModoAtc<T extends { id: string; queue_id?: string | nu
   const humanas = lista.filter((c) => !atc.botIds.has(c.id));
   if (!atc.pmQueueId) return humanas;
   return atc.modo === "pm" ? humanas.filter((c) => c.queue_id === atc.pmQueueId) : humanas.filter((c) => c.queue_id !== atc.pmQueueId);
+}
+
+/** Punto rojo de "te escribieron" en una pestaña (vista PM). */
+function PuntoRojo({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <span className="relative -ml-0.5 -mt-2 flex h-2.5 w-2.5" title={`${n} ${n === 1 ? "chat con mensajes nuevos" : "chats con mensajes nuevos"}`}>
+      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-60" />
+      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+    </span>
+  );
 }
 
 /** Selector Asesor / Bot arriba de la lista. */
@@ -108,11 +123,13 @@ export function AtcModoSelector({
         {atc.pmQueueId ? (
           <button type="button" className={btn(atc.modo === "pm")} onClick={() => atc.setModo("pm")}>
             <Briefcase className="h-3.5 w-3.5" /> PM
+            <PuntoRojo n={atc.modo !== "pm" ? atc.noLeidos?.pm ?? 0 : 0} />
             {contar("pm") != null ? <span className="text-slate-400">{contar("pm")}</span> : null}
           </button>
         ) : null}
         <button type="button" className={btn(atc.modo === "asesor")} onClick={() => atc.setModo("asesor")}>
           <UserRound className="h-3.5 w-3.5" /> Asesor
+          <PuntoRojo n={atc.modo !== "asesor" ? atc.noLeidos?.asesor ?? 0 : 0} />
           {contar("asesor") != null ? <span className="text-slate-400">{contar("asesor")}</span> : null}
         </button>
         <button type="button" className={btn(atc.modo === "bot")} onClick={() => atc.setModo("bot")}>

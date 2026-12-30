@@ -214,8 +214,7 @@ function pasoDe(f: FilaCurso, soyDirectorio = false): Paso {
       : { orden: 2, texto: "2 · Espera a Directorio", clase: "bg-sky-50 text-sky-700", accion: "ver", boton: "Ver" };
     return { orden: 1, texto: f.de_venta ? "1 · Falta visto bueno" : "1 · Por aprobar", clase: "bg-amber-50 text-amber-700", accion: "aprobar", boton: "Aprobar" };
   }
-  if (f.pago_estado !== "confirmado" && f.estado === "pendiente") return { orden: 3, texto: "3 · Por pagar", clase: "bg-violet-50 text-violet-700", accion: "pagar", boton: "Pagar" };
-  return { orden: 4, texto: f.estado === "recibida_parcial" ? "4 · Llegó una parte" : "4 · Por recibir", clase: "bg-emerald-50 text-emerald-700", accion: "recibir", boton: "Recibir mercadería" };
+  return { orden: 3, texto: "3 · Por pagar", clase: "bg-violet-50 text-violet-700", accion: "pagar", boton: "Pagar" };
 }
 
 function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: number }) {
@@ -238,7 +237,8 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
       apiFetch<{ rows: FilaCurso[] }>(`/api/v2/compras/solicitudes?estado=solicitada`).then((r) => r.rows).catch(() => [] as FilaCurso[]),
     ]).then(([o, sol]) => {
       if (cancel) return;
-      const abiertas = o.filter((x) => x.estado === "pendiente" || x.estado === "recibida_parcial");
+      // Una compra pagada ya terminó: sale del listado (queda en la pestaña Órdenes de compra).
+      const abiertas = o.filter((x) => (x.estado === "pendiente" || x.estado === "recibida_parcial") && (x.es_borrador || x.pago_estado !== "confirmado"));
       const vistos = new Set<string>();
       setFilas([...sol, ...abiertas].filter((x) => (vistos.has(x.id) ? false : (vistos.add(x.id), true))));
     }).finally(() => { if (!cancel) setCargando(false); });
@@ -259,7 +259,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold tracking-tight text-slate-900">Compras</h2>
-        <p className="text-xs text-slate-500">Un solo listado. Cada compra avanza por 4 pasos y muestra el botón del paso en el que está.</p>
+        <p className="text-xs text-slate-500">Un solo listado. Cada compra avanza por 3 pasos y muestra el botón del paso en el que está.</p>
       </div>
 
       <section className={CARD}>
@@ -268,7 +268,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-slate-800">Compras en curso</h3>
             <p className="text-xs text-slate-500">
-              <b className="text-amber-700">1</b> Visto bueno de Compras → <b className="text-sky-700">2</b> Aprueba Directorio → <b className="text-violet-700">3</b> Se paga → <b className="text-emerald-700">4</b> Se recibe la mercadería (entra al stock).
+              <b className="text-amber-700">1</b> Visto bueno de Compras → <b className="text-sky-700">2</b> Aprueba Directorio → <b className="text-violet-700">3</b> Se paga al proveedor. Pagada, la compra queda terminada.
             </p>
           </div>
         </div>

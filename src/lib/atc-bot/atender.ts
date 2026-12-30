@@ -12,6 +12,7 @@ import { transcribirAudio, transcripcionConfigurada } from "./transcribir";
 import { AUTOMATION_SOURCE_BOT, enHorarioAtencion, leerConfigAtcBot, type AtcBotConfig } from "./config";
 import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla, type TipoCierre } from "./motor";
 import { ESTADO_PARA_CLIENTE, limpiarAsunto, moverTicket } from "./tickets-resueltos";
+import { adjuntarAlTicket, adjuntosDelCliente, preguntasPendientes, registrarRespuestaCliente } from "./tickets-preguntas";
 
 /** Tipificación de cierre de la cola para cada tipo (se busca por nombre, como la eligen los asesores). */
 const CIERRES: Record<TipoCierre, { estado: string; sub: string }> = {
@@ -398,7 +399,8 @@ export async function atenderConversacionAtc(args: {
     const ultimoAsesor = [...filas].reverse().find((m) => m.from_me && !m.automation_source);
     // El cliente está contestando el aviso de "ya quedó resuelto" del bot (nadie de ATC escribió después).
     const pendientes = await avisosPendientes(sb, conv.id);
-    const ultimoAviso = pendientes.map((p) => p.avisado_at).sort().pop() ?? null;
+    const preguntas = await preguntasPendientes(sb, conv.id);
+    const ultimoAviso = [...pendientes.map((p) => p.avisado_at), ...preguntas.map((p) => p.preguntado_at)].sort().pop() ?? null;
     const contestaAviso = Boolean(ultimoAviso && (!ultimoAsesor || new Date(ultimoAsesor.created_at) < new Date(ultimoAviso)));
     const asesorReciente =
       ultimoAsesor && Date.now() - new Date(ultimoAsesor.created_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000;
@@ -433,6 +435,7 @@ export async function atenderConversacionAtc(args: {
     const ctx = {
       ...ctxBase,
       subestadosTicket: subestados.map((s) => ({ nombre: s.nombre, tipo: s.tipo })),
+      ticketsFaltaInfo: preguntas.map((p) => ({ numero: p.numero, preguntas: p.preguntas })),
       ticketsEnRevision: enRevision,
       ticketsAbiertos: ctxBase.clienteId
         ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
@@ -445,6 +448,11 @@ export async function atenderConversacionAtc(args: {
       instruccionesExtra: cfg.instrucciones,
     });
 
+    // Respuestas a preguntas de desarrollo: van al ticket (con las fotos) y el ticket vuelve a "En proceso".
+    for (const r of decision.respuestas_tickets) {
+      const p = preguntas.find((x) => x.numero === r.numero);
+      if (p) await registrarRespuestaCliente(sb, cfg, conv.id, p, r.respuesta).catch((e) => console.error(LOG, "respuesta ticket", e instanceof Error ? e.message : e));
+    }
     // Tickets avisados como resueltos: el cliente confirmó (se cierran) o sigue fallando (se reabren).
     let pasar = decision.pasar_a_asesor;
     for (const p of pendientes) {
@@ -502,6 +510,13 @@ export async function atenderConversacionAtc(args: {
           console.error(LOG, "ticket", r.mensaje);
           continue;
         }
+        // Las fotos/PDF que mandó el cliente en esta charla van adjuntas al ticket (desarrollo las necesita).
+        await adjuntarAlTicket(
+          sb,
+          cfg,
+          r.ticket_id,
+          await adjuntosDelCliente(sb, conv.id, new Date(Date.now() - 6 * 3600_000).toISOString())
+        ).catch(() => 0);
         // Motivo (Estado / Sub-estado) como lo cargan los asesores, para que no quede "Sub-estado no cargado".
         const sub = subestados.find((s) => s.nombre === t.subestado);
         if (sub) {
@@ -534,9 +549,9 @@ export async function atenderConversacionAtc(args: {
 
     // Tema terminado: finaliza el chat (se vuelve a abrir solo si el cliente escribe de nuevo).
     // No si pasa a un asesor, si quedan tickets por confirmar o si un pedido de asesor sigue sin respuesta.
-    const quedanPorConfirmar = pendientes.some(
-      (p) => !decision.tickets_confirmados.includes(p.numero) && !decision.tickets_con_problema.includes(p.numero)
-    );
+    const quedanPorConfirmar =
+      pendientes.some((p) => !decision.tickets_confirmados.includes(p.numero) && !decision.tickets_con_problema.includes(p.numero)) ||
+      preguntas.some((p) => !decision.respuestas_tickets.some((r) => r.numero === p.numero));
     const pidioAsesorSinRespuesta = Boolean(
       conv.atc_bot_pidio_asesor_at &&
         Date.now() - new Date(conv.atc_bot_pidio_asesor_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000 &&

@@ -224,6 +224,9 @@ export function iniciarAvisosTicketsAtc() {
       for (const row of r.rows as { id: string }[]) {
         const n = await avisarTicketsResueltos(row.id);
         if (n) console.info(LOG, `avisados ${n} tickets resueltos`);
+        const { preguntarTicketsFaltaInfo } = await import("./tickets-preguntas");
+        const q = await preguntarTicketsFaltaInfo(row.id);
+        if (q) console.info(LOG, `preguntas de ${q} tickets pasadas al cliente`);
       }
     } catch (e) {
       console.error(LOG, "vuelta", e instanceof Error ? e.message : e);

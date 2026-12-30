@@ -27,6 +27,8 @@ export type ContextoCliente = {
   ticketsEnRevision?: { numero: number; asunto: string }[];
   /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
   ticketsAbiertos?: { numero: number; asunto: string; estado: string }[];
+  /** Tickets en "Falta información": el bot le hizo al cliente estas preguntas de desarrollo. */
+  ticketsFaltaInfo?: { numero: number; preguntas: string }[];
   /** Sub-estados de tipificación que abren ticket (los mismos que eligen los asesores). */
   subestadosTicket?: { nombre: string; tipo: "error" | "cambio" }[];
 };
@@ -51,6 +53,8 @@ export type DecisionBot = {
   tickets_con_problema: number[];
   /** El tema quedó terminado: el bot finaliza el chat con esta tipificación. */
   cerrar_chat: { tipo: TipoCierre; comentario: string } | null;
+  /** Lo que contestó el cliente a las preguntas de desarrollo, por ticket. */
+  respuestas_tickets: { numero: number; respuesta: string }[];
 };
 
 export type TipoCierre = "consulta" | "sin_consulta" | "solicitud";
@@ -65,6 +69,15 @@ function bloqueTickets(ctx: ContextoCliente): string {
   if (subs.length) {
     s += `SUB-ESTADOS PARA TICKETS (motivo; usá el nombre exacto):
 ${subs.map((x) => `- [${x.tipo}] ${x.nombre}`).join("\n")}
+`;
+  }
+  const faltan = ctx.ticketsFaltaInfo ?? [];
+  if (faltan.length) {
+    s += `TICKETS ESPERANDO RESPUESTA DEL CLIENTE (el equipo de desarrollo le hizo preguntas y se las pasamos):
+${faltan.map((t) => `- #${t.numero}. Preguntas del equipo: ${t.preguntas.replace(/\s+/g, " ").slice(0, 900)}`).join("\n")}
+- Si el cliente contesta (aunque sea en parte, con texto, audio o fotos), poné en respuestas_tickets el número y un resumen CLARO y completo de lo que respondió (datos, medidas, números, y "mandó N fotos" si mandó). Agradecé corto y decile que ya se lo pasás al equipo. No pases a un asesor por esto.
+- Si dice que te va a mandar algo después, esperalo (no pongas nada todavía).
+- Si no entiende una pregunta, explicásela con palabras simples.
 `;
   }
   if (rev.length) {
@@ -229,6 +242,15 @@ const HERRAMIENTA: Anthropic.Tool = {
         items: { type: "integer" },
         description: "Números de los tickets avisados como resueltos que el cliente dice que siguen fallando. Vacío si no aplica.",
       },
+      respuestas_tickets: {
+        type: "array",
+        description: "Respuestas del cliente a las preguntas de desarrollo de tickets en espera. Vacío si no aplica.",
+        items: {
+          type: "object",
+          properties: { numero: { type: "integer" }, respuesta: { type: "string" } },
+          required: ["numero", "respuesta"],
+        },
+      },
       cerrar_chat: {
         type: ["object", "null"],
         description: "Finalizar el chat porque el tema quedó terminado. null si no corresponde.",
@@ -343,6 +365,9 @@ export async function pensarRespuesta(args: {
     tickets_confirmados: numerosValidos(d.tickets_confirmados, args.ctx),
     tickets_con_problema: numerosValidos(d.tickets_con_problema, args.ctx),
     cerrar_chat: cierreValido(d.cerrar_chat),
+    respuestas_tickets: (Array.isArray(d.respuestas_tickets) ? (d.respuestas_tickets as { numero?: unknown; respuesta?: unknown }[]) : [])
+      .map((r) => ({ numero: Number(r?.numero), respuesta: String(r?.respuesta ?? "").trim() }))
+      .filter((r) => r.respuesta && (args.ctx.ticketsFaltaInfo ?? []).some((t) => t.numero === r.numero)),
   };
 }
 
@@ -388,6 +413,56 @@ function cierreValido(v: unknown): DecisionBot["cerrar_chat"] {
 function numerosValidos(v: unknown, ctx: ContextoCliente): number[] {
   const validos = new Set((ctx.ticketsEnRevision ?? []).map((t) => t.numero));
   return (Array.isArray(v) ? v : []).map((n) => Number(n)).filter((n) => Number.isInteger(n) && validos.has(n));
+}
+
+/**
+ * Mensaje de WhatsApp con las preguntas que dejó desarrollo en tickets en "Falta información",
+ * en palabras simples para el cliente. Si la IA falla, usa un texto fijo.
+ */
+export async function redactarPreguntasTickets(args: {
+  clienteNombre: string | null;
+  contactoNombre: string | null;
+  yaSaludado: boolean;
+  fotosYaAdjuntadas: boolean;
+  tickets: { numero: number; asunto: string; preguntas: string }[];
+}): Promise<string> {
+  const fijo = `${args.yaSaludado ? "" : "Hola! Le escribe el asistente virtual de Neura 😊 "}Para avanzar con su pedido ${args.tickets.map((t) => "#" + t.numero).join(", ")} el equipo necesita unos datos más. Me cuenta por acá cómo le está saliendo, y si puede, me envía una foto?`;
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return fijo;
+  try {
+    const anthropic = new Anthropic();
+    const hora = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    const r = await anthropic.messages.create({
+      model: MODELO,
+      max_tokens: 900,
+      system: `Sos el asistente virtual de Atención al Cliente de Neura (Paraguay), que da soporte a un ERP web. El equipo de desarrollo dejó preguntas en uno o más pedidos del cliente y necesita la respuesta para avanzar. Escribís UN mensaje de WhatsApp para hacerle esas preguntas al cliente.
+Reglas:
+- ${args.yaSaludado ? 'Hoy YA se habló en este chat: NO saludes ni te presentes, arrancá directo (ej: "Señor Joaquín, para terminar los ajustes de su factura el equipo necesita...").' : `Saludá según la hora (ahora en Asunción es ${hora}) y presentate simple: "le escribe el asistente virtual de Neura".`}
+- Si el nombre es de persona, "señor"/"señora" con el nombre de pila (nunca "don"/"doña"); si no sabés o es empresa, sin nombre.
+- Decí en una frase para qué es (qué pedido, en palabras del cliente, con el número entre paréntesis) y después las preguntas: como máximo 3, cortas, en lenguaje simple, numeradas si son más de una. Juntá las que se parecen.
+- Sacá todo lo interno: nombres de sistemas o servidores, "agente IA", código, configuraciones que el cliente no ve, explicaciones técnicas. Si una pregunta es para el equipo y no para el cliente, no la hagas.
+- ${args.fotosYaAdjuntadas ? "Las fotos que el cliente ya mandó por el chat YA se pasaron al equipo: no se las pidas de nuevo." : "Si piden fotos, pedilas simple (\"me envía una foto de cómo le sale impresa?\")."}
+- Signos de pregunta y exclamación: SOLO el de cierre. Pedí con "me comparte", "me envía", "me confirma"; nunca imperativos con pronombre ("confírmeme").
+- Sin markdown ni negritas. Devolvé sólo el texto del mensaje.`,
+      messages: [
+        {
+          role: "user",
+          content: `Cliente en el ERP: ${args.clienteNombre ?? "(desconocido)"}
+Contacto de WhatsApp: ${args.contactoNombre ?? "(desconocido)"}
+${args.tickets.map((t) => `Pedido #${t.numero}: ${t.asunto}\nPreguntas del equipo:\n${t.preguntas.slice(0, 2000)}`).join("\n\n")}`,
+        },
+      ],
+    });
+    const texto = r.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("\n")
+      .replace(/[¿¡]/g, "")
+      .trim();
+    return texto || fijo;
+  } catch (e) {
+    console.error("[atc-bot] redactar preguntas", e instanceof Error ? e.message : e);
+    return fijo;
+  }
 }
 
 /**

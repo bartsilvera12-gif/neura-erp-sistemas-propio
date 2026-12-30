@@ -210,11 +210,11 @@ function pasoDe(f: FilaCurso, soyDirectorio = false): Paso {
   if (f.es_borrador) return { orden: 0, texto: "Borrador (sin enviar)", clase: "bg-slate-100 text-slate-600", accion: "borrador", boton: "Ver" };
   if (f.estado === "solicitada") {
     if (f.espera_directorio) return soyDirectorio
-      ? { orden: 2, texto: "2 · Espera tu aprobación", clase: "bg-sky-50 text-sky-700", accion: "aprobar", boton: "Aprobar" }
-      : { orden: 2, texto: "2 · Espera a Directorio", clase: "bg-sky-50 text-sky-700", accion: "ver", boton: "Ver" };
-    return { orden: 1, texto: f.de_venta ? "1 · Falta visto bueno" : "1 · Por aprobar", clase: "bg-amber-50 text-amber-700", accion: "aprobar", boton: "Aprobar" };
+      ? { orden: 2, texto: "Espera tu aprobación", clase: "bg-sky-50 text-sky-700", accion: "aprobar", boton: "Aprobar" }
+      : { orden: 2, texto: "Espera a Directorio", clase: "bg-sky-50 text-sky-700", accion: "ver", boton: "Ver" };
+    return { orden: 1, texto: f.de_venta ? "Falta visto bueno" : "Por aprobar", clase: "bg-amber-50 text-amber-700", accion: "aprobar", boton: "Aprobar" };
   }
-  return { orden: 3, texto: "3 · Por pagar", clase: "bg-violet-50 text-violet-700", accion: "pagar", boton: "Pagar" };
+  return { orden: 3, texto: "Por pagar", clase: "bg-violet-50 text-violet-700", accion: "pagar", boton: "Pagar" };
 }
 
 function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: number }) {
@@ -259,7 +259,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold tracking-tight text-slate-900">Compras</h2>
-        <p className="text-xs text-slate-500">Un solo listado. Cada compra avanza por 3 pasos y muestra el botón del paso en el que está.</p>
+        <p className="text-xs text-slate-500">Un solo listado: cada compra muestra su estado y el botón que le corresponde.</p>
       </div>
 
       <section className={CARD}>
@@ -267,9 +267,6 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
           <span className="grid h-7 min-w-7 place-items-center rounded-full bg-[var(--brand)] px-2 text-xs font-bold text-white">{ordenadas.length}</span>
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-slate-800">Compras en curso</h3>
-            <p className="text-xs text-slate-500">
-              <b className="text-amber-700">1</b> Visto bueno de Compras → <b className="text-sky-700">2</b> Aprueba Directorio → <b className="text-violet-700">3</b> Se paga al proveedor. Pagada, la compra queda terminada.
-            </p>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -282,7 +279,7 @@ function ComprasTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
                 <th className={TH}>Detalle</th>
                 <th className={`${TH} text-center`}>Ítems</th>
                 <th className={`${TH} text-right`}>Costo</th>
-                <th className={TH}>Paso</th>
+                <th className={TH}>Estado</th>
                 <th className={`${TH} pr-5 text-right`} />
               </tr>
             </thead>

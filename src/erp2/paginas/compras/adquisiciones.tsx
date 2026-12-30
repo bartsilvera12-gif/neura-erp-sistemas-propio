@@ -63,13 +63,14 @@ export default function AdquisicionesShell({ tabInicial = "compras" }: { tabInic
 
   const TABS: { k: Tab; label: string }[] = [
     { k: "compras", label: "Compras" },
-    { k: "ordenes", label: "Órdenes de compra" },
+    // "Órdenes de compra" (historial) queda oculta: no se usa. Sigue abriéndose por /compras/ordenes.
   ];
 
   return (
     <div className="space-y-5 pb-10">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--brand)]">Adquisiciones</p>
+        {TABS.length > 1 ? (
         <div className="mt-2 flex gap-1 border-b border-slate-200">
           {TABS.map(({ k, label }) => (
             <button key={k} onClick={() => irATab(k)}
@@ -80,6 +81,7 @@ export default function AdquisicionesShell({ tabInicial = "compras" }: { tabInic
             </button>
           ))}
         </div>
+        ) : null}
       </div>
 
       {tab === "compras"

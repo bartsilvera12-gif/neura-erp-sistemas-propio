@@ -155,7 +155,19 @@ export async function avisarTicketsResueltos(empresaId: string): Promise<number>
         const c = (cl ?? {}) as { nombre?: string | null; empresa?: string | null };
         clienteNombre = c.empresa?.trim() || c.nombre?.trim() || null;
       }
+      // ¿Ya se habló hoy en este chat? Entonces no se vuelve a saludar.
+      const { data: ult } = await sb
+        .from("chat_messages")
+        .select("created_at")
+        .eq("conversation_id", convId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const diaPy = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(d);
+      const ultimo = (ult as { created_at?: string } | null)?.created_at;
+      const yaSaludado = Boolean(ultimo && diaPy(new Date(ultimo)) === diaPy(new Date()));
       const texto = await redactarAvisoResueltos({
+        yaSaludado,
         clienteNombre,
         contactoNombre: contacto.name ?? null,
         tickets: aAvisar.map((t) => ({ numero: t.numero, asunto: limpiarAsunto(t.asunto), descripcion: t.descripcion })),

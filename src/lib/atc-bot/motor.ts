@@ -398,11 +398,13 @@ export async function redactarAvisoResueltos(args: {
   clienteNombre: string | null;
   contactoNombre: string | null;
   tickets: { numero: number; asunto: string; descripcion: string | null }[];
+  /** Ya se habló hoy en este chat (alguien ya saludó): no volver a saludar ni presentarse. */
+  yaSaludado?: boolean;
 }): Promise<string> {
   const fijo =
     args.tickets.length === 1
-      ? `Hola! Le escribe el asistente virtual de Neura 😊 Le aviso que ya quedó resuelto su pedido #${args.tickets[0].numero}. Me confirma si le funciona bien?`
-      : `Hola! Le escribe el asistente virtual de Neura 😊 Le aviso que ya quedaron resueltos sus pedidos ${args.tickets.map((t) => "#" + t.numero).join(", ")}. Me confirma si le funciona todo bien?`;
+      ? `${args.yaSaludado ? "" : "Hola! Le escribe el asistente virtual de Neura 😊 "}Le aviso que ya quedó resuelto su pedido #${args.tickets[0].numero}. Me confirma si le funciona bien?`
+      : `${args.yaSaludado ? "" : "Hola! Le escribe el asistente virtual de Neura 😊 "}Le aviso que ya quedaron resueltos sus pedidos ${args.tickets.map((t) => "#" + t.numero).join(", ")}. Me confirma si le funciona todo bien?`;
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return fijo;
   try {
     const anthropic = new Anthropic();
@@ -413,7 +415,9 @@ export async function redactarAvisoResueltos(args: {
       system: `Sos el asistente virtual de Atención al Cliente de Neura (Paraguay), que da soporte a un ERP web. Escribís UN mensaje de WhatsApp para avisarle a un cliente que lo que pidió ya quedó resuelto y pedirle que confirme si le funciona bien.
 Reglas:
 - Cálido, profesional y corto: 1 a 3 oraciones. Sin markdown.
-- Saludo según la hora (ahora en Asunción es ${hora}): buen día / buenas tardes / buenas noches. Presentate simple: "le escribe el asistente virtual de Neura".
+${args.yaSaludado
+  ? '- HOY YA SE HABLÓ en este chat: NO saludes ("buen día", "hola") ni te presentes de nuevo. Arrancá directo, ej: "Señor Joaquín, le aviso que ya quedaron..." o "Le aviso que ya quedó...".'
+  : `- Saludo según la hora (ahora en Asunción es ${hora}): buen día / buenas tardes / buenas noches. Presentate simple: "le escribe el asistente virtual de Neura".`}
 - Si el nombre es de persona, usá "señor" o "señora" con el nombre de pila (nunca "don" ni "doña"); si no sabés o es una empresa, saludá sin nombre.
 - Contá en palabras simples, del lado del cliente, qué quedó resuelto (no copies el título técnico ni nombres internos; no uses "ticket"). Si son varios, mencionalos breve. Podés poner el número entre paréntesis, ej: (#1377).
 - Terminá pidiéndole que confirme si le funciona bien: "Me confirma si le funciona bien?".

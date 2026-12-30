@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * Aviso emergente chico para Directorio (abajo a la derecha, para no pisar el de Gastos):
+ * Aviso emergente chico para Directorio (arriba a la derecha, apilado con el de Gastos):
  * compras de ventas ya cobradas que tienen el visto bueno del encargado y esperan su decisión,
  * con Aprobar / Rechazar ahí mismo. Si lo cierran no vuelve a salir para esa compra: queda en
  * la campanita y en Compras → Solicitudes. Para quien no es de Directorio no muestra nada.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { contenedorAvisosDirectorio } from "@/components/layout/avisos-directorio";
 import { apiFetch, type ApiError } from "@/erp2/lib/api/client-fetch";
 
 type Compra = {
@@ -74,7 +75,7 @@ export default function CompraDirectorioToast() {
   if (!montado || (visibles.length === 0 && !aviso)) return null;
 
   return createPortal(
-    <div className="pointer-events-none fixed bottom-4 right-3 z-[115] flex w-[min(19rem,calc(100vw-1.5rem))] flex-col gap-2">
+    <div className="pointer-events-none flex flex-col gap-2">
       {aviso ? (
         <div className="pointer-events-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg">{aviso}</div>
       ) : null}
@@ -106,7 +107,7 @@ export default function CompraDirectorioToast() {
         <p className="pointer-events-auto rounded-lg bg-white/90 px-2 py-1 text-center text-[11px] font-medium text-slate-500 shadow">y {visibles.length - MAX_VISIBLES} más en Compras → Solicitudes</p>
       ) : null}
     </div>,
-    document.body
+    contenedorAvisosDirectorio()
   );
 }
 

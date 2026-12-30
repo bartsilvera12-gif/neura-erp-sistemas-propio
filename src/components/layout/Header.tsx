@@ -147,7 +147,7 @@ export default function Header({ onOpenMobileSidebar }: HeaderProps = {}) {
         <GastoVencimientoPopup />
         {/* Aviso chico (arriba a la derecha) para Directorio: gastos por aprobar. */}
         <GastoDirectorioToast />
-        {/* Igual, para compras de ventas ya cobradas que esperan a Directorio (abajo a la derecha). */}
+        {/* Igual, para compras de ventas ya cobradas que esperan a Directorio (misma columna, arriba a la derecha). */}
         <CompraDirectorioToast />
         {/* No dibuja nada: pone el contador del chat en la pestaña. Va acá
             porque el Header está en todas las pantallas, y el sentido del

@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { contenedorAvisosDirectorio } from "@/components/layout/avisos-directorio";
 import { getGastosDirectorio, type GastoDirectorio } from "@/lib/gastos/servicios-client";
 import AccionesDirectorioGasto from "./AccionesDirectorioGasto";
 
@@ -69,7 +70,7 @@ export default function GastoDirectorioToast() {
   // Portal al <body>: la barra superior usa desenfoque/recorte y, dibujado adentro, el
   // aviso quedaba atrapado en ella y no se veía.
   return createPortal(
-    <div className="pointer-events-none fixed right-3 top-[76px] z-[115] flex w-[min(19rem,calc(100vw-1.5rem))] flex-col gap-2">
+    <div className="pointer-events-none flex flex-col gap-2">
       {aviso ? (
         <div className="pointer-events-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg">{aviso}</div>
       ) : null}
@@ -102,6 +103,6 @@ export default function GastoDirectorioToast() {
         <p className="pointer-events-auto rounded-lg bg-white/90 px-2 py-1 text-center text-[11px] font-medium text-slate-500 shadow">y {visibles.length - MAX_VISIBLES} más en Gastos</p>
       ) : null}
     </div>,
-    document.body
+    contenedorAvisosDirectorio()
   );
 }

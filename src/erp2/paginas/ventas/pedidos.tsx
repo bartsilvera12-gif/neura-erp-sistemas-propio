@@ -19,7 +19,7 @@ type Fila = {
   id: string; numero: number; origen: "web" | "erp"; codigo_web: string | null; estado: string; cliente_nombre: string;
   cliente_telefono: string | null; modalidad: "retiro" | "delivery"; zona_nombre: string | null; fecha_entrega: string | null;
   total: number; items: number; fotos: string[] | null; primer_producto: string | null; created_at: string; entrega_estado: string | null; repartidor_nombre: string | null;
-  fastrax_estado: "pendiente" | "enviado" | "error" | null; fastrax_pedido_id: number | null; fastrax_sit: number | null; fastrax_error: string | null; falta_pedir_fastrax: boolean;
+  fastrax_estado: "pendiente" | "enviado" | "error" | null; fastrax_pedido_id: number | null; fastrax_sit: number | null; fastrax_error: string | null; fastrax_caido?: boolean; falta_pedir_fastrax: boolean;
 };
 
 /** Estados del pedido en Fastrax (campo `sit` de su API). */
@@ -32,6 +32,7 @@ function fastraxFila(p: Fila): { texto: string; detalle?: string; cls: string; a
   if (p.fastrax_estado === "enviado") return { texto: `Enviado${p.fastrax_sit && SIT_FASTRAX[p.fastrax_sit] ? ` · ${SIT_FASTRAX[p.fastrax_sit]}` : ""}`, detalle: n, cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", ayuda: "Fastrax recibió el pedido" };
   if (p.fastrax_estado === "error") return { texto: "No se envió", detalle: "Abrí el pedido y reintentá", cls: "bg-rose-50 text-rose-700 ring-rose-200", ayuda: p.fastrax_error ?? "Abrí el pedido y reintentá el envío" };
   if (p.fastrax_estado === "pendiente") return { texto: "Enviando…", cls: "bg-sky-50 text-sky-700 ring-sky-200", ayuda: "Se manda dentro del minuto" };
+  if (p.fastrax_caido) return { texto: "Sin pedir", detalle: "Fastrax no responde", cls: "bg-slate-100 text-slate-600 ring-slate-200", ayuda: "La API de Fastrax no está respondiendo: por ahora se puede cobrar sin pedirlo por el sistema" };
   if (p.falta_pedir_fastrax) return { texto: "Falta pedir", detalle: "No se puede cobrar", cls: "bg-amber-50 text-amber-800 ring-amber-200", ayuda: "Tiene productos de Fastrax y todavía no se pidieron: no se puede cobrar" };
   return null;
 }

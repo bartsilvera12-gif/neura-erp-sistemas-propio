@@ -73,7 +73,30 @@ export interface FiltrosPedidos {
 
 const esFecha = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+/**
+ * ¿Está respondiendo la API de Fastrax? Se deduce de la sincronización de precios y stock (corre cada
+ * 30 min y toca todos los productos de Fastrax): si hace más de 2 horas que no entra ninguna, la API
+ * está caída. Mientras esté caída, "Pedir a Fastrax" deja de ser obligatorio para cobrar (decisión de
+ * Alan, 30-dic-2026); apenas vuelve a sincronizar, vuelve a ser obligatorio solo.
+ */
+const cacheFastrax = new Map<string, { at: number; arriba: boolean }>();
+export async function fastraxDisponible(pool: Pool | PoolClient, empresaId: string): Promise<boolean> {
+  const c = cacheFastrax.get(empresaId);
+  if (c && Date.now() - c.at < 60_000) return c.arriba;
+  let arriba = true;
+  try {
+    const { rows } = await pool.query<{ arriba: boolean | null }>(
+      `SELECT max(updated_at) > now() - interval '120 minutes' AS arriba FROM neura.productos WHERE empresa_id = $1::uuid AND sku ~ '^[0-9]+$'`,
+      [empresaId]
+    );
+    arriba = rows[0]?.arriba !== false;
+  } catch { arriba = true; }
+  cacheFastrax.set(empresaId, { at: Date.now(), arriba });
+  return arriba;
+}
+
 export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPedidos) {
+  const ftxArriba = await fastraxDisponible(pool, empresaId);
   const where = ["p.empresa_id = $1::uuid"];
   const args: unknown[] = [empresaId];
   const arg = (v: unknown) => { args.push(v); return `$${args.length}`; };
@@ -98,7 +121,8 @@ export async function listarPedidos(pool: Pool, empresaId: string, f: FiltrosPed
                    WHERE f.foto IS NOT NULL ORDER BY f.orden LIMIT 2) AS fotos,
             e.estado AS entrega_estado, e.repartidor_nombre,
             fx.estado AS fastrax_estado, fx.fastrax_pedido_id, fx.sit_fastrax AS fastrax_sit, fx.ultimo_error AS fastrax_error,
-            (p.orden_compra_id IS NULL AND p.venta_id IS NULL AND p.estado IN ('nuevo', 'confirmado', 'listo') AND EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$')) AS falta_pedir_fastrax
+            (${ftxArriba ? "true" : "false"} AND p.orden_compra_id IS NULL AND p.venta_id IS NULL AND p.estado IN ('nuevo', 'confirmado', 'listo') AND EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$')) AS falta_pedir_fastrax,
+            (${ftxArriba ? "false" : "true"} AND p.orden_compra_id IS NULL AND p.venta_id IS NULL AND p.estado IN ('nuevo', 'confirmado', 'listo') AND EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$')) AS fastrax_caido
        FROM neura.pedidos_venta p
        LEFT JOIN neura.entregas e ON e.pedido_id = p.id
        LEFT JOIN neura.pedido_fastrax_envios fx ON fx.pedido_id = p.id
@@ -154,10 +178,14 @@ export async function unPedido(pool: Pool | PoolClient, empresaId: string, id: s
   ]);
   // Regla: con productos de Fastrax no se cobra hasta que se haya pedido a Fastrax.
   // (Un pedido ya entregado no se traba: la mercadería ya se consiguió.)
-  const faltaFastrax = !pedido.orden_compra_id && !pedido.venta_id && ["nuevo", "confirmado", "listo"].includes(pedido.estado)
+  // Excepción: si la API de Fastrax está caída no se puede pedir, así que no traba el cobro.
+  const sinPedirFastrax = !pedido.orden_compra_id && !pedido.venta_id && ["nuevo", "confirmado", "listo"].includes(pedido.estado)
     && items.rows.some((i) => esSkuFastrax(i.sku));
+  const ftxArriba = sinPedirFastrax ? await fastraxDisponible(pool, empresaId) : true;
+  const faltaFastrax = sinPedirFastrax && ftxArriba;
   return {
     ...pedido,
+    fastrax_caido: sinPedirFastrax && !ftxArriba,
     falta_pedir_fastrax: faltaFastrax,
     puede_editar: !motivoNoEditable(pedido),
     items: items.rows,
@@ -666,6 +694,7 @@ function puedeCobrarse(p: { estado: string; modalidad: string; venta_id: string 
  * Misma regla que `puedeCobrarse`. `pagado_web`: el cliente ya pagó por la web (falta facturar).
  */
 export async function listarPorCobrar(pool: Pool, empresaId: string) {
+  const ftxArriba = await fastraxDisponible(pool, empresaId);
   const { rows } = await pool.query(
     `SELECT p.id, p.numero, p.origen, p.codigo_web, p.estado, p.modalidad, p.cliente_nombre, p.total::float AS total,
             p.metodo_pago, p.cobrar_al_entregar, u.nombre AS vendedor_nombre, p.updated_at,
@@ -680,7 +709,7 @@ export async function listarPorCobrar(pool: Pool, empresaId: string) {
       WHERE p.empresa_id = $1::uuid AND p.venta_id IS NULL
         AND p.estado IN ('entregado', 'listo', 'confirmado', 'pedido_proveedor')
         -- Con productos de Fastrax sin pedir, todavía no se cobra.
-        AND (p.estado = 'entregado' OR p.orden_compra_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$'))
+        AND (${ftxArriba ? "false" : "true"} OR p.estado = 'entregado' OR p.orden_compra_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM neura.pedido_venta_items fi WHERE fi.pedido_id = p.id AND trim(COALESCE(fi.sku, '')) ~* '^([0-9]+|FTX-.*)$'))
       ORDER BY p.updated_at
       LIMIT 100`,
     [empresaId]

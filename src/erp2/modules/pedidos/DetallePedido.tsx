@@ -33,6 +33,7 @@ type Pedido = {
   transiciones: string[];
   puede_pedir_proveedor: boolean;
   puede_cobrar: boolean;
+  fastrax_caido?: boolean;
   puede_editar: boolean;
   falta_pedir_fastrax: boolean;
   venta_id: string | null;
@@ -130,6 +131,11 @@ export function DetallePedido({ id, onClose, onCambio }: { id: string; onClose: 
               {ocupado === t ? <Loader2 className="h-4 w-4 animate-spin" /> : t === "listo" && p.modalidad === "retiro" ? <Receipt className="h-4 w-4" /> : null} {t === "listo" && p.modalidad === "retiro" ? "Enviar a caja" : ACCION_ESTADO[t] ?? t}
             </button>
           ))}
+          {p.fastrax_caido ? (
+            <p className="order-first w-full rounded-lg bg-amber-50 px-3 py-2 text-right text-xs font-medium text-amber-800">
+              Fastrax no está respondiendo: por ahora se puede cobrar sin pedirlo por el sistema. Avisá para que se pida a Fastrax por otro medio.
+            </p>
+          ) : null}
           {p.falta_pedir_fastrax && p.puede_pedir_proveedor ? (
             <p className="order-first w-full text-right text-xs font-medium text-amber-700">Tiene productos de Fastrax: pedilos a Fastrax para poder cobrarlo.</p>
           ) : null}

@@ -23,6 +23,10 @@ export type ContextoCliente = {
   contactoNombre: string | null;
   /** Sistemas / proyectos del cliente: el ticket va sobre uno de estos. */
   proyectos: { id: string; titulo: string }[];
+  /** Tickets que el bot le avisó como resueltos y esperan que el cliente confirme. */
+  ticketsEnRevision?: { numero: number; asunto: string }[];
+  /** Otros tickets abiertos del cliente, para contestar "ya está lo mío?". */
+  ticketsAbiertos?: { numero: number; asunto: string; estado: string }[];
 };
 
 export type TicketPropuesto = {
@@ -37,9 +41,34 @@ export type DecisionBot = {
   respuesta: string;
   tickets: TicketPropuesto[];
   pasar_a_asesor: { motivo: string; resumen: string; urgente: boolean } | null;
+  /** Números de tickets en revisión que el cliente confirmó que andan bien (se cierran). */
+  tickets_confirmados: number[];
+  /** Números de tickets en revisión que el cliente dice que siguen fallando (se reabren). */
+  tickets_con_problema: number[];
 };
 
 const MODELO = process.env.ATC_BOT_MODEL?.trim() || "claude-sonnet-5-6";
+
+function bloqueTickets(ctx: ContextoCliente): string {
+  const rev = ctx.ticketsEnRevision ?? [];
+  const abiertos = ctx.ticketsAbiertos ?? [];
+  let s = "";
+  if (rev.length) {
+    s += `TICKETS QUE LE AVISAMOS COMO RESUELTOS (esperan su confirmación):
+${rev.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
+- Si el cliente dice que ya anda bien / gracias / perfecto refiriéndose a eso, poné esos números en tickets_confirmados y agradecé corto ("Excelente, gracias por confirmar! Cualquier cosa nos escribe 😊").
+- Si dice que sigue fallando o que no quedó como pidió, poné esos números en tickets_con_problema, pedí disculpas en una frase, y pasá a un asesor (motivo: "ticket sigue con problema"; en el resumen poné qué ticket y qué dijo el cliente). Si da detalles nuevos, ponelos en el resumen.
+- Si no queda claro a cuál se refiere o si responde otra cosa, no pongas nada en esas listas.
+`;
+  }
+  if (abiertos.length) {
+    s += `OTROS TICKETS ABIERTOS DEL CLIENTE (para cuando pregunte cómo va lo suyo):
+${abiertos.map((t) => `- #${t.numero} (${t.estado}): ${t.asunto}`).join("\n")}
+- Si pregunta por un pedido o error que ya tiene ticket, NO abras otro: decile en qué estado está, con palabras simples, sin prometer plazos. Si el estado es "falta información", pasá a un asesor para que le pida lo que falta.
+`;
+  }
+  return s;
+}
 
 function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx: ContextoCliente }): string {
   const proyectos = opts.ctx.proyectos.length
@@ -117,7 +146,7 @@ AHORA: ${opts.enHorario ? "estamos en horario de atención" : "estamos FUERA del
 CLIENTE: ${opts.ctx.clienteNombre ?? "no identificado"}${opts.ctx.contactoNombre ? ` (contacto de WhatsApp: ${opts.ctx.contactoNombre})` : ""}
 SISTEMAS DEL CLIENTE:
 ${proyectos}
-${opts.extra?.trim() ? `\nINSTRUCCIONES DEL EQUIPO DE NEURA:\n${opts.extra.trim()}\n` : ""}
+${bloqueTickets(opts.ctx)}${opts.extra?.trim() ? `\nINSTRUCCIONES DEL EQUIPO DE NEURA:\n${opts.extra.trim()}\n` : ""}
 Siempre respondé usando la herramienta "decidir".`;
 }
 
@@ -145,6 +174,16 @@ const HERRAMIENTA: Anthropic.Tool = {
           },
           required: ["tipo", "clasificacion", "proyecto_id", "titulo", "descripcion"],
         },
+      },
+      tickets_confirmados: {
+        type: "array",
+        items: { type: "integer" },
+        description: "Números de los tickets avisados como resueltos que el cliente confirmó que andan bien. Vacío si no aplica.",
+      },
+      tickets_con_problema: {
+        type: "array",
+        items: { type: "integer" },
+        description: "Números de los tickets avisados como resueltos que el cliente dice que siguen fallando. Vacío si no aplica.",
       },
       pasar_a_asesor: {
         type: ["object", "null"],
@@ -224,7 +263,7 @@ export async function pensarRespuesta(args: {
     .map((b) => b.text)
     .join("\n")
     .trim();
-  const d = (uso?.input ?? { respuesta: textoSuelto, tickets: [], pasar_a_asesor: null }) as Partial<DecisionBot>;
+  const d = (uso?.input ?? { respuesta: textoSuelto, tickets: [], pasar_a_asesor: null }) as Partial<DecisionBot> & Record<string, unknown>;
   const idsValidos = new Set(args.ctx.proyectos.map((p) => p.id));
   return {
     // Sólo signos de cierre (? !), como se escribe en WhatsApp.
@@ -236,5 +275,66 @@ export async function pensarRespuesta(args: {
         proyecto_id: t.proyecto_id && idsValidos.has(t.proyecto_id) ? t.proyecto_id : args.ctx.proyectos.length === 1 ? args.ctx.proyectos[0].id : null,
       })),
     pasar_a_asesor: d.pasar_a_asesor && typeof d.pasar_a_asesor === "object" ? d.pasar_a_asesor : null,
+    tickets_confirmados: numerosValidos(d.tickets_confirmados, args.ctx),
+    tickets_con_problema: numerosValidos(d.tickets_con_problema, args.ctx),
   };
+}
+
+/** Sólo números de tickets que de verdad están esperando confirmación. */
+function numerosValidos(v: unknown, ctx: ContextoCliente): number[] {
+  const validos = new Set((ctx.ticketsEnRevision ?? []).map((t) => t.numero));
+  return (Array.isArray(v) ? v : []).map((n) => Number(n)).filter((n) => Number.isInteger(n) && validos.has(n));
+}
+
+/**
+ * Mensaje de WhatsApp para avisarle al cliente que sus tickets quedaron resueltos y
+ * pedirle que confirme. Si la IA falla, usa un texto fijo.
+ */
+export async function redactarAvisoResueltos(args: {
+  clienteNombre: string | null;
+  contactoNombre: string | null;
+  tickets: { numero: number; asunto: string; descripcion: string | null }[];
+}): Promise<string> {
+  const fijo =
+    args.tickets.length === 1
+      ? `Hola! Le escribe el asistente virtual de Neura 😊 Le aviso que ya quedó resuelto su pedido #${args.tickets[0].numero}. Me confirma si le funciona bien?`
+      : `Hola! Le escribe el asistente virtual de Neura 😊 Le aviso que ya quedaron resueltos sus pedidos ${args.tickets.map((t) => "#" + t.numero).join(", ")}. Me confirma si le funciona todo bien?`;
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return fijo;
+  try {
+    const anthropic = new Anthropic();
+    const hora = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    const r = await anthropic.messages.create({
+      model: MODELO,
+      max_tokens: 600,
+      system: `Sos el asistente virtual de Atención al Cliente de Neura (Paraguay), que da soporte a un ERP web. Escribís UN mensaje de WhatsApp para avisarle a un cliente que lo que pidió ya quedó resuelto y pedirle que confirme si le funciona bien.
+Reglas:
+- Cálido, profesional y corto: 1 a 3 oraciones. Sin markdown.
+- Saludo según la hora (ahora en Asunción es ${hora}): buen día / buenas tardes / buenas noches. Presentate simple: "le escribe el asistente virtual de Neura".
+- Si el nombre es de persona, usá "señor" o "señora" con el nombre de pila (nunca "don" ni "doña"); si no sabés o es una empresa, saludá sin nombre.
+- Contá en palabras simples, del lado del cliente, qué quedó resuelto (no copies el título técnico ni nombres internos; no uses "ticket"). Si son varios, mencionalos breve. Podés poner el número entre paréntesis, ej: (#1377).
+- Terminá pidiéndole que confirme si le funciona bien: "Me confirma si le funciona bien?".
+- Signos de pregunta y exclamación: SOLO el de cierre. Pedí con "me confirma", nunca "confírmeme".
+- No prometas nada más ni des plazos.
+Devolvé sólo el texto del mensaje.`,
+      messages: [
+        {
+          role: "user",
+          content: `Cliente en el ERP: ${args.clienteNombre ?? "(desconocido)"}
+Contacto de WhatsApp: ${args.contactoNombre ?? "(desconocido)"}
+Resueltos:
+${args.tickets.map((t) => `- #${t.numero}: ${t.asunto}${t.descripcion ? "\n  Detalle: " + t.descripcion.slice(0, 600) : ""}`).join("\n")}`,
+        },
+      ],
+    });
+    const texto = r.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("\n")
+      .replace(/[¿¡]/g, "")
+      .trim();
+    return texto || fijo;
+  } catch (e) {
+    console.error("[atc-bot] redactar aviso resueltos", e instanceof Error ? e.message : e);
+    return fijo;
+  }
 }

@@ -20,5 +20,12 @@ export async function register() {
     } catch (e) {
       console.error("[instrumentation] envío diario SIFEN", e instanceof Error ? e.message : e);
     }
+    // Bot de ATC: avisa a los clientes cuando sus tickets quedan resueltos.
+    try {
+      const { iniciarAvisosTicketsAtc } = await import("@/lib/atc-bot/tickets-resueltos");
+      iniciarAvisosTicketsAtc();
+    } catch (e) {
+      console.error("[instrumentation] avisos de tickets ATC", e instanceof Error ? e.message : e);
+    }
   }
 }

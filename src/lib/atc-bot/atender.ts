@@ -11,6 +11,53 @@ import { avisarPorPush } from "@/lib/cc/push-usuarios";
 import { transcribirAudio, transcripcionConfigurada } from "./transcribir";
 import { AUTOMATION_SOURCE_BOT, enHorarioAtencion, leerConfigAtcBot, type AtcBotConfig } from "./config";
 import { pensarRespuesta, type ContextoCliente, type DecisionBot, type MensajeCharla } from "./motor";
+import { ESTADO_PARA_CLIENTE, limpiarAsunto, moverTicket } from "./tickets-resueltos";
+
+type AvisoPendiente = { ticket_id: string; numero: number; asunto: string; estado_codigo: string; avisado_at: string };
+
+/** Tickets que el bot avisó como resueltos en este chat y el cliente todavía no confirmó. */
+async function avisosPendientes(sb: AppSupabaseClient, conversationId: string): Promise<AvisoPendiente[]> {
+  const { data } = await sb
+    .from("atc_bot_ticket_avisos")
+    .select("ticket_id, numero, avisado_at")
+    .eq("conversation_id", conversationId)
+    .eq("enviado", true)
+    .is("resultado", null)
+    .limit(20);
+  const filas = (data ?? []) as { ticket_id: string; numero: number | null; avisado_at: string }[];
+  if (!filas.length) return [];
+  const { data: ts } = await sb
+    .from("soporte_tickets")
+    .select("id, numero, asunto, estado_codigo")
+    .in("id", filas.map((f) => f.ticket_id));
+  const porId = new Map(((ts ?? []) as { id: string; numero: number; asunto: string | null; estado_codigo: string }[]).map((t) => [t.id, t]));
+  const out: AvisoPendiente[] = [];
+  for (const f of filas) {
+    const t = porId.get(f.ticket_id);
+    // Si alguien ya lo movió a mano (cerró, reabrió), deja de esperar respuesta.
+    if (!t || t.estado_codigo !== "revision_cliente") {
+      await sb.from("atc_bot_ticket_avisos").update({ resultado: "sin_respuesta", resultado_at: new Date().toISOString() }).eq("ticket_id", f.ticket_id);
+      continue;
+    }
+    out.push({ ticket_id: t.id, numero: t.numero, asunto: limpiarAsunto(t.asunto), estado_codigo: t.estado_codigo, avisado_at: f.avisado_at });
+  }
+  return out;
+}
+
+/** Tickets abiertos del cliente, para responder "ya está lo mío?". */
+async function ticketsAbiertosDelCliente(sb: AppSupabaseClient, empresaId: string, clienteId: string, excluir: Set<number>) {
+  const { data } = await sb
+    .from("soporte_tickets")
+    .select("numero, asunto, estado_codigo")
+    .eq("empresa_id", empresaId)
+    .eq("cliente_id", clienteId)
+    .not("estado_codigo", "in", "(cerrado,cancelado)")
+    .order("created_at", { ascending: false })
+    .limit(15);
+  return ((data ?? []) as { numero: number; asunto: string | null; estado_codigo: string }[])
+    .filter((t) => !excluir.has(t.numero))
+    .map((t) => ({ numero: t.numero, asunto: limpiarAsunto(t.asunto), estado: ESTADO_PARA_CLIENTE[t.estado_codigo] ?? t.estado_codigo }));
+}
 
 const LOG = "[atc-bot]";
 /** Espera antes de responder: el cliente suele mandar varios mensajes seguidos. */
@@ -258,10 +305,16 @@ export async function atenderConversacionAtc(args: {
     if (args.mensajeId && ultimo.id !== args.mensajeId) return;
 
     const ultimoAsesor = [...filas].reverse().find((m) => m.from_me && !m.automation_source);
+    // El cliente está contestando el aviso de "ya quedó resuelto" del bot (nadie de ATC escribió después).
+    const pendientes = await avisosPendientes(sb, conv.id);
+    const ultimoAviso = pendientes.map((p) => p.avisado_at).sort().pop() ?? null;
+    const contestaAviso = Boolean(ultimoAviso && (!ultimoAsesor || new Date(ultimoAsesor.created_at) < new Date(ultimoAviso)));
     const asesorReciente =
       ultimoAsesor && Date.now() - new Date(ultimoAsesor.created_at).getTime() < HORAS_SILENCIO_TRAS_ASESOR * 3600_000;
 
-    if (conv.atc_bot_atiende) {
+    if (contestaAviso) {
+      if (!conv.atc_bot_atiende) await sb.from("chat_conversations").update({ atc_bot_atiende: true }).eq("id", conv.id);
+    } else if (conv.atc_bot_atiende) {
       // Un asesor escribió después del último mensaje del bot: la charla pasa a él.
       const ultimoBot = [...filas].reverse().find((m) => m.automation_source === AUTOMATION_SOURCE_BOT);
       if (ultimoAsesor && (!ultimoBot || ultimoAsesor.created_at > ultimoBot.created_at)) {
@@ -283,7 +336,15 @@ export async function atenderConversacionAtc(args: {
     }
 
     await transcribirAudiosRecientes(sb, filas);
-    const ctx = await contextoDelCliente(sb, args.empresaId, conv.contact_id);
+    const ctxBase = await contextoDelCliente(sb, args.empresaId, conv.contact_id);
+    const enRevision = pendientes.map((p) => ({ numero: p.numero, asunto: p.asunto }));
+    const ctx = {
+      ...ctxBase,
+      ticketsEnRevision: enRevision,
+      ticketsAbiertos: ctxBase.clienteId
+        ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
+        : [],
+    };
     const decision = await pensarRespuesta({
       charla: charlaDesdeMensajes(filas),
       ctx,
@@ -291,8 +352,32 @@ export async function atenderConversacionAtc(args: {
       instruccionesExtra: cfg.instrucciones,
     });
 
-    // Tickets (uno por pedido). Sin cliente identificado no se puede: pasa a un asesor.
+    // Tickets avisados como resueltos: el cliente confirmó (se cierran) o sigue fallando (se reabren).
     let pasar = decision.pasar_a_asesor;
+    for (const p of pendientes) {
+      const ok = decision.tickets_confirmados.includes(p.numero);
+      const mal = !ok && decision.tickets_con_problema.includes(p.numero);
+      if (!ok && !mal) continue;
+      await moverTicket(
+        sb,
+        cfg,
+        { id: p.ticket_id, estado_codigo: p.estado_codigo },
+        ok ? "cerrado" : "reabierto",
+        ok ? "El cliente confirmó por WhatsApp que funciona bien." : "El cliente avisó por WhatsApp que sigue con problema."
+      );
+      await sb
+        .from("atc_bot_ticket_avisos")
+        .update({ resultado: ok ? "confirmado" : "con_problema", resultado_at: new Date().toISOString() })
+        .eq("ticket_id", p.ticket_id);
+    }
+    if (decision.tickets_con_problema.length && !pasar) {
+      pasar = {
+        motivo: "ticket sigue con problema",
+        resumen: `El cliente dice que sigue fallando lo de ${decision.tickets_con_problema.map((n) => "#" + n).join(", ")} (se reabrió).`,
+        urgente: false,
+      };
+    }
+    // Tickets (uno por pedido). Sin cliente identificado no se puede: pasa a un asesor.
     if (decision.tickets.length && !ctx.clienteId && !pasar) {
       pasar = { motivo: "cliente no identificado", resumen: "Reportó algo para ticket pero no se reconoció el cliente.", urgente: false };
     }

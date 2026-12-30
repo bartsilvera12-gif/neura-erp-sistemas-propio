@@ -225,7 +225,7 @@ function DetallePago({ id, onClose, onCambio }: { id: string; onClose: () => voi
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 p-4">
             <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${(PAGO[o.pago_estado] ?? PAGO.pendiente).cls}`}>{(PAGO[o.pago_estado] ?? PAGO.pendiente).label}</span>
             <div className="text-right">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Total</p>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Total a pagar (costo)</p>
               <p className="text-xl font-bold tabular-nums tracking-tight text-slate-900">{o.total ? montoMoneda(o.total, o.moneda) : "—"}</p>
               {equivGs(o.total, o.moneda, o.tipo_cambio) ? <p className="text-[11px] font-normal text-slate-400">{equivGs(o.total, o.moneda, o.tipo_cambio)}</p> : null}
             </div>
@@ -238,7 +238,6 @@ function DetallePago({ id, onClose, onCambio }: { id: string; onClose: () => voi
                 {([
                   ["Pedido", o.venta_origen.pedido_numero ? `#${o.venta_origen.pedido_numero}` : null],
                   ["Venta en caja", o.venta_origen.venta_numero ? `${o.venta_origen.venta_numero}${o.venta_origen.documento_venta ? ` · ${o.venta_origen.documento_venta === "factura" ? "Factura" : "Ticket"}` : ""}` : "Todavía no se cobró"],
-                  ["Cobrado al cliente", o.venta_origen.venta_total != null ? gsTxt(o.venta_origen.venta_total) : null],
                   ["Cliente", o.venta_origen.cliente],
                   ["Cédula / RUC", o.venta_origen.cliente_documento],
                   ["Teléfono", o.venta_origen.cliente_telefono],

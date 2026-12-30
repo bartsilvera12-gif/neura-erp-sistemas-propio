@@ -2,6 +2,7 @@
 
 import ImagenPegada, { imagenDelPortapapeles } from "@/components/chat/ImagenPegada";
 import { useAtcBot, AtcModoSelector, AtcBadgeBot, AtcBotonConversacion } from "@/components/atc-bot/AtcBotBandeja";
+import GastoBotAtc from "@/components/atc-bot/GastoBotAtc";
 import TextoConEnlaces from "@/components/chat/TextoConEnlaces";
 import PanelArchivosChat, { type MensajeArchivo } from "./PanelArchivosChat";
 import { textoDeMensajeDeSistema, textoDeVistaPrevia } from "@/lib/chat/message-erp-display";
@@ -3894,6 +3895,7 @@ export function ConversacionesClient({
             ) : null}
           </span>
         </div>
+        {mode === "inbox" ? <GastoBotAtc compacto /> : null}
         {mode === "inbox" && opPresenceLoaded && !opInQueues ? (
           initialCabeceraInsignia === "admin" ? (
             <div className="flex items-center gap-2 shrink-0">

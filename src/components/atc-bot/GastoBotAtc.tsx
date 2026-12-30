@@ -9,7 +9,7 @@ type Gasto = { hoy: number; mes: number; total: number; llamadas: number; llamad
 const usd = (n: number) => n.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Lo que lleva gastado el bot de ATC (mismo formato que el de Neurita). Solo lo ven ATC y admin. */
-export default function GastoBotAtc() {
+export default function GastoBotAtc({ compacto = false }: { compacto?: boolean }) {
   const [g, setG] = useState<Gasto | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -29,6 +29,23 @@ export default function GastoBotAtc() {
     };
   }, []);
   if (!g) return null;
+  if (compacto) {
+    return (
+      <div
+        className="flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        title={`Gasto del bot de ATC · ${g.llamadas_hoy} respuestas hoy · este mes US$ ${usd(g.mes)}`}
+      >
+        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-50 text-indigo-500">
+          <Bot className="h-3 w-3" aria-hidden />
+        </span>
+        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Bot ATC hoy</span>
+        <span className="text-[12px] font-semibold text-slate-700">US$ {usd(g.hoy)}</span>
+        <span className="h-4 w-px bg-slate-200" aria-hidden />
+        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total</span>
+        <span className="text-[12px] font-semibold text-slate-700">US$ {usd(g.total)}</span>
+      </div>
+    );
+  }
   return (
     <div
       className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"

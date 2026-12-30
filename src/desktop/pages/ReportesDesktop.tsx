@@ -61,6 +61,14 @@ const REPORTES: ReporteCard[] = [
     href: "/reportes/compras",
   },
   {
+    title: "Compras aprobadas y pagadas",
+    subtitle: "Finanzas",
+    description:
+      "Registro de las compras ya resueltas: las pagadas y las rechazadas, con quién las aprobó, quién las pagó, cuándo y el motivo del rechazo. Con buscador.",
+    icon: Truck,
+    href: "/reportes/compras-aprobadas",
+  },
+  {
     title: "Gastos",
     subtitle: "Finanzas",
     description:
@@ -141,6 +149,7 @@ const FOTOS: Record<string, { imagen: string; color: string }> = {
   "/reportes/libro-mayor": { imagen: "/portadas/finanzas/conciliacion-planilla-laptop.webp", color: "258 28% 30%" },
   "/reportes/cuentas-por-pagar": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "352 38% 27%" },
   "/reportes/gastos": { imagen: "/portadas/finanzas/gastos-calculadora-teclas.webp", color: "258 28% 30%" },
+  "/reportes/compras-aprobadas": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "182 39% 28%" },
   "/reportes/compras": { imagen: "/portadas/reportes/proveedores-descarga-camion-dueno.webp", color: "26 50% 24%" },
   "/reportes/estado-cuenta": { imagen: "/portadas/reportes/estado-cuenta-informes-dueno.webp", color: "214 40% 24%" },
   "/reportes/ventas": { imagen: "/portadas/reportes/ventas-periodo-dashboard-dueno.webp", color: "182 39% 28%" },

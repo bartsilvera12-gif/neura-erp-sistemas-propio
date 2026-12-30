@@ -138,7 +138,7 @@ async function ticketsAbiertosDelCliente(sb: AppSupabaseClient, empresaId: strin
 
 const LOG = "[atc-bot]";
 /** Espera antes de responder: el cliente suele mandar varios mensajes seguidos. */
-const ESPERA_AGRUPAR_MS = 7_000;
+const ESPERA_AGRUPAR_MS = 30_000;
 /** Si un asesor habló en este lapso, el bot no se mete. */
 const HORAS_SILENCIO_TRAS_ASESOR = 3;
 

@@ -4031,7 +4031,7 @@ export function ConversacionesClient({
               ) : null}
             </div>
           ) : null}
-          {mode === "inbox" ? <AtcModoSelector atc={atcBot} total={visibleConversations.length} /> : null}
+          {mode === "inbox" ? <AtcModoSelector atc={atcBot} total={visibleConversations.length} lista={conversations} /> : null}
           <div className="relative flex-1 min-w-[10rem]">
             <input
               type="search"

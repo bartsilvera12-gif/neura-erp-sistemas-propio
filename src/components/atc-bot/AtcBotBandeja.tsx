@@ -83,8 +83,18 @@ export function filtrarPorModoAtc<T extends { id: string; queue_id?: string | nu
 }
 
 /** Selector Asesor / Bot arriba de la lista. */
-export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: number }) {
+export function AtcModoSelector({
+  atc,
+  total,
+  lista,
+}: {
+  atc: AtcBotEstado;
+  total: number;
+  /** Todas las conversaciones de la bandeja: para contar cada pestaña. */
+  lista?: { id: string; queue_id?: string | null }[];
+}) {
   if (!atc.visible) return null;
+  const contar = (m: AtcModo) => (lista ? filtrarPorModoAtc({ ...atc, modo: m }, lista).length : m === atc.modo ? total : null);
   const enBot = atc.botIds.size;
   const btn = (activo: boolean) =>
     `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
@@ -96,12 +106,12 @@ export function AtcModoSelector({ atc, total }: { atc: AtcBotEstado; total: numb
         {atc.pmQueueId ? (
           <button type="button" className={btn(atc.modo === "pm")} onClick={() => atc.setModo("pm")}>
             <Briefcase className="h-3.5 w-3.5" /> PM
-            {atc.modo === "pm" ? <span className="text-slate-400">{total}</span> : null}
+            <span className="text-slate-400">{contar("pm")}</span>
           </button>
         ) : null}
         <button type="button" className={btn(atc.modo === "asesor")} onClick={() => atc.setModo("asesor")}>
           <UserRound className="h-3.5 w-3.5" /> Asesor
-          {atc.modo === "asesor" ? <span className="text-slate-400">{total}</span> : null}
+          {contar("asesor") != null ? <span className="text-slate-400">{contar("asesor")}</span> : null}
         </button>
         <button type="button" className={btn(atc.modo === "bot")} onClick={() => atc.setModo("bot")}>
           <Bot className="h-3.5 w-3.5" /> Bot

@@ -3234,6 +3234,15 @@ export function ConversacionesClient({
       ? filtrarPorModoAtc(atcBot, conversations)
       : conversations;
 
+  // Pestaña de Nora: sus chats pueden estar más abajo que los primeros 50 (son más viejos).
+  // Si falta alguno y hay más para traer, se amplía la ventana sola hasta encontrarlos.
+  useEffect(() => {
+    if (!atcBot.visible || atcBot.modo !== "bot" || loadingList) return;
+    if (conversations.length < listLimit || listLimit >= 600) return;
+    const cargados = new Set(conversations.map((c) => c.id));
+    if ([...atcBot.botIds].some((id) => !cargados.has(id))) setListLimit((l) => l + 100);
+  }, [atcBot.visible, atcBot.modo, atcBot.botIds, conversations, listLimit, loadingList]);
+
   const selected = conversations.find((c) => c.id === selectedId);
 
   // Chat cuyo contacto no está asociado a un cliente: se busca por teléfono

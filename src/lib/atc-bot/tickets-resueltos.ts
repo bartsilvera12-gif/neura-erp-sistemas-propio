@@ -231,6 +231,29 @@ export function iniciarAvisosTicketsAtc() {
         const { preguntarTicketsFaltaInfo } = await import("./tickets-preguntas");
         const q = await preguntarTicketsFaltaInfo(row.id);
         if (q) console.info(LOG, `preguntas de ${q} tickets pasadas al cliente`);
+        // Rescate: mensajes de clientes que Nora no llegó a contestar (ej: llegaron mientras se
+        // reiniciaba el sistema por un deploy y se perdió la espera de 30 s).
+        const sinResp = await pool
+          .query(
+            `SELECT c.id::text AS id
+               FROM "${schema}".chat_conversations c
+               JOIN "${schema}".atc_bot_config k ON k.empresa_id = c.empresa_id
+              WHERE c.empresa_id = $1::uuid AND c.queue_id = k.queue_id AND c.atc_bot_atiende
+                AND c.status IN ('open','pending')
+                AND (SELECT m.from_me FROM "${schema}".chat_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) = false
+                AND (SELECT max(m.created_at) FROM "${schema}".chat_messages m WHERE m.conversation_id = c.id)
+                    BETWEEN now() - interval '30 minutes' AND now() - interval '75 seconds'
+              LIMIT 10`,
+            [row.id]
+          )
+          .catch(() => ({ rows: [] }));
+        if (sinResp.rows.length) {
+          const { atenderConversacionAtc } = await import("./atender");
+          for (const c of sinResp.rows as { id: string }[]) {
+            console.info(LOG, "rescate: respondiendo chat sin respuesta", c.id);
+            void atenderConversacionAtc({ empresaId: row.id, conversationId: c.id });
+          }
+        }
       }
     } catch (e) {
       console.error(LOG, "vuelta", e instanceof Error ? e.message : e);

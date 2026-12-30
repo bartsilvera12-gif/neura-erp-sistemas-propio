@@ -473,6 +473,47 @@ export async function atenderConversacionAtc(args: {
 
     await transcribirAudiosRecientes(sb, filas);
     const ctxBase = await contextoDelCliente(sb, args.empresaId, conv.contact_id);
+
+    // Número sin proyecto (no es cliente con sistema cargado): Nora saluda y lo pasa a un asesor.
+    if (!(ctxBase.proyectos ?? []).length && !contestaAviso) {
+      const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Asuncion", hour: "numeric", hour12: false }).format(new Date())) % 24;
+      const saludo = h < 12 ? "Buen día" : h < 19 ? "Buenas tardes" : "Buenas noches";
+      const texto = `${saludo}! Le saluda Nora, la asistente virtual de Neura 😊 Enseguida le comunico con un asesor para ayudarle.`;
+      const dataSchema = await fetchDataSchemaForEmpresaId(args.empresaId);
+      const pool = getChatPostgresPool();
+      await sendConversationText({
+        supabase: sb,
+        pool,
+        tenantPg: Boolean(pool && isLikelyUnexposedTenantChatSchema(dataSchema)),
+        dataSchema,
+        empresaId: args.empresaId,
+        conversationId: conv.id,
+        contactId: conv.contact_id,
+        channelId: conv.channel_id,
+        text: texto,
+        senderType: "ai",
+        automationSource: AUTOMATION_SOURCE_BOT,
+      });
+      const lo = filas
+        .filter((m) => !m.from_me)
+        .slice(-4)
+        .map((m) => {
+          const tr = (m.raw_payload as { erp?: { transcripcion?: string } } | null)?.erp?.transcripcion;
+          return (tr || m.content || "").trim();
+        })
+        .filter(Boolean)
+        .join(" / ");
+      await sb
+        .from("chat_conversations")
+        .update({ atc_bot_atiende: false, atc_bot_pidio_asesor_at: new Date().toISOString() })
+        .eq("id", conv.id);
+      await avisarAsesores(sb, cfg, conv, ctxBase.clienteNombre ?? ctxBase.contactoNombre ?? "Número sin proyecto", {
+        motivo: "número sin proyecto cargado",
+        resumen: (lo ? `Escribió: ${lo}` : "Escribió al WhatsApp de soporte.").slice(0, 500),
+        urgente: false,
+      });
+      return;
+    }
     const enRevision = pendientes.map((p) => ({ numero: p.numero, asunto: p.asunto }));
     const subestados = await subestadosTicket(sb, args.empresaId).catch(() => [] as SubestadoTicket[]);
     const recibiendo = await ticketsRecibiendoDatos(sb, conv.id).catch(() => [] as { ticket_id: string; numero: number }[]);

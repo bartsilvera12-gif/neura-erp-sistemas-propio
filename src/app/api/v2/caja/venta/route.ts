@@ -90,11 +90,11 @@ export async function POST(request: Request) {
         console.error("[POST /caja/venta] registrarComisionVenta", e instanceof Error ? e.message : e);
       }
     }
-    // Compras → "Por pagar": llegan todos los productos de la venta para quien paga (Guillermo).
+    // Compras: la venta genera su solicitud de compra; se aprueba (Solicitudes) y después pasa a "Por pagar".
     if (!venta.reusada && (pedidoVentaId || presu)) {
       try {
         const oc = await enviarVentaAPorPagar(c.pool, { empresaId: c.empresaId, ventaId: venta.venta_id, pedidoId: pedidoVentaId, usuarioId: c.usuarioId, nombre: c.nombre });
-        if (oc && aviso_pedido) aviso_pedido += ` La orden de compra ${oc.numero} quedó en "Por pagar".`;
+        if (oc && aviso_pedido) aviso_pedido += ` La compra ${oc.numero} pasó a aprobación.`;
       } catch (e) {
         console.error("[POST /caja/venta] enviarVentaAPorPagar", e instanceof Error ? e.message : e);
       }

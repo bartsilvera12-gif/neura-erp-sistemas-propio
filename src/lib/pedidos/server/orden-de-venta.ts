@@ -1,13 +1,14 @@
 /**
- * Venta cobrada en caja → orden de compra en "Por pagar" (Compras), para quien paga (Guillermo).
+ * Venta cobrada en caja → solicitud de compra, igual que Gastos: primero la APRUEBA quien confirma
+ * (Compras → Solicitudes) y recién aprobada le llega a quien paga (Guillermo, "Por pagar").
  *
- * Regla (Alan, 29-dic-2026): al finalizar la venta llegan a "Por pagar" TODOS los productos
- * vendidos, con los de Fastrax marcados. Los demás proveedores se van definiendo con el tiempo:
- * mientras tanto quedan como "Proveedor por definir".
+ * Regla (Alan, 29/30-dic-2026): al finalizar la venta se piden TODOS los productos vendidos, con
+ * los de Fastrax marcados, y pasa por aprobación antes de pagarse. Los demás proveedores se van
+ * definiendo con el tiempo: mientras tanto quedan como "Proveedor por definir".
  *
  * - Si el pedido ya tenía su orden (la crea "Pedir a Fastrax", en borrador), se le suman los
- *   productos que faltan y pasa a aprobada.
- * - Si no, se crea una orden nueva ya aprobada (idempotente por venta).
+ *   productos que faltan y pasa a solicitada (por aprobar).
+ * - Si no, se crea una solicitud nueva (idempotente por venta).
  * - La orden queda como compra directa: la venta ya está hecha, así que se cierra al recibirla.
  * - Si la venta se anula y la orden sigue sin pagar, `anularVenta` la saca de "Por pagar".
  */
@@ -46,10 +47,12 @@ export async function enviarVentaAPorPagar(
 
     const pedido = p.pedidoId && esUuid(p.pedidoId)
       ? (await c.query(
-          `SELECT id, numero, cliente_nombre, orden_compra_id FROM neura.pedidos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
+          `SELECT id, numero, cliente_nombre, orden_compra_id, vendedor_usuario_id FROM neura.pedidos_venta WHERE id = $1::uuid AND empresa_id = $2::uuid FOR UPDATE`,
           [p.pedidoId, p.empresaId]
         )).rows[0] ?? null
       : null;
+    // Quién la pide: el vendedor del pedido (le avisa cuando se aprueba o rechaza); si no hay, quien cobró.
+    const solicitante = (pedido?.vendedor_usuario_id as string | null) ?? actor;
     const cliente = String(pedido?.cliente_nombre ?? venta.cliente ?? "Cliente ocasional");
     const obs = `${pedido ? `Pedido de venta #${pedido.numero} — ` : ""}${cliente} · venta ${venta.numero_control}`;
 
@@ -79,13 +82,12 @@ export async function enviarVentaAPorPagar(
       await c.query(
         `UPDATE neura.ordenes_compra o
             SET venta_id = $2::uuid, tipo = 'directa', observaciones = $4,
-                estado = CASE WHEN o.estado IN ('borrador', 'solicitada') THEN 'aprobada' ELSE o.estado END,
-                aprobada_by = CASE WHEN o.estado IN ('borrador', 'solicitada') THEN $3::uuid ELSE o.aprobada_by END,
-                aprobada_at = CASE WHEN o.estado IN ('borrador', 'solicitada') THEN now() ELSE o.aprobada_at END,
+                estado = CASE WHEN o.estado = 'borrador' THEN 'solicitada' ELSE o.estado END,
+                solicitada_by = COALESCE(o.solicitada_by, $3::uuid),
                 total_estimado = (SELECT COALESCE(sum(i.cantidad * i.costo_unitario_estimado), 0) FROM neura.orden_compra_items i WHERE i.orden_id = o.id),
                 updated_at = now()
           WHERE o.id = $1::uuid`,
-        [orden.id, p.ventaId, actor, obs]
+        [orden.id, p.ventaId, solicitante, obs]
       );
     } else {
       // Proveedor: Fastrax si la venta lleva productos de Fastrax; si no, "por definir".
@@ -101,11 +103,11 @@ export async function enviarVentaAPorPagar(
       const total = items.reduce((s, i) => s + i.cantidad * i.costo, 0);
       const { rows: nueva } = await c.query(
         `INSERT INTO neura.ordenes_compra (empresa_id, numero, proveedor_id, proveedor_nombre, fecha, observaciones, moneda, tipo_cambio, total_estimado,
-            estado, idempotency_key, created_by, usuario_nombre, tipo, cliente_id, venta_id, aprobada_by, aprobada_at)
+            estado, idempotency_key, created_by, usuario_nombre, tipo, cliente_id, venta_id, solicitada_by)
          VALUES ($1::uuid, $2, $3::uuid, $4, (now() AT TIME ZONE 'America/Asuncion')::date, $5, 'PYG', 1, $6,
-            'aprobada', $7::uuid, $8::uuid, $9, 'directa', $10::uuid, $7::uuid, $8::uuid, now())
+            'solicitada', $7::uuid, $8::uuid, $9, 'directa', $10::uuid, $7::uuid, $11::uuid)
          RETURNING id, numero, estado, venta_id`,
-        [p.empresaId, num[0].numero, prov!.id, prov!.nombre, obs, total, p.ventaId, actor, p.nombre, venta.cliente_id ?? null]
+        [p.empresaId, num[0].numero, prov!.id, prov!.nombre, obs, total, p.ventaId, actor, p.nombre, venta.cliente_id ?? null, solicitante]
       );
       orden = nueva[0];
       let linea = 0;
@@ -129,18 +131,18 @@ export async function enviarVentaAPorPagar(
       await c.query(
         `INSERT INTO neura.pedido_venta_eventos (pedido_id, estado, detalle, usuario_nombre)
          SELECT pv.id, pv.estado, $2, $3 FROM neura.pedidos_venta pv WHERE pv.id = $1::uuid`,
-        [pedido.id, `Orden de compra ${orden!.numero} enviada a "Por pagar" (${gs(tot[0].total)})`, p.nombre]
+        [pedido.id, `Compra ${orden!.numero} enviada a aprobación (${gs(tot[0].total)})`, p.nombre]
       );
     }
-    // Aviso (con sonido) a quien paga; abre la bandeja "Por pagar".
+    // Aviso (con sonido) a quien aprueba; abre Compras → Solicitudes. Al aprobar, el flujo de siempre le avisa a quien paga.
     await c.query(
       `INSERT INTO neura.usuario_notificaciones (empresa_id, usuario_id, tipo, titulo, cuerpo, actor_id, metadata)
        SELECT $1::uuid, r.usuario_id, 'compra_solicitud', $2, $3, $4::uuid, $5::jsonb
          FROM neura.compras_flujo_roles r
-        WHERE r.empresa_id = $1::uuid AND r.paga AND ($4::uuid IS NULL OR r.usuario_id <> $4::uuid)`,
-      [p.empresaId, "Venta cobrada: orden por pagar",
-       `${orden!.numero} · ${obs} — a pagar ${gs(tot[0].total)}${tot[0].ftx > 0 ? ` (Fastrax ${gs(tot[0].ftx)})` : ""}.`.slice(0, 900),
-       actor, JSON.stringify({ orden_id: orden!.id, bandeja: "por-pagar" })]
+        WHERE r.empresa_id = $1::uuid AND r.confirma AND ($4::uuid IS NULL OR r.usuario_id <> $4::uuid)`,
+      [p.empresaId, "Venta cobrada: compra por aprobar",
+       `${orden!.numero} · ${obs} — costo ${gs(tot[0].total)}${tot[0].ftx > 0 ? ` (Fastrax ${gs(tot[0].ftx)})` : ""}. Aprobala para que pase a pago.`.slice(0, 900),
+       actor, JSON.stringify({ orden_id: orden!.id, bandeja: "solicitudes" })]
     );
     return { orden_id: orden!.id, numero: orden!.numero };
   });

@@ -104,7 +104,7 @@ export default function PorPagarPage() {
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: TEAL }}>Compras</p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Órdenes por pagar</h1>
-          <p className="mt-1 text-[13px] text-slate-500 sm:text-sm">Órdenes aprobadas y ventas ya cobradas en caja, esperando el pago al proveedor. Al confirmarlo quedan listas para recibir.</p>
+          <p className="mt-1 text-[13px] text-slate-500 sm:text-sm">Órdenes ya aprobadas, esperando el pago al proveedor. Al confirmarlo quedan listas para recibir.</p>
           <Link href="/ayuda/flujo-solicitudes-de-compra" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-[var(--brand)]">
             <HelpCircle className="h-3.5 w-3.5" /> ¿Cómo funciona?
           </Link>

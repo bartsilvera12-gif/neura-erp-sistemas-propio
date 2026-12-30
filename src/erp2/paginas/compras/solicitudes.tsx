@@ -41,8 +41,15 @@ type ItemDetalle = {
   imagen_url?: string | null;
   cantidad: number;
   costo_unitario: number;
+  es_fastrax?: boolean;
+};
+type VentaOrigen = {
+  pedido_numero: number | null; venta_numero: string | null; documento_venta: string | null; cliente: string | null;
+  cliente_documento: string | null; cliente_telefono: string | null; vendedor: string | null; modalidad: string | null;
+  fastrax: { estado: string; pedido_id: number | null } | null;
 };
 type Detalle = Solicitud & {
+  venta_origen?: VentaOrigen | null;
   observacion: string | null;
   items: ItemDetalle[];
 };
@@ -259,6 +266,29 @@ export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClos
             </p>
           ) : null}
 
+          {o.venta_origen ? (
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Venta ya cobrada en caja</p>
+              <dl className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 text-sm">
+                {([
+                  ["Pedido", o.venta_origen.pedido_numero ? `#${o.venta_origen.pedido_numero}` : null],
+                  ["Venta en caja", o.venta_origen.venta_numero ? `${o.venta_origen.venta_numero}${o.venta_origen.documento_venta ? ` · ${o.venta_origen.documento_venta === "factura" ? "Factura" : "Ticket"}` : ""}` : null],
+                  ["Cliente", o.venta_origen.cliente],
+                  ["Cédula / RUC", o.venta_origen.cliente_documento],
+                  ["Teléfono", o.venta_origen.cliente_telefono],
+                  ["Vendedor", o.venta_origen.vendedor ?? "Sin vendedor"],
+                  ["Entrega", o.venta_origen.modalidad ? (o.venta_origen.modalidad === "delivery" ? "Delivery" : "Retira en el local") : null],
+                  ["Pedido a Fastrax", lineas.some((l) => l.es_fastrax) ? (o.venta_origen.fastrax?.estado === "enviado" ? `Enviado · Nº ${o.venta_origen.fastrax.pedido_id ?? "—"}` : o.venta_origen.fastrax?.estado === "error" ? "No se envió" : o.venta_origen.fastrax ? "Enviando…" : "Sin pedir por el sistema") : null],
+                ] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="flex gap-3 px-3 py-2">
+                    <dt className="w-36 shrink-0 text-slate-500">{k}</dt>
+                    <dd className="min-w-0 flex-1 font-medium text-slate-800 [overflow-wrap:anywhere]">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+
           <div>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Productos ({lineas.length})</p>
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200">
@@ -268,7 +298,7 @@ export function DetalleSolicitud({ id, onClose, onCambio }: { id: string; onClos
                     <MiniaturaProducto url={l.imagen_url} nombre={l.producto_nombre} clase="h-11 w-11" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]">{l.producto_nombre}</p>
-                      {l.producto_sku ? <p className="mt-0.5 text-[11px] text-slate-400">SKU {l.producto_sku}</p> : null}
+                      {l.producto_sku ? <p className="mt-0.5 text-[11px] text-slate-400">SKU {l.producto_sku}{l.es_fastrax ? <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200">Fastrax</span> : null}</p> : null}
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-bold tabular-nums text-slate-900">{montoMoneda((Number(l.cantidad) || 0) * (Number(l.costo_unitario) || 0), o.moneda)}</p>

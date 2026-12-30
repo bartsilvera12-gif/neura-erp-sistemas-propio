@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { ajustarEsperaPorBotPg } from "@/lib/atc-bot/espera";
 import { esLidWhatsapp } from "@/lib/chat/wa-phone";
 import {
   aggregateBotClassificationReasons,
@@ -755,6 +756,16 @@ export async function fetchChatConversationsFromTenantPg(
       if (!last.from_me) awaitingById[id] = last.created_at;
       else clientTurnById[id] = last.created_at;
     }
+    // Bot de ATC: si ya le contestó al cliente (y no pidió asesor), el chat no está pendiente.
+    await ajustarEsperaPorBotPg(
+      pool,
+      quoteSchemaTable(sch, "chat_conversations"),
+      quoteSchemaTable(sch, "chat_messages"),
+      empresa_id,
+      convIdList,
+      awaitingById,
+      clientTurnById
+    );
   }
 
   const channelIds = [

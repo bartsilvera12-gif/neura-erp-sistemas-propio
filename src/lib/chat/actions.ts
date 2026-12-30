@@ -985,6 +985,9 @@ async function fetchChatConversationsUnsafe(
         else clientTurnById[id] = last.created_at;
       }
     }
+    // Bot de ATC: si ya le contestó al cliente (y no pidió asesor), el chat no está pendiente.
+    const { ajustarEsperaPorBot } = await import("@/lib/atc-bot/espera");
+    await ajustarEsperaPorBot(supabase, empresa_id, convIdList, awaitingById, clientTurnById);
   }
 
   // Estado del último mensaje NUESTRO, para las tildes de la lista. Una sola consulta para

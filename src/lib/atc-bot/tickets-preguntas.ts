@@ -299,6 +299,47 @@ export async function ticketsRecibiendoDatos(sb: AppSupabaseClient, conversation
   return ((data ?? []) as { ticket_id: string; numero: number | null }[]).filter((r) => r.numero != null) as { ticket_id: string; numero: number }[];
 }
 
+/**
+ * Un solo comentario del asistente por ticket: Neurita trabaja con el comentario más nuevo,
+ * así que si el último comentario del ticket ya es del asistente (de las últimas horas y
+ * nadie escribió después), se le agrega el dato nuevo a ESE comentario en vez de abrir otro.
+ * Devuelve el id del comentario y si fue nuevo.
+ */
+async function comentarioUnicoDelBot(
+  sb: AppSupabaseClient,
+  cfg: AtcBotConfig,
+  ticketId: string,
+  encabezado: string,
+  texto: string
+): Promise<{ id: string | null; nuevo: boolean }> {
+  const { data: ult } = await sb
+    .from("soporte_ticket_comentarios")
+    .select("id, usuario_id, contenido, created_at")
+    .eq("ticket_id", ticketId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const u = ult as { id: string; usuario_id: string | null; contenido: string | null; created_at: string } | null;
+  const reciente = u && Date.now() - new Date(u.created_at).getTime() < 6 * 3600_000;
+  if (u && reciente && u.usuario_id === cfg.usuario_bot_id && (u.contenido ?? "").includes("por WhatsApp")) {
+    const contenido = `${u.contenido ?? ""}\n\nAdemás:\n${texto}`.slice(0, 8000);
+    await sb.from("soporte_ticket_comentarios").update({ contenido }).eq("id", u.id);
+    return { id: u.id, nuevo: false };
+  }
+  const { data: com } = await sb
+    .from("soporte_ticket_comentarios")
+    .insert({
+      empresa_id: cfg.empresa_id,
+      ticket_id: ticketId,
+      usuario_id: cfg.usuario_bot_id,
+      contenido: `${encabezado}\n\n${texto}`.slice(0, 8000),
+      es_rechazo_qa: false,
+    })
+    .select("id")
+    .single();
+  return { id: (com as { id?: string } | null)?.id ?? null, nuevo: true };
+}
+
 /** Agrega una nota del cliente a un ticket abierto (comentario + fotos nuevas), sin cambiarle el estado. */
 export async function agregarNotaATicket(
   sb: AppSupabaseClient,
@@ -308,25 +349,17 @@ export async function agregarNotaATicket(
   nota: string,
   desdeIso: string
 ): Promise<void> {
-  const { data: com } = await sb
-    .from("soporte_ticket_comentarios")
-    .insert({
-      empresa_id: cfg.empresa_id,
-      ticket_id: ticketId,
-      usuario_id: cfg.usuario_bot_id,
-      contenido: `Dato nuevo del cliente por WhatsApp (lo recibió el asistente virtual):\n\n${nota}`.slice(0, 8000),
-      es_rechazo_qa: false,
-    })
-    .select("id")
-    .single();
-  const comentarioId = (com as { id?: string } | null)?.id ?? null;
+  const c = await comentarioUnicoDelBot(sb, cfg, ticketId, "Dato nuevo del cliente por WhatsApp (lo recibió el asistente virtual):", nota);
+  const comentarioId = c.id;
   await adjuntarAlTicket(sb, cfg, ticketId, await adjuntosDelCliente(sb, conversationId, desdeIso), comentarioId);
-  await registrarHistorial(sb, {
-    empresaId: cfg.empresa_id,
-    ticketId,
-    usuarioId: cfg.usuario_bot_id,
-    eventos: [{ tipo_evento: "comentario", metadata: { comentario_id: comentarioId, bot_atc: true } }],
-  });
+  if (c.nuevo) {
+    await registrarHistorial(sb, {
+      empresaId: cfg.empresa_id,
+      ticketId,
+      usuarioId: cfg.usuario_bot_id,
+      eventos: [{ tipo_evento: "comentario", metadata: { comentario_id: comentarioId, bot_atc: true } }],
+    });
+  }
   await sb.from("soporte_tickets").update({ updated_at: new Date().toISOString() }).eq("id", ticketId);
 }
 
@@ -338,18 +371,8 @@ export async function registrarRespuestaCliente(
   p: PreguntaPendiente,
   respuesta: string
 ): Promise<void> {
-  const { data: com } = await sb
-    .from("soporte_ticket_comentarios")
-    .insert({
-      empresa_id: cfg.empresa_id,
-      ticket_id: p.ticket_id,
-      usuario_id: cfg.usuario_bot_id,
-      contenido: `Respuesta del cliente por WhatsApp (la recibió el asistente virtual):\n\n${respuesta}`.slice(0, 8000),
-      es_rechazo_qa: false,
-    })
-    .select("id")
-    .single();
-  const comentarioId = (com as { id?: string } | null)?.id ?? null;
+  const c = await comentarioUnicoDelBot(sb, cfg, p.ticket_id, "Respuesta del cliente por WhatsApp (la recibió el asistente virtual):", respuesta);
+  const comentarioId = c.id;
   await adjuntarAlTicket(sb, cfg, p.ticket_id, await adjuntosDelCliente(sb, conversationId, p.preguntado_at), comentarioId);
   const ahora = new Date().toISOString();
   const { data: movido } = await sb
@@ -364,7 +387,7 @@ export async function registrarRespuestaCliente(
     ticketId: p.ticket_id,
     usuarioId: cfg.usuario_bot_id,
     eventos: [
-      { tipo_evento: "comentario", metadata: { comentario_id: comentarioId, bot_atc: true } },
+      ...(c.nuevo ? [{ tipo_evento: "comentario", metadata: { comentario_id: comentarioId, bot_atc: true } }] : []),
       ...(movido?.length
         ? [{ tipo_evento: eventoDeTransicion("falta_informacion", "en_proceso"), valor_anterior: "falta_informacion", valor_nuevo: "en_proceso", metadata: { bot_atc: true, nota: "El cliente respondió por WhatsApp." } }]
         : []),

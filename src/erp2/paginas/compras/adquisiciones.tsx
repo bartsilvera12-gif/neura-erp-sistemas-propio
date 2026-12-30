@@ -180,7 +180,7 @@ function OrdenesTab({ onVer, recarga }: { onVer: (id: string) => void; recarga: 
                   <td className="px-3 py-3"><Pill e={o.estado} /></td>
                   <td className="whitespace-nowrap py-3 pr-5 text-right text-xs font-semibold">
                     <button onClick={() => onVer(o.id)} className="text-[var(--brand)] hover:underline">Ver</button>
-                    {abierta ? (
+                    {abierta && !(o as { de_venta?: boolean }).de_venta ? (
                       <Link href={`/compras/nueva?oc=${o.id}`} className="ml-3 text-slate-700 hover:underline">Recibir</Link>
                     ) : null}
                     {sinRecibir ? (

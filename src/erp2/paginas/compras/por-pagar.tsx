@@ -184,7 +184,8 @@ export function DetallePago({ id, onClose, onCambio }: { id: string; onClose: ()
 
   const pendiente = o?.pago_estado !== "confirmado";
   // Contra entrega: una orden firme se puede recibir aunque el pago siga pendiente.
-  const recibible = o?.estado === "pendiente" || o?.estado === "recibida_parcial";
+  // Compra de una venta: el stock ya lo movió la venta, así que no se recibe mercadería.
+  const recibible = !(o as { de_venta?: boolean } | null)?.de_venta && (o?.estado === "pendiente" || o?.estado === "recibida_parcial");
 
   async function confirmar() {
     setBusy(true); setError(null);

@@ -155,7 +155,7 @@ const MENU_STRUCTURE: MenuItem[] = [
     href: "/dashboard/conversaciones",
     icon: MessagesSquare,
     children: [
-      { label: "Bandeja", href: "/dashboard/conversaciones", exactMatch: true },
+      { label: "Conversaciones", href: "/dashboard/conversaciones", exactMatch: true },
       { label: "Nora", href: "/dashboard/conversaciones/bot-atc", exactMatch: true },
       { label: "Configuración de Nora", href: "/dashboard/conversaciones/bot-atc/configuracion", exactMatch: true },
     ],
@@ -1200,7 +1200,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarPr
                     />
                     <span className="min-w-0 flex-1 truncate">
                       {c.label}
-                      <span className="ml-1.5 text-[11px] font-normal text-slate-500">{c.padre}</span>
+                      {c.padre !== c.label ? <span className="ml-1.5 text-[11px] font-normal text-slate-500">{c.padre}</span> : null}
                     </span>
                     {c.href === RUTA_CHAT_INTERNO ? <ChatNoLeidosPastilla className="" /> : null}
                     <button

@@ -1736,7 +1736,8 @@ export function ConversacionesClient({
       const qNow = debouncedQRef.current.trim();
       const filters = {
         ...baseFilters,
-        ...(atcColaRef.current && !baseFilters.queue_id ? { queue_id: atcColaRef.current } : {}),
+        // La pestaña PM / Nora manda sobre el filtro de cola de arriba (si no, con "atencion al cliente" elegido, PM sale vacío).
+        ...(atcColaRef.current ? { queue_id: atcColaRef.current } : {}),
         limit: listLimitRef.current,
         q: qNow ? qNow : null,
         // Deep-link "Nuevo mensaje" desde Finalizadas (?cerradas=1): incluir cerradas en el resultado,

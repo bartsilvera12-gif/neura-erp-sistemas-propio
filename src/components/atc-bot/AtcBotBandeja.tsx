@@ -9,7 +9,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bot, Briefcase, Settings2, UserRound } from "lucide-react";
+import { Briefcase, Settings2, UserRound } from "lucide-react";
+import { NoraIcon as Bot } from "@/components/atc-bot/NoraIcon";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 export type AtcModo = "pm" | "asesor" | "bot";

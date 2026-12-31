@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bot, Send, Ticket, UserRound, AlertTriangle, RotateCcw, Loader2 } from "lucide-react";
+import { ArrowLeft, Send, Ticket, UserRound, AlertTriangle, RotateCcw, Loader2 } from "lucide-react";
+import { NoraIcon as Bot } from "@/components/atc-bot/NoraIcon";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import GastoBotAtc from "@/components/atc-bot/GastoBotAtc";
 

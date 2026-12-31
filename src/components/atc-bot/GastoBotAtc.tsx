@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot } from "lucide-react";
+import { NoraIcon as Bot } from "@/components/atc-bot/NoraIcon";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 type Gasto = { hoy: number; mes: number; total: number; llamadas: number; llamadas_hoy: number };

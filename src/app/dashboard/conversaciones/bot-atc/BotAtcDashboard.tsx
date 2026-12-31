@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  ArrowLeft, Bot, Wallet, MessagesSquare, UserRound, Ticket, CheckCircle2, BellRing, HelpCircle, Settings2, Loader2, AlertTriangle,
-} from "lucide-react";
+import { ArrowLeft, Wallet, MessagesSquare, UserRound, Ticket, CheckCircle2, BellRing, HelpCircle, Settings2, Loader2, AlertTriangle } from "lucide-react";
+import { NoraIcon as Bot } from "@/components/atc-bot/NoraIcon";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 type Resp = {

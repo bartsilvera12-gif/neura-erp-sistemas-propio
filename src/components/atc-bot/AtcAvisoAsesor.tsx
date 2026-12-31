@@ -11,7 +11,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
-import { AlertTriangle, Bot, X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import { NoraIcon as Bot } from "@/components/atc-bot/NoraIcon";
 
 export const EVENTO_ATC_PIDE_ASESOR = "neura:atc-pide-asesor";
 /** La campanita manda, en cada consulta, los ids de avisos de ATC que siguen sin leer. */

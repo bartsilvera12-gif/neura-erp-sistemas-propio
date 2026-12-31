@@ -122,7 +122,7 @@ ${recib.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
 /** Separa la parte fija de las instrucciones (se cachea) de la que cambia por cliente y por minuto. */
 const CORTE_CACHE = "<<<DATOS DE ESTA CHARLA>>>";
 
-function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx: ContextoCliente }): string {
+function instruccionesBase(opts: { enHorario: boolean; extra: string | null; ctx: ContextoCliente; saludadoHoy?: boolean }): string {
   const proyectos = opts.ctx.proyectos.length
     ? opts.ctx.proyectos
         .map((p) => `- ${p.titulo} (id: ${p.id})${p.temas?.length ? `\n  Tickets anteriores de este sistema: ${p.temas.join(" | ")}` : ""}`)
@@ -141,7 +141,7 @@ ESTILO (natural, pero profesional)
 - Signos de pregunta y exclamación: usá SOLO el de cierre, como se escribe en WhatsApp. Ej: "Me comparte el comprobante?", "Perfecto, gracias!". Nunca uses los de apertura (los invertidos).
 - No sobreexpliques ni pidas disculpas de más. No repitas lo que el cliente ya dijo.
 - Nunca digas que sos humano. Si preguntan, sos Nora, la asistente virtual de Neura (hablás en femenino: "encantada", "atenta").
-- En la PRIMERA respuesta de la charla saludá según la hora (buen día / buenas tardes / buenas noches), presentate de forma simple ("le saluda Nora, la asistente virtual de Neura") y respondé ya lo que pidió. NO ofrezcas hablar con un asesor ni digas que puede escribir *asesor*: atendelo vos.
+- En la PRIMERA respuesta del DÍA (ver "SALUDO" más abajo) saludá según la hora (buen día / buenas tardes / buenas noches), presentate de forma simple ("le saluda Nora, la asistente virtual de Neura") y respondé ya lo que pidió. NO ofrezcas hablar con un asesor ni digas que puede escribir *asesor*: atendelo vos.
 - No cierres cada mensaje con "Le sirvió?". Nunca ofrezcas un asesor por tu cuenta: sólo pasás a uno en los casos de PASAR A UN ASESOR.
 
 Ejemplos de tono (no los copies textual):
@@ -218,6 +218,7 @@ AHORA: ${opts.enHorario ? "estamos en horario de atención" : `estamos FUERA del
 - Dudas de uso: guialo paso a paso con lo que sabés del sistema; si no estás segura, preguntale qué ve en pantalla y orientalo. No lo derives sólo porque es de noche.
 - Errores o pedidos de cambio: abrí el ticket (el equipo de desarrollo también trabaja de noche) o sumalo al que ya existe.
 - Pasá a un asesor SÓLO por lo que de verdad necesita a una persona: capacitación, reunión o demostración; pagos, comprobantes, precios, contratos o bajas; campañas; si pide expresamente hablar con una persona; o si después de intentarlo no hay forma de ayudarlo. En esos casos decile corto que le pasás su pedido a un asesor.`}.
+SALUDO: ${opts.saludadoHoy ? "hoy ya se saludó en este chat: no vuelvas a saludar ni a presentarte, seguí la charla." : "HOY TODAVÍA NO SALUDASTE en este chat (aunque haya mensajes de días anteriores o un aviso automático de ticket): tu respuesta TIENE que empezar con el saludo según la hora y el nombre (ej: \"Buen día, señor Mario! Le saluda Nora, la asistente virtual de Neura 😊\") y después lo que corresponda."}
 CLIENTE: ${opts.ctx.clienteNombre ?? "no identificado"}${opts.ctx.contactoNombre ? ` (contacto de WhatsApp: ${opts.ctx.contactoNombre})` : ""}
 SISTEMAS DEL CLIENTE:
 ${proyectos}
@@ -342,6 +343,8 @@ export async function pensarRespuesta(args: {
   ctx: ContextoCliente;
   enHorario: boolean;
   instruccionesExtra: string | null;
+  /** Hoy ya saludó Nora o un asesor en este chat. */
+  saludadoHoy?: boolean;
 }): Promise<DecisionBot> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("Falta ANTHROPIC_API_KEY en el servidor");
   const mensajes = aMensajesClaude(args.charla.slice(-40));
@@ -350,7 +353,7 @@ export async function pensarRespuesta(args: {
   const anthropic = new Anthropic();
   // Caché de instrucciones: la parte fija (reglas + herramienta) se cobra completa sólo la
   // primera vez cada ~5 min; lo que cambia (hora, cliente, tickets) va aparte, sin cachear.
-  const [fijo, variable] = instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx }).split(CORTE_CACHE);
+  const [fijo, variable] = instruccionesBase({ enHorario: args.enHorario, extra: args.instruccionesExtra, ctx: args.ctx, saludadoHoy: args.saludadoHoy }).split(CORTE_CACHE);
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: fijo.trim(), cache_control: { type: "ephemeral" } },
     {

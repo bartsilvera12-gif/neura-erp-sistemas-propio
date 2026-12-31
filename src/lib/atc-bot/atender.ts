@@ -543,11 +543,24 @@ export async function atenderConversacionAtc(args: {
         ? await ticketsAbiertosDelCliente(sb, args.empresaId, ctxBase.clienteId, new Set(enRevision.map((t) => t.numero))).catch(() => [])
         : [],
     };
+    // ¿Hoy ya saludó alguien nuestro? (Nora, o un asesor con un saludo; los avisos automáticos de ticket no cuentan)
+    const inicioHoyPy = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date())}T00:00:00-03:00`).toISOString();
+    const { data: nuestrosHoy } = await sb
+      .from("chat_messages")
+      .select("content, automation_source")
+      .eq("conversation_id", conv.id)
+      .eq("from_me", true)
+      .gte("created_at", inicioHoyPy)
+      .limit(50);
+    const saludadoHoy = ((nuestrosHoy ?? []) as { content: string | null; automation_source: string | null }[]).some(
+      (m) => m.automation_source === AUTOMATION_SOURCE_BOT || /\b(buen[oa]s?\s+(d[ií]as?|tardes|noches)|le saluda|hola)\b/i.test(m.content ?? "")
+    );
     const decision = await pensarRespuesta({
       charla: charlaDesdeMensajes(filas),
       ctx,
       enHorario: enHorarioAtencion(),
       instruccionesExtra: cfg.instrucciones,
+      saludadoHoy,
     });
 
     // Mientras pensaba llegó otro mensaje del cliente: esa otra vuelta responde con todo junto.

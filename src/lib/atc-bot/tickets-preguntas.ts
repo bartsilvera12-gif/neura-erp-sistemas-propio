@@ -39,12 +39,16 @@ export async function adjuntosDelCliente(sb: AppSupabaseClient, conversationId: 
     .select("id, message_type, raw_payload, created_at")
     .eq("conversation_id", conversationId)
     .eq("from_me", false)
-    .in("message_type", ["image", "document"])
+    .in("message_type", ["image", "document", "video"])
     .gte("created_at", desdeIso)
     .order("created_at", { ascending: true })
     .limit(15);
   return ((data ?? []) as { id: string; message_type: string; raw_payload: unknown }[])
-    .map((m) => ({ id: m.id, url: urlMedia(m.raw_payload) ?? "", mime: m.message_type === "image" ? "image/jpeg" : "application/pdf" }))
+    .map((m) => ({
+      id: m.id,
+      url: urlMedia(m.raw_payload) ?? "",
+      mime: m.message_type === "image" ? "image/jpeg" : m.message_type === "video" ? "video/mp4" : "application/pdf",
+    }))
     .filter((m) => m.url);
 }
 
@@ -66,11 +70,15 @@ export async function adjuntarAlTicket(
       const r = await fetch(m.url, { signal: AbortSignal.timeout(30_000) });
       if (!r.ok) continue;
       const mime = r.headers.get("content-type")?.split(";")[0] || m.mime;
-      const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+      const ext = mime.includes("pdf")
+        ? "pdf"
+        : mime.startsWith("video/")
+          ? mime.includes("quicktime") ? "mov" : mime.includes("3gp") ? "3gp" : "mp4"
+          : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
       const nombre = `whatsapp-${m.id.slice(0, 8)}.${ext}`;
       if (existentes.has(nombre)) continue;
       const bytes = Buffer.from(await r.arrayBuffer());
-      if (bytes.length > 20 * 1024 * 1024) continue;
+      if (bytes.length > 50 * 1024 * 1024) continue;
       const path = pathArchivoTicket(cfg.empresa_id, ticketId, nombre);
       const { error: upErr } = await storage.upload(path, bytes, { contentType: mime, upsert: false });
       if (upErr) {

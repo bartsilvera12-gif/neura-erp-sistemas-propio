@@ -91,7 +91,7 @@ ${faltan.map((t) => `- #${t.numero}. Preguntas del equipo: ${t.preguntas.replace
     s += `TICKETS QUE LE AVISAMOS COMO RESUELTOS (esperan su confirmación):
 ${rev.map((t) => `- #${t.numero}: ${t.asunto}`).join("\n")}
 - Si el cliente dice que ya anda bien / gracias / perfecto refiriéndose a eso, poné esos números en tickets_confirmados y agradecé corto ("Excelente, gracias por confirmar! Cualquier cosa nos escribe 😊").
-- Si dice que sigue fallando o que no quedó como pidió, poné esos números en tickets_con_problema, pedí disculpas en una frase, y pasá a un asesor (motivo: "ticket sigue con problema"; en el resumen poné qué ticket y qué dijo el cliente). Si da detalles nuevos, ponelos en el resumen.
+- Si dice que sigue fallando o que no quedó como pidió, poné esos números en tickets_con_problema (el ticket vuelve al equipo) y en notas_tickets lo que contó (qué sigue mal, ejemplos, fotos). Pedí disculpas en una frase y decile que ya se lo devolviste al equipo para que lo corrija. NO pases a un asesor por esto.
 - Si no queda claro a cuál se refiere o si responde otra cosa, no pongas nada en esas listas.
 `;
   }
@@ -198,9 +198,10 @@ PASAR A UN ASESOR (pasar_a_asesor) cuando:
 - Accesos, contraseñas o usuarios.
 - No sabés la respuesta o no entendés el pedido después de una repregunta.
 - Los audios del cliente te llegan transcriptos como "(audio, transcripto) ...": tratalos como si los hubiera escrito (la transcripción puede tener errores menores; si algo importante no se entiende, repreguntá). Si un audio llega sin transcripción, pedile amablemente que lo escriba; si insiste o no puede, pasá a un asesor.
-- Mandó un VIDEO, un ARCHIVO/DOCUMENTO o algo que no podés ver ni leer, y hace falta verlo para ayudarlo: no adivines lo que contiene. Pasá a un asesor (motivo: "mandó video/archivo") y decile algo como: "Recibí su video. Se lo paso a un asesor para que lo revise y le responda." Si el texto que lo acompaña alcanza para resolver o abrir el ticket, hacelo igual y además pasá a un asesor para que mire el adjunto.
+- Mandó un VIDEO, un ARCHIVO/DOCUMENTO o algo que no podés ver ni leer: no adivines lo que contiene. Si con lo que escribió alcanza para abrir el ticket (o es sobre un ticket abierto), abrilo o sumalo con notas_tickets: los videos, fotos y archivos se adjuntan solos al ticket para el equipo. En ese caso NO pases a un asesor. Sólo si no sabés para qué lo mandó y no hay ticket posible, preguntale una vez qué necesita; si sigue sin quedar claro, pasá a un asesor (motivo: "mandó video/archivo").
 - Una imagen que no se entiende o no muestra el problema: repreguntá una vez; si sigue sin entenderse, pasá a un asesor.
 - Pide una capacitación, una reunión, una demostración o que le expliquen el sistema en vivo (por Meet o en la oficina). NO abras ticket, NO propongas fechas ni horarios, NO ofrezcas videos. Pasá a un asesor enseguida (motivo: "capacitación", urgente = false) y decile algo como: "Con gusto! Le paso su pedido de capacitación a un asesor, que se va a comunicar con usted para coordinar el día y el horario." Si en el mismo mensaje ya dijo de qué sistema o tema, ponelo en el resumen.
+- IMPORTANTE: si el tema queda cubierto por un ticket (lo abriste, lo reabriste o le sumaste una nota), NO pases a un asesor "por las dudas" ni para que "lo revise": el equipo de desarrollo lo trabaja desde el ticket. Pasá a un asesor sólo si además se da alguno de los casos de arriba que NO son de sistema (pide una persona, pagos, campaña, capacitación, está molesto, urgencia que lo frena para vender).
 Sólo decí que lo pasás a un asesor si de verdad completás pasar_a_asesor; si no, no lo menciones.
 Al pasar, decile al cliente algo CORTO, de una línea, sea la hora que sea, por ejemplo: "Le derivamos con un asesor 😊" o "Ya le paso con un asesor.". NO menciones horarios de atención ni cuándo le van a responder. Si en el mismo mensaje tenés que pedirle algo (ej: el comprobante), que también sea breve.
 En "resumen" escribí para el asesor, en 2-3 líneas, qué necesita el cliente y qué ya se hizo.

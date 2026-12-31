@@ -177,6 +177,21 @@ async function resolucionesRecientes(
     .map((t) => ({ numero: t.numero, asunto: limpiarAsunto(t.asunto), nota: nota.get(t.id)! }));
 }
 
+/** Saca de la respuesta lo de "le paso con un asesor" cuando al final no se pasa. */
+function sinMencionarAsesor(texto: string): string {
+  if (!/asesor/i.test(texto)) return texto;
+  let t = texto.replace(/,?\s*(y\s+)?(se\s+lo\s+|le\s+)?(paso|derivo|comunico|transfiero)\s+(con|a)\s+(un|una)\s+asesor[a]?[^.!?😊🙌]*/giu, "");
+  t = t
+    .split(/(?<=[.!?])\s+/)
+    .filter((o) => !/asesor/i.test(o))
+    .join(" ")
+    .replace(/\s+([.,!?])/g, "$1")
+    .replace(/\.{2,}/g, ".")
+    .replace(/([^\s])(😊|🙌)/gu, "$1 $2")
+    .trim();
+  return t || texto;
+}
+
 const LOG = "[atc-bot]";
 /** Espera antes de responder: el cliente suele mandar varios mensajes seguidos. */
 const ESPERA_AGRUPAR_MS = 30_000;
@@ -588,12 +603,17 @@ export async function atenderConversacionAtc(args: {
         .update({ resultado: ok ? "confirmado" : "con_problema", resultado_at: new Date().toISOString() })
         .eq("ticket_id", p.ticket_id);
     }
-    if (decision.tickets_con_problema.length && !pasar) {
-      pasar = {
-        motivo: "ticket sigue con problema",
-        resumen: `El cliente dice que sigue fallando lo de ${decision.tickets_con_problema.map((n) => "#" + n).join(", ")} (se reabrió).`,
-        urgente: false,
-      };
+    // Si el tema quedó en un ticket (nuevo, reabierto o con nota), no se pasa a un asesor por cosas
+    // de sistema: lo trabaja desarrollo. Sólo sigue el pase si es por algo que necesita a una persona.
+    if (
+      pasar &&
+      !pasar.urgente &&
+      (decision.tickets.length > 0 || decision.notas_tickets.length > 0 || decision.tickets_con_problema.length > 0) &&
+      !/asesor|persona|llam|pago|pag[oó]|comprobante|transfer|campa|capacit|reuni|molest|reclam|precio|baja|contrat|acceso|contrase|usuario/i.test(`${pasar.motivo}`)
+    ) {
+      console.info(LOG, "pase a asesor evitado (quedó en ticket):", pasar.motivo);
+      pasar = null;
+      decision.respuesta = sinMencionarAsesor(decision.respuesta);
     }
     // Tickets (uno por pedido). Sin cliente identificado no se puede: pasa a un asesor.
     if (decision.tickets.length && !ctx.clienteId && !pasar) {

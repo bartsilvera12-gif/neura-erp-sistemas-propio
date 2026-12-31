@@ -3240,10 +3240,24 @@ export function ConversacionesClient({
 
   // PM: se trae la cola de PM; Nora: la cola de ATC. Asesor: todo, como siempre.
   const atcColaPedida = atcBot.visible && mode === "inbox" ? (atcBot.modo === "pm" ? atcBot.pmQueueId : atcBot.modo === "bot" ? atcBot.queueId : null) : null;
+  // Lo último que se trajo para cada pestaña: al volver a una se muestra al instante y se refresca atrás.
+  const atcCacheRef = useRef(new Map<string, InboxConversation[]>());
+  useEffect(() => {
+    if (!loadingList) atcCacheRef.current.set(atcColaRef.current ?? "", conversations);
+  }, [conversations, loadingList]);
   useEffect(() => {
     if (atcColaRef.current === atcColaPedida) return;
     atcColaRef.current = atcColaPedida;
-    void loadConversations();
+    const enCache = atcCacheRef.current.get(atcColaPedida ?? "");
+    if (enCache) {
+      setConversations(enCache);
+      void loadConversations({ silent: true });
+    } else {
+      // Mientras llega, "Cargando…" (no "Ningún chat coincide").
+      setConversations([]);
+      setLoadingList(true);
+      void loadConversations();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atcColaPedida]);
 
